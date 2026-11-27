@@ -6,6 +6,7 @@
 import datetime as dt
 import os
 import sys
+import types
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -110,30 +111,129 @@ class WeekCalcTest(unittest.TestCase):
         self.assertIn("班会", [c.name for c in w2])
 
 
-class StatusTest(unittest.TestCase):
+class PhaseTest(unittest.TestCase):
+    """phase()：把"此刻"翻译成 上课中 / 课间 / 未上课 / 已放学 / 无课。"""
 
     def setUp(self):
         self.s = _sched()
         self.monday = dt.date(2026, 9, 7)
 
-    def test_current_course(self):
-        cur, nxt = self.s.status(self.monday, dt.time(8, 30))
-        self.assertEqual(cur.name, "高等数学")
-        self.assertEqual(nxt.name, "大学英语")
+    def _at(self, hour, minute, date=None):
+        d = date or self.monday
+        return self.s.phase(dt.datetime.combine(d, dt.time(hour, minute)))
 
-    def test_between_courses(self):
-        cur, nxt = self.s.status(self.monday, dt.time(9, 45))
-        self.assertIsNone(cur)
-        self.assertEqual(nxt.name, "大学英语")
+    def test_in_class(self):
+        ph = self._at(8, 30)
+        self.assertEqual(ph["state"], "in_class")
+        self.assertEqual(ph["label"], "正在上课")
+        self.assertEqual(ph["target"].name, "高等数学")
+        self.assertEqual(round(ph["remain_sec"]), 70 * 60)
+        self.assertAlmostEqual(ph["progress"], 0.3, places=2)   # 30/100 分钟
 
-    def test_after_last_course(self):
-        cur, nxt = self.s.status(self.monday, dt.time(21, 0))
-        self.assertIsNone(cur)
-        self.assertIsNone(nxt)
+    def test_break_countdown(self):
+        ph = self._at(9, 45)          # 高数 09:40 下课，英语 10:00 上课
+        self.assertEqual(ph["state"], "break")
+        self.assertEqual(ph["label"], "课间休息")
+        self.assertEqual(ph["target"].name, "大学英语")
+        self.assertEqual(round(ph["remain_sec"]), 15 * 60)
+        self.assertAlmostEqual(ph["progress"], 0.25, places=2)
 
-    def test_sorted_by_time(self):
-        names = [c.name for c in self.s.courses_on(self.monday)]
+    def test_before_school(self):
+        ph = self._at(7, 30)
+        self.assertEqual(ph["state"], "before_school")
+        self.assertEqual(ph["target"].name, "高等数学")
+        self.assertAlmostEqual(ph["remain_sec"], 30 * 60, delta=1)
+        self.assertIsNone(ph["progress"])
+
+    def test_after_school_points_to_next_day(self):
+        ph = self._at(21, 0)
+        self.assertEqual(ph["state"], "after_school")
+        self.assertEqual(ph["days_ahead"], 1)
+        self.assertEqual(ph["target"].name, "线性代数")     # 周二第一节
+        self.assertGreater(ph["remain_sec"], 10 * 3600)
+
+    def test_off_day_has_no_course(self):
+        data = ct.demo_schedule()
+        data["term"]["start"] = "2026-09-07"
+        data["exceptions"] = [{"date": "2026-09-14", "off": True, "note": "校运会"}]
+        s = ct.Schedule.from_dict(data)
+        ph = s.phase(dt.datetime.combine(dt.date(2026, 9, 14), dt.time(8, 30)))
+        self.assertEqual(ph["state"], "no_course")
+        self.assertEqual(ph["courses"], [])
+        # 停课那天没有课，但会指向下一个有课的日子
+        self.assertIsNotNone(ph["target"])
+
+    def test_replacement_courses(self):
+        data = ct.demo_schedule()
+        data["term"]["start"] = "2026-09-07"
+        data["exceptions"] = [{
+            "date": "2026-09-14",
+            "courses": [{"name": "调课·数学", "start": "08:00", "end": "09:40", "room": "302"}],
+        }]
+        s = ct.Schedule.from_dict(data)
+        courses = s.day_courses(dt.date(2026, 9, 14))
+        self.assertEqual([c.name for c in courses], ["调课·数学"])
+        self.assertEqual(courses[0].start_text, "08:00")
+
+    def test_courses_sorted_by_time(self):
+        names = [c.name for c in self.s.day_courses(self.monday)]
         self.assertEqual(names, ["高等数学", "大学英语", "程序设计"])
+
+
+class FormatTest(unittest.TestCase):
+
+    def test_remaining(self):
+        self.assertEqual(ct.format_remaining(30), "还剩 30 秒")
+        self.assertEqual(ct.format_remaining(23 * 60 + 40), "还剩 23 分钟")
+        self.assertEqual(ct.format_remaining(3600 + 5 * 60), "还剩 1 小时 05 分")
+
+    def test_countdown(self):
+        self.assertEqual(ct.format_countdown(754), "12:34")
+        self.assertEqual(ct.format_countdown(3723), "1:02:03")
+        self.assertEqual(ct.format_countdown(-5), "00:00")
+
+    def test_countdown_days(self):
+        self.assertEqual(ct.format_countdown(86400 + 21 * 60), "1 天 00:21")
+        self.assertEqual(ct.format_countdown(2 * 86400 + 3600 + 60), "2 天 01:01")
+
+
+class FooterTest(unittest.TestCase):
+    """底部那一行不能把状态块已经显示的课再说一遍。"""
+
+    def _foot(self, when):
+        s = _sched()
+        ph = s.phase(when)
+        # _footer_text 只用到 self.schedule，不必真的开窗口
+        return ph, ct.FloatingBoard._footer_text(types.SimpleNamespace(schedule=s), ph)
+
+    def test_after_school_skips_target(self):
+        ph, foot = self._foot(dt.datetime(2026, 9, 7, 22, 0))    # 周一上完了
+        self.assertEqual(ph["state"], "after_school")
+        self.assertEqual(ph["target"].name, "线性代数")           # 明天第一节
+        self.assertIn("体育", foot)                             # 再下一节
+        self.assertNotIn("线性代数", foot)
+
+    def test_break_points_to_next_of_target(self):
+        ph, foot = self._foot(dt.datetime(2026, 9, 7, 9, 50))    # 数学下了课
+        self.assertEqual(ph["state"], "break")
+        self.assertEqual(ph["target"].name, "大学英语")
+        self.assertIn("程序设计", foot)                          # 下午那节
+        self.assertNotIn("大学英语", foot)
+
+
+class NextCourseTest(unittest.TestCase):
+
+    def test_friday_evening_jumps_to_monday(self):
+        s = _sched()
+        nxt, days = s.next_course_after(dt.date(2026, 9, 11), 18 * 60)
+        self.assertEqual(days, 3)                       # 周五 → 周一
+        self.assertEqual(nxt.name, "高等数学")
+
+    def test_same_day_next(self):
+        s = _sched()
+        nxt, days = s.next_course_after(dt.date(2026, 9, 7), 9 * 60)
+        self.assertEqual(days, 0)
+        self.assertEqual(nxt.name, "大学英语")
 
 
 class SolarTermTest(unittest.TestCase):

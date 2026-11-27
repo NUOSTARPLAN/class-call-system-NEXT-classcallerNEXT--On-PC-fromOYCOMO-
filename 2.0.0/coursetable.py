@@ -341,6 +341,32 @@ def _minutes(hhmm):
     return h * 60 + mi
 
 
+def format_remaining(seconds):
+    """把剩余秒数说成人话：还剩 23 分钟 / 还剩 40 秒 / 还剩 1 小时 05 分。"""
+    sec = max(0, int(round(seconds)))
+    if sec < 60:
+        return "还剩 %d 秒" % sec
+    minutes = sec // 60
+    if minutes < 60:
+        return "还剩 %d 分钟" % minutes
+    return "还剩 %d 小时 %02d 分" % (minutes // 60, minutes % 60)
+
+
+def format_countdown(seconds):
+    """倒计时：12:34（不足 1 小时）、1:02:03（不足 1 天）、1 天 00:21（更久）。"""
+    sec = max(0, int(round(seconds)))
+    days, rem = divmod(sec, 86400)
+    if days:
+        hours, rem = divmod(rem, 3600)
+        minutes = rem // 60
+        return "%d 天 %02d:%02d" % (days, hours, minutes)
+    hours, rem = divmod(rem, 3600)
+    minutes, ss = divmod(rem, 60)
+    if hours:
+        return "%d:%02d:%02d" % (hours, minutes, ss)
+    return "%02d:%02d" % (minutes, ss)
+
+
 class Course(object):
     def __init__(self, name, room, teacher, day, periods, weeks, start, end, raw=None):
         self.name = name
@@ -365,14 +391,56 @@ class Course(object):
         return "Course(%s %s-%s)" % (self.name, self.start_text, self.end_text)
 
 
-class Schedule(object):
-    """课程表：学期起始周 + 节次时间 + 课程列表。"""
+def _build_course(item, periods, total, where):
+    """把一条课程 JSON 变成 Course；where 用于报错定位（courses[3] / 调课 等）。"""
+    if not isinstance(item, dict):
+        raise ScheduleError("%s 必须是对象" % where)
+    name = str(item.get("name") or "").strip()
+    if not name:
+        raise ScheduleError("%s 缺少 name" % where)
+    try:
+        day = int(item.get("day") or 1)
+    except Exception:
+        raise ScheduleError("%s 的 day 必须是 1–7" % where)
+    if not 1 <= day <= 7:
+        raise ScheduleError("%s 的 day 必须在 1–7" % where)
+    plist = item.get("periods") or []
+    if isinstance(plist, int):
+        plist = [plist]
+    nums = []
+    for p in plist:
+        try:
+            nums.append(int(p))
+        except Exception:
+            raise ScheduleError("%s 的 periods 必须是节次号数组" % where)
+    if not nums:
+        if item.get("start") and item.get("end"):
+            st, en = _minutes(item["start"]), _minutes(item["end"])
+        else:
+            raise ScheduleError("%s 既没给 periods 也没给 start/end" % where)
+        periods_used = []
+    else:
+        miss = [n for n in nums if n not in periods]
+        if miss:
+            raise ScheduleError("%s 引用了未定义的节次：%s" % (where, miss))
+        st = min(periods[n][0] for n in nums)
+        en = max(periods[n][1] for n in nums)
+        periods_used = nums
+    weeks = parse_weeks(item.get("weeks"), total)
+    return Course(name, str(item.get("room") or ""), str(item.get("teacher") or ""),
+                  day, periods_used, weeks, st, en, item)
 
-    def __init__(self, term=None, periods=None, courses=None, source=""):
+
+class Schedule(object):
+    """课程表：学期起始周 + 节次时间 + 课程列表 + 临时调课/停课。"""
+
+    def __init__(self, term=None, periods=None, courses=None, source="",
+                 exceptions=None):
         self.term = term or {}
         self.periods = periods or {}
         self.courses = courses or []
         self.source = source
+        self.exceptions = exceptions or {}
 
     # -- 载入 ---------------------------------------------------------
     @classmethod
@@ -409,49 +477,34 @@ class Schedule(object):
                 raise ScheduleError("节次缺少 no 字段")
             periods[no] = (_minutes(item.get("start")), _minutes(item.get("end")))
 
-        courses = []
-        for idx, item in enumerate(data.get("courses") or []):
+        courses = [
+            _build_course(item, periods, total, "courses[%d]" % idx)
+            for idx, item in enumerate(data.get("courses") or [])
+        ]
+
+        exceptions = {}
+        for idx, item in enumerate(data.get("exceptions") or []):
+            where = "exceptions[%d]" % idx
             if not isinstance(item, dict):
-                raise ScheduleError("courses[%d] 必须是对象" % idx)
-            name = str(item.get("name") or "").strip()
-            if not name:
-                raise ScheduleError("courses[%d] 缺少 name" % idx)
+                raise ScheduleError("%s 必须是对象" % where)
             try:
-                day = int(item.get("day"))
+                day = dt.date.fromisoformat(str(item.get("date")))
             except Exception:
-                raise ScheduleError("%s 缺少 day（1=周一 … 7=周日）" % name)
-            if not 1 <= day <= 7:
-                raise ScheduleError("%s 的 day 必须在 1–7" % name)
-            plist = item.get("periods") or []
-            if isinstance(plist, int):
-                plist = [plist]
-            nums = []
-            for p in plist:
-                try:
-                    nums.append(int(p))
-                except Exception:
-                    raise ScheduleError("%s 的 periods 必须是节次号数组" % name)
-            if not nums:
-                # 允许直接给 start/end
-                if item.get("start") and item.get("end"):
-                    st, en = _minutes(item["start"]), _minutes(item["end"])
-                else:
-                    raise ScheduleError("%s 既没给 periods 也没给 start/end" % name)
-                periods_used = []
-            else:
-                miss = [n for n in nums if n not in periods]
-                if miss:
-                    raise ScheduleError("%s 引用了未定义的节次：%s" % (name, miss))
-                st = min(periods[n][0] for n in nums)
-                en = max(periods[n][1] for n in nums)
-                periods_used = nums
-            weeks = parse_weeks(item.get("weeks"), total)
-            courses.append(Course(name, str(item.get("room") or ""),
-                                  str(item.get("teacher") or ""), day,
-                                  periods_used, weeks, st, en, item))
+                raise ScheduleError("%s.date 不是合法日期（YYYY-MM-DD）" % where)
+            entry = {"off": bool(item.get("off")), "note": str(item.get("note") or ""),
+                     "courses": None}
+            raw = item.get("courses")
+            if raw is not None:
+                if not isinstance(raw, list):
+                    raise ScheduleError("%s.courses 必须是数组" % where)
+                built = [_build_course(c, periods, total, "%s.courses[%d]" % (where, j))
+                         for j, c in enumerate(raw)]
+                entry["courses"] = sorted(built, key=lambda c: (c.start, c.name))
+            exceptions[day] = entry
 
         courses.sort(key=lambda c: (c.day, c.start, c.name))
-        return cls(term=term, periods=periods, courses=courses, source=source)
+        return cls(term=term, periods=periods, courses=courses, source=source,
+                   exceptions=exceptions)
 
     # -- 查询 ---------------------------------------------------------
     def week_of(self, date):
@@ -467,7 +520,7 @@ class Schedule(object):
         return delta // 7 + 1
 
     def courses_on(self, date):
-        """当天该上的课（含周次过滤），按时间排序。"""
+        """按星期与周次筛出的课（**不含**临时调课/停课，供内部与调试用）。"""
         week = self.week_of(date)
         day = date.isoweekday()
         out = []
@@ -482,18 +535,89 @@ class Schedule(object):
         out.sort(key=lambda c: (c.start, c.name))
         return out
 
-    def status(self, date, now=None):
-        """返回 (当前课, 下一节课)。now 为 datetime.time。"""
-        now = now or dt.datetime.now().time()
-        now_min = now.hour * 60 + now.minute + now.second / 60.0
-        current = None
-        upcoming = None
-        for c in self.courses_on(date):
-            if c.start <= now_min < c.end:
+    def day_courses(self, date):
+        """当天实际要上的课：应用 exceptions（停课 / 调课）后按时间排序。"""
+        ex = self.exceptions.get(date)
+        if ex:
+            if ex.get("off"):
+                return []
+            if ex.get("courses") is not None:
+                return list(ex["courses"])
+        return self.courses_on(date)
+
+    def next_course_after(self, date, now_min, days=7):
+        """从 (date, now_min) 之后找下一节课，返回 (course, 相差天数)。"""
+        for k in range(0, days + 1):
+            d = date + dt.timedelta(days=k)
+            for c in self.day_courses(d):
+                if k == 0 and c.start <= now_min:
+                    continue
+                return c, k
+        return None, None
+
+    def phase(self, now=None):
+        """把"此刻"算成一组可直接画图的状态。
+
+        返回 dict：
+            state        in_class / break / before_school / after_school / no_course
+            courses      今天的课（已应用调课）
+            current      正在上的课（没有则 None）
+            next         今天接下来的第一节（没有则 None）
+            prev         今天刚上完的最后一节（用于算课间进度）
+            target       该展示的课（当前课，或下一节课）
+            days_ahead   target 距今几天（0=今天，1=明天…）
+            remain_sec   距离 target 结束 / 开始 的秒数
+            progress     0..1（当前课进度，或课间/倒计时的填充比例）
+            week         教学周
+            label        状态文案
+        """
+        now = now or dt.datetime.now()
+        date = now.date()
+        sec_day = now.hour * 3600 + now.minute * 60 + now.second
+        min_day = sec_day / 60.0
+        courses = self.day_courses(date)
+
+        current = upcoming = prev = None
+        for c in courses:
+            if c.start <= min_day < c.end:
                 current = c
-            elif c.start > now_min and upcoming is None:
+            elif c.start > min_day and upcoming is None:
                 upcoming = c
-        return current, upcoming
+            if c.end <= min_day:
+                prev = c
+
+        out = {"now": now, "date": date, "courses": courses, "week": self.week_of(date),
+               "current": current, "next": upcoming, "prev": prev,
+               "state": "", "label": "", "target": None, "days_ahead": 0,
+               "remain_sec": 0, "progress": None}
+
+        if current is not None:
+            total = max(1, current.end - current.start) * 60.0
+            out.update(state="in_class", label="正在上课", target=current,
+                       remain_sec=max(0, current.end * 60 - sec_day),
+                       progress=max(0.0, min(1.0, (sec_day - current.start * 60) / total)))
+            return out
+
+        if upcoming is not None:
+            out.update(state="break" if prev is not None else "before_school",
+                       label="课间休息" if prev is not None else "还没上课",
+                       target=upcoming,
+                       remain_sec=max(0, upcoming.start * 60 - sec_day))
+            if prev is not None:
+                span = max(1, upcoming.start - prev.end) * 60.0
+                out["progress"] = max(0.0, min(1.0, 1.0 - out["remain_sec"] / span))
+            return out
+
+        nxt, days = self.next_course_after(date, min_day)
+        out.update(state="after_school" if courses else "no_course",
+                   label="今天的课上完了" if courses else "今天没有课",
+                   target=nxt, days_ahead=days or 0)
+        if nxt is not None:
+            target_dt = dt.datetime.combine(
+                date + dt.timedelta(days=days),
+                dt.time(nxt.start // 60, nxt.start % 60))
+            out["remain_sec"] = max(0.0, (target_dt - now).total_seconds())
+        return out
 
 
 # ---------------------------------------------------------------------------
@@ -525,6 +649,11 @@ def demo_schedule():
             {"name": "英语听力", "teacher": "李老师", "room": "语音室", "day": 5, "periods": [1, 2], "weeks": "1-16单"},
             {"name": "班会", "teacher": "王老师", "room": "301", "day": 5, "periods": [7], "weeks": "1-16双"},
         ],
+        # 临时停课 / 调课（格式见 COURSETABLE.md）：
+        # [{"date": "2026-12-01", "off": true, "note": "校运会"},
+        #  {"date": "2026-12-02", "courses": [
+        #      {"name": "调课·数学", "start": "08:00", "end": "09:40", "room": "301"}]}]
+        "exceptions": [],
     }
 
 
@@ -603,6 +732,47 @@ def _round_window(hwnd, width, height, radius=18):
         pass
 
 
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+RUN_NAME = "ClassCallerTimetable"
+
+
+def autostart_command():
+    """开机自启命令：优先 pythonw（不弹黑窗）。"""
+    exe = sys.executable
+    if os.path.basename(exe).lower() == "python.exe":
+        cand = os.path.join(os.path.dirname(exe), "pythonw.exe")
+        if os.path.isfile(cand):
+            exe = cand
+    return '"%s" "%s"' % (exe, os.path.abspath(__file__))
+
+
+def is_autostart():
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
+            val, _ = winreg.QueryValueEx(k, RUN_NAME)
+            return bool(val)
+    except Exception:
+        return False
+
+
+def set_autostart(enabled):
+    try:
+        import winreg
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, 0,
+                                winreg.KEY_SET_VALUE) as k:
+            if enabled:
+                winreg.SetValueEx(k, RUN_NAME, 0, winreg.REG_SZ, autostart_command())
+            else:
+                try:
+                    winreg.DeleteValue(k, RUN_NAME)
+                except FileNotFoundError:
+                    pass
+        return True
+    except Exception:
+        return False
+
+
 class FloatingBoard(object):
     """无边框、置顶、可拖动的课程表窗口。"""
 
@@ -652,8 +822,11 @@ class FloatingBoard(object):
 
     # -- 窗口 ---------------------------------------------------------
     def _measure_height(self):
-        rows = max(1, min(len(self.schedule.courses_on(dt.date.today())), 8))
-        return 14 + 22 + 46 + 12 + 22 + rows * 34 + 16 + 14
+        """紧凑模式只留"日期 + 时钟 + 当前课/倒计时"；普通模式再列出今日课程。"""
+        if self.prefs.get("compact"):
+            return 212
+        rows = max(1, min(len(self.schedule.day_courses(dt.date.today())), 8))
+        return 264 + rows * 24
 
     def _apply_geometry(self, prefs):
         x, y = prefs.get("x"), prefs.get("y")
@@ -686,6 +859,7 @@ class FloatingBoard(object):
         c.bind("<B1-Motion>", self._on_drag)
         c.bind("<ButtonRelease-1>", self._on_release)
         c.bind("<Button-3>", self._on_menu)
+        c.bind("<MouseWheel>", self._on_wheel)
         self.root.bind("<Escape>", lambda e: None)
 
     def _on_press(self, event):
@@ -705,6 +879,12 @@ class FloatingBoard(object):
             return
         self._drag = None
         self._save_prefs()
+
+    def _on_wheel(self, event):
+        """滚轮调不透明度（上=更实，下=更透）。"""
+        cur = float(self.prefs.get("alpha", 1.0))
+        step = 0.05 if getattr(event, "delta", 0) > 0 else -0.05
+        self._set_alpha(int(round(max(0.4, min(1.0, cur + step)) * 100)))
 
     def _on_menu(self, event):
         try:
@@ -730,6 +910,14 @@ class FloatingBoard(object):
                                    command=lambda p=pct: self._set_alpha(p))
         self.menu.add_cascade(label="不透明度", menu=alpha_menu)
         self.menu.add_separator()
+        self._compact_var = tk.BooleanVar(value=bool(self.prefs.get("compact", False)))
+        self.menu.add_checkbutton(label="紧凑模式（只看当前/下一节）",
+                                  variable=self._compact_var,
+                                  command=self._toggle_compact)
+        self._auto_var = tk.BooleanVar(value=is_autostart())
+        self.menu.add_checkbutton(label="开机自启", variable=self._auto_var,
+                                  command=self._toggle_autostart)
+        self.menu.add_separator()
         self.menu.add_command(label="重新载入课程表", command=self.reload_schedule)
         self.menu.add_command(label="打开数据目录", command=self._open_data_dir)
         self.menu.add_command(label="退出", command=self.quit)
@@ -738,6 +926,25 @@ class FloatingBoard(object):
     def _toggle_topmost(self):
         self.prefs["topmost"] = bool(self._topmost_var.get())
         self.root.attributes("-topmost", self.prefs["topmost"])
+        self._save_prefs()
+
+    def _toggle_compact(self):
+        self.prefs["compact"] = bool(self._compact_var.get())
+        self._save_prefs()
+        self._fit_height()
+        self._last_sig = None
+        self._draw()
+
+    def _toggle_autostart(self):
+        want = bool(self._auto_var.get())
+        if not set_autostart(want):
+            self._auto_var.set(is_autostart())
+            try:
+                from tkinter import messagebox
+                messagebox.showwarning("课程表", "写入开机自启失败（可能被安全软件拦截）")
+            except Exception:
+                pass
+        self.prefs["autostart"] = bool(self._auto_var.get())
         self._save_prefs()
 
     def _toggle_lock(self):
@@ -826,6 +1033,10 @@ class FloatingBoard(object):
 
     def _text(self, x, y, text, size=11, color=None, anchor="w", bold=False,
               family="Microsoft YaHei UI"):
+        try:
+            size = max(6, int(round(float(size))))   # Tk 只接受整数磅值
+        except Exception:
+            size = 11
         font = (family, size, "bold" if bold else "normal")
         return self.canvas.create_text(x, y, text=text, anchor=anchor, fill=color,
                                        font=font)
@@ -839,89 +1050,176 @@ class FloatingBoard(object):
         w = self.WIDTH
         pad = self.PAD
         h = int(self.canvas["height"])
+        compact = bool(self.prefs.get("compact"))
 
-        # 顶部一条主色细条 + 内侧描边：卡片感更明确（尤其在白色桌面上）
+        # 卡片底：顶部主色条 + 内侧描边
         c.create_rectangle(0, 0, w, 3, fill=p["accent"], outline="")
-        c.create_line(1, 1, w - 1, 1, fill=p["line"])
-        c.create_line(1, h - 1, w - 1, h - 1, fill=p["line"])
-        c.create_line(1, 1, 1, h - 1, fill=p["line"])
-        c.create_line(w - 1, 1, w - 1, h - 1, fill=p["line"])
+        for x1, y1, x2, y2 in ((1, 1, w - 1, 1), (1, h - 1, w - 1, h - 1),
+                               (1, 1, 1, h - 1), (w - 1, 1, w - 1, h - 1)):
+            c.create_line(x1, y1, x2, y2, fill=p["line"])
 
-        # 日期行
+        # ---- 日期 / 农历 / 节气 / 节日 ----
         lunar = self.lunar.of(today)
-        date_text = "%d年%d月%d日 %s" % (today.year, today.month, today.day,
-                                         WEEKDAYS[today.weekday()])
-        sub = []
+        self._text(pad, 18, "%d年%d月%d日 %s" % (today.year, today.month, today.day,
+                                                 WEEKDAYS[today.weekday()]),
+                   size=11, color=p["fg"], bold=True)
+        bits = []
         if lunar is not None:
-            sub.append("农历" + lunar.text(with_ganzhi=False))
+            bits.append("农历" + lunar.text(with_ganzhi=False))
         term = solar_term_on(today)
         if term:
-            sub.append(term)
+            bits.append(term)
         fest, _kind = festival_on(today, lunar)
         if fest and fest != term:
-            sub.append(fest)
-        self._text(pad, 20, date_text, size=12, color=p["fg"], bold=True)
-        if sub:
-            self._text(pad, 40, " · ".join(sub), size=9, color=p["muted"])
+            bits.append(fest)
+        if bits:
+            self._text(pad, 36, " · ".join(bits), size=8.5, color=p["muted"])
 
-        # 时钟
-        clock = "%02d:%02d:%02d" % (now.hour, now.minute, now.second)
-        self._text(pad, 78, clock, size=30, color=p["accent"], bold=True,
-                   family="Consolas")
+        # ---- 时钟 ----
+        self._text(pad, 72, "%02d:%02d:%02d" % (now.hour, now.minute, now.second),
+                   size=27, color=p["accent"], bold=True, family="Consolas")
+        c.create_line(pad, 96, w - pad, 96, fill=p["line"])
 
-        # 分隔线
-        c.create_line(pad, 104, w - pad, 104, fill=p["line"])
-
-        # 课程区标题
-        week = self.schedule.week_of(today)
-        title = "今日课程"
+        # ---- 当前状态：本节剩余 / 课间倒计时 ----
+        ph = self.schedule.phase(now)
+        week = ph["week"]
+        week_txt = ""
         if week and week >= 1:
-            title += "      ·  第 %d 周" % week
+            week_txt = "第 %d 周" % week
         elif week == 0:
-            title += "      ·  未开学"
-        self._text(pad, 122, title, size=10, color=p["muted"])
+            week_txt = "未开学"
+        self._text(pad, 112, ph["label"], size=9, color=p["muted"])
+        if week_txt:
+            self._text(w - pad, 112, week_txt, size=9, color=p["muted"], anchor="e")
 
-        courses = self.schedule.courses_on(today) if week != 0 else []
-        current, upcoming = self.schedule.status(today, now.time())
+        self._draw_status(ph, 132)
 
-        y = 146
+        if compact:
+            return
+
+        # ---- 今日课程 ----
+        c.create_line(pad, 212, w - pad, 212, fill=p["line"])
+        courses = ph["courses"]
+        self._text(pad, 226, "今日课程", size=9, color=p["muted"])
+        if courses:
+            self._text(w - pad, 226, "%d 节" % len(courses), size=9,
+                       color=p["muted"], anchor="e")
+        y = 240
         if not courses:
-            self._text(pad, y + 6, "今天没有课，好好休息 ✦", size=11, color=p["muted"])
+            self._text(pad, y, "今天没有课 ✦", size=10, color=p["muted"])
         for course in courses[:8]:
-            self._draw_course(course, y, current, now)
-            y += 34
+            self._draw_course(course, y, ph)
+            y += 24
 
-    def _draw_course(self, course, y, current, now):
+        foot = self._footer_text(ph)
+        if foot:
+            self._text(pad, h - 12, foot, size=8.5, color=p["muted"])
+
+    def _draw_status(self, ph, y):
+        """状态块：课程名 + 时间地点 + 剩余/倒计时 + 进度条。"""
         p = self.palette
         c = self.canvas
         pad = self.PAD
         w = self.WIDTH
-        is_now = (current is not None and course is current)
+        state = ph["state"]
+        target = ph["target"]
+        title, sub, remain, right = "", "", "", ""
+
+        def meta_of(course, fields):
+            return " · ".join(x for x in fields if x)
+
+        if state == "in_class":
+            title = target.name
+            sub = "%s - %s" % (target.start_text, target.end_text)
+            extra = meta_of(target, (target.room, target.teacher))
+            if extra:
+                sub += "  ·  " + extra
+            remain = format_remaining(ph["remain_sec"])
+            right = "%d%%" % int(round((ph["progress"] or 0) * 100))
+        elif state in ("break", "before_school"):
+            when = {0: "今天", 1: "明天"}.get(ph["days_ahead"],
+                                              "%d 天后" % ph["days_ahead"])
+            title = target.name
+            sub = "%s %s 开始" % (when, target.start_text)
+            extra = meta_of(target, (target.room,))
+            if extra:
+                sub += "  ·  " + extra
+            remain = "还有 " + format_countdown(ph["remain_sec"])
+            prev = ph["prev"]
+            if state == "break" and prev is not None:
+                right = "课间 %d 分钟" % max(1, int(round(target.start - prev.end)))
+            else:
+                right = "%s 上课" % target.start_text
+        elif target is not None:
+            when = {1: "明天"}.get(ph["days_ahead"], "今天") if ph["days_ahead"] <= 1 \
+                else "%d 天后" % ph["days_ahead"]
+            title = target.name
+            sub = meta_of(target, (target.room, target.teacher)) or "第 %d 周" % ph["week"]
+            remain = "还有 " + format_countdown(ph["remain_sec"])
+            right = "%s %s" % (when, target.start_text)
+        else:
+            title = "今天没有课 ✦"
+
+        self._text(pad, y, title, size=14, color=p["fg"], bold=True)
+        if sub:
+            self._text(pad, y + 21, sub, size=8.5, color=p["muted"])
+        if remain:
+            self._text(pad, y + 43, remain, size=11, color=p["accent"], bold=True)
+        if right:
+            self._text(w - pad, y + 43, right, size=9, color=p["muted"], anchor="e")
+
+        progress = ph["progress"]
+        if progress is not None:
+            c.create_rectangle(pad, y + 58, w - pad, y + 64, fill=p["row"], outline="")
+            bw = (w - pad * 2) * max(0.0, min(1.0, progress))
+            if bw > 1:
+                c.create_rectangle(pad, y + 58, pad + bw, y + 64,
+                                   fill=p["accent"], outline="")
+
+    def _draw_course(self, course, y, ph):
+        p = self.palette
+        c = self.canvas
+        pad = self.PAD
+        w = self.WIDTH
+        now = ph["now"]
+        sec = now.hour * 3600 + now.minute * 60 + now.second
+        is_now = (ph["current"] is course)
+        is_past = (course.end * 60 <= sec)
 
         if is_now:
-            c.create_rectangle(pad - 6, y - 14, w - pad + 6, y + 12,
+            c.create_rectangle(pad - 6, y - 11, w - pad + 6, y + 11,
                                fill=p["row"], outline=p["accent"], width=1)
-            c.create_rectangle(pad - 6, y - 14, pad - 2, y + 12,
+            c.create_rectangle(pad - 6, y - 11, pad - 2, y + 11,
                                fill=p["accent"], outline="")
-        # 时间
-        self._text(pad + 4, y, "%s-%s" % (course.start_text, course.end_text),
-                   size=9, color=p["muted"] if not is_now else p["fg"],
-                   family="Consolas")
-        # 课名
-        color = p["fg"] if not is_now else p["accent"]
-        self._text(pad + 108, y, course.name, size=11, color=color, bold=True)
-        # 教室 / 老师
-        meta = " ".join(x for x in (course.room, course.teacher) if x)
-        if meta:
-            self._text(w - pad - 4, y, meta, size=9, color=p["muted"], anchor="e")
-        # 当前课：底部进度
-        if is_now:
-            now_min = now.hour * 60 + now.minute + now.second / 60.0
-            total = max(1, course.end - course.start)
-            ratio = max(0.0, min(1.0, (now_min - course.start) / total))
-            bar_w = (w - pad * 2 - 4) * ratio
-            c.create_rectangle(pad + 2, y + 22, pad + 2 + bar_w, y + 24,
-                               fill=p["accent"], outline="")
+        self._text(pad + 2, y, "%s-%s" % (course.start_text, course.end_text),
+                   size=8.5, color=p["muted"], family="Consolas")
+        color = p["fg"] if (is_now or not is_past) else p["muted"]
+        self._text(pad + 100, y, course.name, size=10, color=color,
+                   bold=is_now or not is_past)
+        if course.room:
+            self._text(w - pad - 2, y, course.room, size=8.5,
+                       color=p["muted"], anchor="e")
+
+    def _footer_text(self, ph):
+        """底部一行：再看一节。"""
+        date = ph["date"]
+        if ph["state"] == "in_class":
+            nxt = ph["next"]
+            if nxt is None:
+                return "今天没有更多课了"
+            return "下一节  %s  %s%s" % (nxt.start_text, nxt.name,
+                                       ("  " + nxt.room) if nxt.room else "")
+        target = ph["target"]
+        if target is None:
+            return ""
+        base = date + dt.timedelta(days=ph["days_ahead"])
+        nxt, days = self.schedule.next_course_after(base, target.start)
+        if nxt is None:
+            return ""
+        days += ph["days_ahead"]
+        when = "今天" if days == 0 else ("明天" if days == 1 else "%d 天后" % days)
+        return "再下一节  %s %s  %s%s" % (when, nxt.start_text, nxt.name,
+                                      ("  " + nxt.room) if nxt.room else "")
 
     def _draw_error(self, message):
         p = self.palette
@@ -967,16 +1265,27 @@ def _print_check(schedule):
     print("农历来源：%s" % _LUNAR.backend)
     print("节气：%s" % (term or "—"))
     print("节日：%s%s" % (fest or "—", "（%s）" % kind if kind else ""))
-    week = schedule.week_of(today)
-    print("教学周：%s" % (week if week is not None else "未设置 term.start"))
-    current, upcoming = schedule.status(today, now.time())
-    print("当前课：%s" % (current or "无"))
-    print("下一节：%s" % (upcoming or "无"))
-    for c in schedule.courses_on(today):
-        mark = " ← 现在" if c is current else ""
+    ph = schedule.phase(now)
+    print("教学周：%s" % (ph["week"] if ph["week"] is not None else "未设置 term.start"))
+    print("状态：%s" % ph["label"])
+    if ph["current"] is not None:
+        c = ph["current"]
+        print("当前课：%s（%s-%s %s %s）" % (c.name, c.start_text, c.end_text,
+                                          c.room, c.teacher))
+        print("本节剩余：%s（进度 %d%%）" % (format_remaining(ph["remain_sec"]),
+                                        int(round((ph["progress"] or 0) * 100))))
+    elif ph["target"] is not None:
+        c = ph["target"]
+        when = "今天" if ph["days_ahead"] == 0 else (
+            "明天" if ph["days_ahead"] == 1 else "%d 天后" % ph["days_ahead"])
+        print("下一节：%s %s %s %s（还有 %s）" % (when, c.start_text, c.name, c.room,
+                                          format_countdown(ph["remain_sec"])))
+    print("今日课程（%d 节）：" % len(ph["courses"]))
+    for c in ph["courses"]:
+        mark = " ← 现在" if ph["current"] is c else ""
         print("  %s-%s  %s %s %s%s" % (c.start_text, c.end_text, c.name,
                                        c.room, c.teacher, mark))
-    if not schedule.courses_on(today):
+    if not ph["courses"]:
         print("  （今天没有课）")
 
 

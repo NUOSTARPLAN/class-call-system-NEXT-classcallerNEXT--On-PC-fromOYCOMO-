@@ -76,9 +76,9 @@
 | **6 套主题** | `2.0.0/plugins/`（office-light / fur-restrained / fur-full / poolside / nightpack / bloomcat + README） | 原样移植；每套额外补了「新版设置页外壳」样式（`.sub-top` / `.set-group` / `.sub-save` / `.drawer-*` / `.app-item`） |
 | **app.py 接线** | 5 处 | `import theme`、注册蓝图、`_PUBLIC_PREFIXES` / 公网口白名单 / `WIZARD_EXEMPT` 加 `/theme/`、`DEFAULT_CONFIG["theme"]`、`theme.init()`、`_apply_theme` after_request |
 | **设置页 UI** | `templates/settings_personal.html` + `static/settings.js` | 「界面主题」区块：卡片式选择 + 导入 zip + 删除自定义主题（内联 CSS 与页面风格一致） |
-| **课程表悬浮窗** | `2.0.0/coursetable.py` + `.bat` + `COURSETABLE.md` | 独立模块，零改动可用（配色会自动跟随 `theme`） |
+| **课程表悬浮窗** | `2.0.0/coursetable.py`（v1.1.0）+ `.bat` + `COURSETABLE.md` + `screenshots/` | 独立模块，零改动可用（配色会自动跟随 `theme`） |
 | **start.bat 修复** | 根目录 `start.bat` | 三级查找 `<版本>/app.py` → 根 `app.py` → 任意 `*\app.py`；Python 优先级 `python\` → `.venv\` → PATH |
-| **测试** | `tests/test_theme.py`（41 例）、`tests/test_coursetable.py`（33 例） | 适配了上游"无内置管理员"：测试自己建 `theme_admin` 并用 `first_admin()` |
+| **测试** | `tests/test_theme.py`（41 例）、`tests/test_coursetable.py`（43 例） | 适配了上游"无内置管理员"：测试自己建 `theme_admin` 并用 `first_admin()` |
 
 **没有移植**：旧 fork 里 `index.html` 的设置弹窗（上游已改子页）、其余 9 个测试文件（针对旧结构，上游用 `build/qa_*.py` 覆盖同类行为）。
 
@@ -89,7 +89,7 @@
 ```
 cd .001\tests
 ..\..\.000\.venv\Scripts\python.exe -m unittest test_theme test_coursetable
-→ Ran 74 tests ... OK
+→ Ran 84 tests ... OK
 ```
 
 冒烟（Flask test client，本机、已建管理员、主题=poolside）：
