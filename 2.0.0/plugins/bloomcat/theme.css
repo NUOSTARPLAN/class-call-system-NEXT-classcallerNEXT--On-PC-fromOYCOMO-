@@ -1,0 +1,223 @@
+/* ==========================================================================
+   花间 · Bloom Cat  ——  背景图主题（插件 bloomcat）
+   --------------------------------------------------------------------------
+   背景图：plugins/bloomcat/bg.jpg（明亮的花与猫插画）
+   做法：白色半透明罩压亮背景，卡片是"白玻璃"；主色蓝 + 珊瑚点缀。
+   ========================================================================== */
+
+html[data-theme="bloomcat"] {
+  --primary: #3b82f6;
+  --primary-dark: #2563eb;
+  --danger: #ef4444;
+  --bg: #fdf7f4;
+  --card: rgba(255, 255, 255, .72);
+  --text: #33283f;
+  --muted: #7c6f86;
+  --border: rgba(255, 255, 255, .8);
+  --radius: 18px;
+  --shadow: 0 14px 36px rgba(120, 90, 130, .16);
+  --bc-blue: #3b82f6;
+  --bc-coral: #ff7a59;
+  --bc-line: rgba(59, 130, 246, .18);
+}
+
+html[data-theme="bloomcat"] body {
+  background-color: #fdf7f4;
+  background-image:
+    linear-gradient(180deg, rgba(255, 251, 248, .40) 0%, rgba(255, 248, 244, .62) 55%, rgba(255, 246, 241, .74) 100%),
+    url("/theme/bloomcat/bg.jpg");
+  background-size: cover, cover;
+  background-position: center 35%, center 35%;
+  background-attachment: fixed, fixed;
+  background-repeat: no-repeat, no-repeat;
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+html[data-theme="bloomcat"] .topbar {
+  background: rgba(255, 255, 255, .70);
+  backdrop-filter: blur(14px) saturate(1.3);
+  border-bottom: 1px solid rgba(255, 255, 255, .9);
+  box-shadow: 0 10px 28px rgba(120, 90, 130, .12);
+  color: var(--text);
+}
+html[data-theme="bloomcat"] .brand { font-weight: 800; letter-spacing: .4px; color: #2b2140; }
+html[data-theme="bloomcat"] .brand-icon { border-radius: 9px; box-shadow: 0 0 0 1px rgba(59, 130, 246, .2), 0 6px 16px rgba(59, 130, 246, .18); }
+html[data-theme="bloomcat"] #server-url { color: var(--muted); }
+html[data-theme="bloomcat"] .teacher-box { color: #5b4d68; }
+
+html[data-theme="bloomcat"] .btn {
+  background: rgba(255, 255, 255, .92);
+  border: 1px solid rgba(59, 130, 246, .16);
+  color: #4a3c58;
+  border-radius: 11px;
+  box-shadow: 0 2px 6px rgba(120, 90, 130, .08);
+}
+html[data-theme="bloomcat"] .btn:hover { background: #fff; border-color: rgba(59, 130, 246, .4); filter: none; }
+html[data-theme="bloomcat"] .btn.primary {
+  background: linear-gradient(135deg, #60a5fa, #3b82f6);
+  border-color: rgba(96, 165, 250, .8);
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 8px 22px rgba(59, 130, 246, .3);
+}
+html[data-theme="bloomcat"] .btn.primary:hover { background: linear-gradient(135deg, #7db6fb, #4b8df7); }
+html[data-theme="bloomcat"] .btn.danger { background: #fff1ee; border-color: #ffd0c4; color: #d9482b; box-shadow: none; }
+html[data-theme="bloomcat"] .btn.ghost,
+html[data-theme="bloomcat"] .topbar .btn.ghost { background: rgba(255, 255, 255, .9); border: 1px solid rgba(59, 130, 246, .16); color: #4a3c58; }
+html[data-theme="bloomcat"] .topbar .btn.ghost:hover { background: #eff6ff; border-color: #bfdbfe; color: var(--primary-dark); }
+html[data-theme="bloomcat"] .panel .btn.ghost,
+html[data-theme="bloomcat"] .page-wrap .btn.ghost,
+html[data-theme="bloomcat"] .modal .btn.ghost { background: #fff; border-color: rgba(59, 130, 246, .16); color: #4a3c58; }
+html[data-theme="bloomcat"] button.mini { background: #fff; border: 1px solid rgba(59, 130, 246, .16); color: #4a3c58; border-radius: 9px; }
+
+html[data-theme="bloomcat"] .panel {
+  background: var(--card);
+  border: 1px solid rgba(255, 255, 255, .9);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(12px) saturate(1.1);
+}
+html[data-theme="bloomcat"] .badge { background: #eff6ff; color: var(--primary-dark); border: 1px solid #dbeafe; }
+
+html[data-theme="bloomcat"] .banner {
+  background: rgba(255, 255, 255, .82);
+  border: 1px solid rgba(59, 130, 246, .2);
+  border-left: 4px solid var(--bc-blue);
+  color: #33415c;
+  border-radius: 14px;
+  backdrop-filter: blur(6px);
+}
+html[data-theme="bloomcat"] .banner.flash { animation: bc-flash .9s ease; }
+@keyframes bc-flash { 0% { background: #fff3d6; } 100% { background: rgba(255, 255, 255, .82); } }
+
+html[data-theme="bloomcat"] .sel-number { color: var(--bc-blue); }
+html[data-theme="bloomcat"] .sel-label { color: var(--muted); }
+html[data-theme="bloomcat"] .num-display {
+  background: rgba(255, 255, 255, .9);
+  border: 1px solid rgba(59, 130, 246, .2);
+  border-radius: 12px;
+  color: #2b2140;
+  box-shadow: inset 0 1px 3px rgba(120, 90, 130, .08);
+  letter-spacing: 4px;
+}
+html[data-theme="bloomcat"] .numpad button {
+  background: rgba(255, 255, 255, .92);
+  border: 1px solid rgba(59, 130, 246, .14);
+  border-radius: 12px;
+  color: #2b2140;
+  font-weight: 600;
+  box-shadow: 0 2px 6px rgba(120, 90, 130, .08);
+  transition: background .14s, border-color .14s, transform .07s;
+}
+html[data-theme="bloomcat"] .numpad button:hover { background: #fff; border-color: rgba(59, 130, 246, .45); transform: translateY(-1px); }
+html[data-theme="bloomcat"] .numpad button:active { transform: translateY(1px); background: #eff6ff; }
+html[data-theme="bloomcat"] .numpad button.fn { background: #fff1ee; border-color: #ffd0c4; color: #d9482b; }
+
+html[data-theme="bloomcat"] .student-list li,
+html[data-theme="bloomcat"] .call-list li {
+  background: rgba(255, 255, 255, .88);
+  border: 1px solid rgba(59, 130, 246, .1);
+  border-radius: 12px;
+}
+html[data-theme="bloomcat"] .student-list li:hover { background: #fff; border-color: rgba(59, 130, 246, .35); }
+html[data-theme="bloomcat"] .student-list li.active {
+  background: linear-gradient(100deg, #eff6ff, #fff);
+  border-color: var(--bc-blue);
+  box-shadow: inset 0 0 0 1px rgba(59, 130, 246, .2);
+}
+html[data-theme="bloomcat"] .student-list .num { color: var(--muted); }
+html[data-theme="bloomcat"] .call-list .cn { color: var(--bc-coral); }
+html[data-theme="bloomcat"] .call-list .cp { color: #5b4d68; }
+
+html[data-theme="bloomcat"] input,
+html[data-theme="bloomcat"] textarea,
+html[data-theme="bloomcat"] select {
+  background: rgba(255, 255, 255, .92);
+  border: 1px solid rgba(59, 130, 246, .16);
+  border-radius: 10px;
+  color: var(--text);
+}
+html[data-theme="bloomcat"] input:focus,
+html[data-theme="bloomcat"] textarea:focus,
+html[data-theme="bloomcat"] select:focus { outline: none; border-color: rgba(59, 130, 246, .55); box-shadow: 0 0 0 3px rgba(59, 130, 246, .14); }
+html[data-theme="bloomcat"] ::placeholder { color: #b0a4ba; }
+html[data-theme="bloomcat"] .form-row label,
+html[data-theme="bloomcat"] .form-grid label { color: #5b4d68; }
+html[data-theme="bloomcat"] .hint { color: var(--muted); }
+html[data-theme="bloomcat"] hr { border: none; border-top: 1px solid rgba(120, 90, 130, .12); }
+html[data-theme="bloomcat"] .modal-mask { background: rgba(70, 50, 80, .38); backdrop-filter: blur(5px); }
+html[data-theme="bloomcat"] .modal { background: #fffdfb; border: 1px solid rgba(255, 255, 255, .9); border-radius: 20px; box-shadow: 0 30px 70px rgba(120, 90, 130, .3); }
+html[data-theme="bloomcat"] .modal-head, html[data-theme="bloomcat"] .modal-foot { border-color: rgba(120, 90, 130, .12); }
+html[data-theme="bloomcat"] .close { color: var(--muted); }
+
+html[data-theme="bloomcat"] .admin-table-wrap,
+html[data-theme="bloomcat"] .fs-list-wrap { border: 1px solid rgba(59, 130, 246, .14); border-radius: 12px; background: rgba(255, 255, 255, .9); }
+html[data-theme="bloomcat"] .admin-table th,
+html[data-theme="bloomcat"] .admin-table td,
+html[data-theme="bloomcat"] .fs-table th,
+html[data-theme="bloomcat"] .fs-table td { border-bottom: 1px solid rgba(120, 90, 130, .1); }
+html[data-theme="bloomcat"] .admin-table th,
+html[data-theme="bloomcat"] .fs-table th { background: #f6f8ff; color: #5b4d68; }
+html[data-theme="bloomcat"] .acct-row,
+html[data-theme="bloomcat"] .manage-list li { background: rgba(255, 255, 255, .9); border: 1px solid rgba(59, 130, 246, .12); border-radius: 12px; }
+
+html[data-theme="bloomcat"] body.login-body {
+  background-color: #fdf7f4;
+  background-image:
+    linear-gradient(180deg, rgba(255, 251, 248, .38), rgba(255, 247, 242, .74)),
+    url("/theme/bloomcat/bg.jpg");
+  background-size: cover, cover;
+  background-position: center, center;
+}
+html[data-theme="bloomcat"] .login-wrap { background: transparent; }
+html[data-theme="bloomcat"] .login-card { background: rgba(255, 255, 255, .78); border: 1px solid rgba(255, 255, 255, .95); border-radius: 24px; box-shadow: 0 26px 60px rgba(120, 90, 130, .25); backdrop-filter: blur(14px); }
+html[data-theme="bloomcat"] .login-sub, html[data-theme="bloomcat"] .login-foot { color: var(--muted); }
+html[data-theme="bloomcat"] .login-field span { color: #5b4d68; }
+html[data-theme="bloomcat"] .login-btn { background: linear-gradient(135deg, #60a5fa, #3b82f6); color: #fff; font-weight: 700; border-radius: 12px; box-shadow: 0 10px 24px rgba(59, 130, 246, .3); }
+html[data-theme="bloomcat"] .login-link { color: var(--bc-blue); }
+html[data-theme="bloomcat"] .up-bar { background: #e8eefc; }
+html[data-theme="bloomcat"] .up-bar > div { background: linear-gradient(90deg, #3b82f6, #93c5fd); }
+html[data-theme="bloomcat"] .toast { background: #3b82f6; color: #fff; font-weight: 600; box-shadow: 0 12px 28px rgba(59, 130, 246, .35); }
+html[data-theme="bloomcat"] .scene { filter: saturate(1.05) brightness(1.04); }
+html[data-theme="bloomcat"] .wiz { background: rgba(255, 255, 255, .94); border: 1px solid rgba(255, 255, 255, .95); border-radius: 22px; box-shadow: 0 24px 60px rgba(120, 90, 130, .2); }
+html[data-theme="bloomcat"] .card { background: #fff; border: 1px solid rgba(59, 130, 246, .12); border-radius: 14px; }
+
+html[data-theme="bloomcat"] ::-webkit-scrollbar { width: 11px; }
+html[data-theme="bloomcat"] ::-webkit-scrollbar-thumb { background: rgba(59, 130, 246, .35); border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
+html[data-theme="bloomcat"] ::selection { background: rgba(59, 130, 246, .2); color: #2b2140; }
+html[data-theme="bloomcat"] .theme-card { background: rgba(255, 255, 255, .92); border: 1px solid rgba(59, 130, 246, .14); border-radius: 12px; }
+html[data-theme="bloomcat"] .theme-card.active { border-color: var(--bc-blue); box-shadow: 0 0 0 3px rgba(59, 130, 246, .16); }
+
+/* ---------- 新版设置页外壳（2.0.30+ 的 /settings/* 页面） ---------- */
+html[data-theme="bloomcat"] .sub-top {
+  background: var(--card);
+  color: var(--text);
+  border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(10px);
+}
+html[data-theme="bloomcat"] .sub-back {
+  background: rgba(127, 127, 127, .14);
+  color: var(--text);
+  border-radius: 9px;
+}
+html[data-theme="bloomcat"] .sub-back:hover { background: rgba(127, 127, 127, .24); }
+html[data-theme="bloomcat"] .sub-title { color: var(--text); }
+html[data-theme="bloomcat"] .wrap { color: var(--text); }
+html[data-theme="bloomcat"] .set-group { color: var(--primary); }
+html[data-theme="bloomcat"] .set-group::after { background: var(--border); }
+html[data-theme="bloomcat"] .sub-save {
+  background: linear-gradient(var(--bg) 0%, transparent 100%);
+}
+html[data-theme="bloomcat"] .drawer-head { border-color: var(--border); color: var(--text); }
+html[data-theme="bloomcat"] .app-drawer { background: var(--card); color: var(--text); }
+html[data-theme="bloomcat"] .app-item { color: var(--text); }
+html[data-theme="bloomcat"] .app-item:hover { background: rgba(127, 127, 127, .12); }
+html[data-theme="bloomcat"] .drawer-close {
+  background: rgba(127, 127, 127, .14); color: var(--text);
+}
+html[data-theme="bloomcat"] .badge { border: 1px solid var(--border); }
+html[data-theme="bloomcat"] code {
+  background: rgba(127, 127, 127, .16); color: var(--text);
+  padding: 1px 5px; border-radius: 5px;
+}

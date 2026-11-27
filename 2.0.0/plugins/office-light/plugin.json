@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "office-light",
+  "name": "晨白 · Office Light",
+  "version": "1.0.0",
+  "description": "浅色办公风：白卡片 + 浅灰蓝底 + 单一蓝色主色，无纹理无兽耳，正式场合与投影都合适。",
+  "author": "本地主题",
+  "license": "GPL-3.0-or-later",
+  "css": "theme.css",
+  "preview": {
+    "bg": "#f4f6fa",
+    "panel": "#ffffff",
+    "accent": "#2563eb",
+    "text": "#1b2430"
+  },
+  "order": 5
+}

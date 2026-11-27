@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "poolside",
+  "name": "泳池 · Poolside",
+  "version": "1.0.0",
+  "description": "以水下泳池插画为背景的深海蓝主题：青蓝玻璃卡片，背景固定不滚动。",
+  "author": "本地主题",
+  "license": "GPL-3.0-or-later",
+  "css": "theme.css",
+  "preview": {
+    "bg": "#04121d",
+    "panel": "#082634",
+    "accent": "#22d3ee",
+    "text": "#eaf6ff"
+  },
+  "order": 30
+}

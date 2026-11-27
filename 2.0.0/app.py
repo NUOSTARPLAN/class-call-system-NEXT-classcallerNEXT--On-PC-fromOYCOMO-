@@ -56,6 +56,7 @@ import creds                  # 教室端凭据（定时拉取，免登录）
 import autologin              # 自动登录（GitHub 账号密码 → 设备码授权）
 from login import login_bp, validate_password
 import update as update_mod
+import theme                  # 主题插件（本地新增）
 
 ROOT_DIR = os.path.dirname(BASE_DIR)   # 版本目录的上一级（程序根目录，含 data/ 与 version.json）
 DATA_DIR = os.path.join(ROOT_DIR, "data")   # 共享数据目录：OTA 更新时保留、不删除
@@ -119,6 +120,7 @@ DEFAULT_CONFIG = {
     "trusted_proxies": ["127.0.0.1", "::1"],  # 唯一可信代理：本机回环（隧道入口）
     "api_rate_limit": 60,           # 通用接口限速：每 (IP,路径组) 每分钟次数，0=关闭
     "call_min_interval": 2.0,       # 叫号最小间隔（秒），0=不限制
+    "theme": "",                    # 界面主题（插件 id，空=原生）；见 theme.py
 }
 
 try:
@@ -169,6 +171,7 @@ app.register_blueprint(monitor_bp)
 app.register_blueprint(remote_bp)
 app.register_blueprint(fs_bp)
 app.register_blueprint(update_mod.update_bp)
+app.register_blueprint(theme.theme_bp)
 
 # WebSocket 实时通道（低延迟：摄像头/麦克风/对讲/远程控制）
 sock.route("/ws/monitor/camera")(ws_monitor_camera)
@@ -190,7 +193,7 @@ accounts.init_db()
 # 顺序很重要：nonce -> 限速 -> 登录闸门。限速必须排在鉴权之前，
 # 否则未登录的人刷接口就能把线程池占满（threaded=True 每请求一线程）。
 # ---------------------------------------------------------------------------
-_PUBLIC_PREFIXES = ("/login", "/static/", "/favicon.ico",
+_PUBLIC_PREFIXES = ("/login", "/static/", "/theme/", "/favicon.ico",
                     "/api/auth/login", "/api/auth/session", "/api/auth/logout",
                     "/api/auth/reset", "/api/health", "/plain", "/ping",
                     "/cert", "/cert.crt", "/cert.mobileconfig")
@@ -288,7 +291,7 @@ def _cc_public_gate():
     except Exception:
         return None
     path = request.path or "/"
-    allow = ("/login", "/static/", "/favicon.ico", "/api/auth/login",
+    allow = ("/login", "/static/", "/theme/", "/favicon.ico", "/api/auth/login",
              "/api/auth/session", "/api/auth/logout", "/api/health",
              "/api/auth/bootstrap",          # 放行到处理函数，由它返回明确的 403
              "/cert.crt", "/cert.mobileconfig")
@@ -316,6 +319,16 @@ def _no_cache(resp):
     except Exception:
         pass
     return resp
+
+
+@app.after_request
+def _apply_theme(resp):
+    """主题插件：把当前主题的样式表（可选脚本）插进 HTML 的 <head>。
+
+    注册在 _no_cache 之后 ⇒ after_request 后进先出，它先改 body，
+    再由 _no_cache 统一补安全头与缓存头。
+    """
+    return theme.apply_to_response(resp)
 
 CONFIG_LOCK = threading.Lock()
 ROSTER_LOCK = threading.Lock()
@@ -358,6 +371,10 @@ def get_config():
 def save_config(cfg):
     with CONFIG_LOCK:
         save_json(CONFIG_PATH, cfg)
+
+
+# 主题插件：把配置读写注进去（theme.py 不反向 import app，避免循环依赖）
+theme.init(get_config, save_config)
 
 
 def get_roster():
@@ -1783,7 +1800,7 @@ def page_update():
 # ---------------------------------------------------------------------------
 # 首次使用向导：没设置完之前，所有页面都重定向到 /wizard；设置完就再也进不去
 # ---------------------------------------------------------------------------
-WIZARD_EXEMPT = ("/static/", "/api/wizard", "/wizard", "/favicon.ico",
+WIZARD_EXEMPT = ("/static/", "/theme/", "/api/wizard", "/wizard", "/favicon.ico",
                  "/api/auth/create", "/api/auth/passwords", "/api/auth/me", "/api/health",
                  "/activate", "/api/auth/activate_token", "/api/auth/qr_create",
                  # 向导期间手机也要能配对：配对页 + 手动输配对码；设置页也要能进

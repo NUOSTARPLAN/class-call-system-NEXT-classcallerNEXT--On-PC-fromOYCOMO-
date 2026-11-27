@@ -1,0 +1,497 @@
+/* ==========================================================================
+   奶油兽人 · Cream Furry  ——  重度 furry 主题（插件 fur-full）
+   --------------------------------------------------------------------------
+   设计：奶油底色 + 爪印纹理 + 糖果渐变顶栏 + 圆润大字与弹性按钮，
+        叫号横幅与登录卡里带一只"看板猫"水印。
+   适合个人/展示场景；课堂长时间投影若嫌活泼，可切回 fur-restrained 或原生。
+   所有规则都用 html[data-theme="fur-full"] 限定。
+   ========================================================================== */
+
+html[data-theme="fur-full"] {
+  --primary: #ff7d57;
+  --primary-dark: #ef6640;
+  --danger: #e1503f;
+  --bg: #fff6ee;
+  --card: #fffdfb;
+  --text: #3f2e29;
+  --muted: #9d8378;
+  --border: #ffe2d2;
+  --radius: 24px;
+  --shadow: 0 18px 38px rgba(255, 138, 92, .16);
+
+  --ff-coral: #ff7d57;
+  --ff-mint: #6fd8c0;
+  --ff-lilac: #b8a4ff;
+  --ff-cream: #fff6ee;
+  --ff-line: #ffe2d2;
+  --ff-paw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='%23ff9a70' fill-opacity='0.10'%3E%3Cellipse cx='12' cy='16.4' rx='5.1' ry='4.1'/%3E%3Ccircle cx='6.2' cy='10.6' r='2.1'/%3E%3Ccircle cx='17.8' cy='10.6' r='2.1'/%3E%3Ccircle cx='9.4' cy='6.9' r='1.9'/%3E%3Ccircle cx='14.6' cy='6.9' r='1.9'/%3E%3C/g%3E%3C/svg%3E");
+  --ff-cat: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 112'%3E%3Cg fill='%23ff9a70'%3E%3Cpath d='M16 46 L30 12 L50 32 Z'/%3E%3Cpath d='M104 46 L90 12 L70 32 Z'/%3E%3Cellipse cx='60' cy='64' rx='44' ry='38'/%3E%3C/g%3E%3Cg fill='%23fffaf6'%3E%3Cellipse cx='44' cy='60' rx='7.5' ry='8.5'/%3E%3Cellipse cx='76' cy='60' rx='7.5' ry='8.5'/%3E%3C/g%3E%3Cg fill='%23402c26'%3E%3Ccircle cx='44' cy='61' r='3.6'/%3E%3Ccircle cx='76' cy='61' r='3.6'/%3E%3Cpath d='M60 71 l6.5 6.5 h-13 z'/%3E%3C/g%3E%3Cg fill='none' stroke='%23402c26' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M51 84 q9 7 18 0'/%3E%3Cpath d='M16 60 h-9 M104 60 h9'/%3E%3C/g%3E%3Cg stroke='%23ffd0b8' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M30 74 l14 -3 M30 80 l14 1 M90 74 l-14 -3 M90 80 l-14 1'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* ---------- 底噪 --------------------------------------------------------- */
+html[data-theme="fur-full"] body {
+  background-color: var(--ff-cream);
+  background-image:
+    radial-gradient(820px 520px at 8% -8%, rgba(255, 154, 112, .22), transparent 62%),
+    radial-gradient(760px 520px at 96% 4%, rgba(184, 164, 255, .18), transparent 60%),
+    radial-gradient(900px 620px at 50% 112%, rgba(111, 216, 192, .16), transparent 62%);
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+  color: var(--text);
+  font-family: "幼圆", "YouYuan", "华文圆体", "Segoe UI Rounded", "Microsoft YaHei UI",
+               "Microsoft YaHei", system-ui, sans-serif;
+  letter-spacing: .2px;
+}
+
+/* ---------- 顶栏：糖果渐变 + 毛边 --------------------------------------- */
+html[data-theme="fur-full"] .topbar {
+  background: linear-gradient(112deg, #ffb07c 0%, #ff8fa8 48%, #b39dff 100%);
+  color: #fff;
+  box-shadow: 0 12px 30px rgba(255, 138, 92, .28);
+  border-bottom: none;
+  padding-bottom: 12px;
+  position: sticky;
+}
+/* 下沿的"绒毛"：一排小圆点 */
+html[data-theme="fur-full"] .topbar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -7px;
+  height: 14px;
+  background-image: radial-gradient(circle at 7px 0, #ffb59a 6.5px, transparent 7px);
+  background-size: 14px 14px;
+  background-repeat: repeat-x;
+  opacity: .95;
+  pointer-events: none;
+}
+html[data-theme="fur-full"] .brand {
+  font-weight: 800;
+  letter-spacing: 1px;
+  text-shadow: 0 2px 0 rgba(255, 255, 255, .35);
+  position: relative;
+}
+/* 品牌两侧的兽耳 */
+html[data-theme="fur-full"] .brand::before,
+html[data-theme="fur-full"] .brand::after {
+  content: "";
+  position: absolute;
+  top: -11px;
+  width: 15px;
+  height: 17px;
+  background: linear-gradient(180deg, #fff6ee, #ffc9a8);
+  border: 2px solid rgba(255, 255, 255, .85);
+  border-radius: 60% 60% 12% 12% / 80% 80% 20% 20%;
+  transform-origin: 50% 100%;
+  animation: ff-ear 4.5s ease-in-out infinite;
+}
+html[data-theme="fur-full"] .brand::before { left: 26px; transform: rotate(-12deg); }
+html[data-theme="fur-full"] .brand::after { left: 46px; transform: rotate(12deg); animation-delay: .6s; }
+@keyframes ff-ear {
+  0%, 88%, 100% { rotate: 0deg; }
+  92% { rotate: -8deg; }
+  96% { rotate: 6deg; }
+}
+html[data-theme="fur-full"] .brand-icon {
+  border-radius: 12px;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, .7), 0 8px 18px rgba(255, 120, 90, .35);
+}
+
+/* ---------- 按钮：药丸 + 弹压 ------------------------------------------ */
+html[data-theme="fur-full"] .btn {
+  border-radius: 999px;
+  border: 2px solid var(--ff-line);
+  background: #fff;
+  color: var(--text);
+  font-weight: 600;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 6px 0 var(--ff-line);
+  transition: transform .09s ease, box-shadow .09s ease, background .16s;
+}
+html[data-theme="fur-full"] .btn:hover { background: #fff8f3; filter: none; }
+html[data-theme="fur-full"] .btn:active {
+  transform: translateY(4px);
+  box-shadow: 0 2px 0 var(--ff-line);
+}
+html[data-theme="fur-full"] .btn.primary {
+  background: linear-gradient(135deg, #ffa07a, #ff7d57);
+  border-color: #ff9a76;
+  color: #fff;
+  box-shadow: 0 6px 0 #e86a45, 0 12px 24px rgba(255, 125, 87, .28);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, .08);
+}
+html[data-theme="fur-full"] .btn.primary:active { box-shadow: 0 2px 0 #e86a45; }
+html[data-theme="fur-full"] .btn.danger {
+  background: #ffe9e5;
+  border-color: #ffc7bb;
+  color: var(--danger);
+  box-shadow: 0 6px 0 #ffd5c9;
+}
+html[data-theme="fur-full"] .btn.ghost,
+html[data-theme="fur-full"] .topbar .btn.ghost {
+  background: rgba(255, 255, 255, .22);
+  border: 2px solid rgba(255, 255, 255, .55);
+  color: #fff;
+  box-shadow: none;
+  backdrop-filter: blur(4px);
+}
+html[data-theme="fur-full"] .topbar .btn.ghost:hover { background: rgba(255, 255, 255, .34); }
+html[data-theme="fur-full"] .panel .btn.ghost,
+html[data-theme="fur-full"] .page-wrap .btn.ghost,
+html[data-theme="fur-full"] .modal .btn.ghost {
+  background: #fff;
+  border-color: var(--ff-line);
+  color: var(--text);
+}
+html[data-theme="fur-full"] button.mini {
+  border-radius: 999px;
+  border: 2px solid var(--ff-line);
+  background: #fff;
+  color: var(--text);
+}
+html[data-theme="fur-full"] button.mini:hover { background: #fff3ec; }
+
+/* 点击时溅出的爪印（由 theme.js 生成） */
+html[data-theme="fur-full"] .fur-ripple {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  background: var(--ff-paw) center / contain no-repeat;
+  pointer-events: none;
+  opacity: .85;
+  animation: ff-paw-pop .62s ease-out forwards;
+}
+@keyframes ff-paw-pop {
+  0% { transform: scale(.4) rotate(-18deg); opacity: .9; }
+  70% { transform: scale(1.5) rotate(6deg); opacity: .5; }
+  100% { transform: scale(1.9) rotate(14deg); opacity: 0; }
+}
+
+/* ---------- 卡片 --------------------------------------------------------- */
+html[data-theme="fur-full"] .panel {
+  background: var(--card);
+  border: 2px solid var(--ff-line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+html[data-theme="fur-full"] .panel-head h2 { letter-spacing: .6px; }
+html[data-theme="fur-full"] .badge {
+  background: linear-gradient(135deg, #ffa07a, #ff7d57);
+  color: #fff;
+  font-weight: 700;
+  border-radius: 999px;
+  box-shadow: 0 4px 10px rgba(255, 125, 87, .3);
+}
+
+/* ---------- 叫号横幅：带看板猫 ----------------------------------------- */
+html[data-theme="fur-full"] .banner {
+  background: #fffdfa;
+  border: 2px dashed #ffc4ad;
+  color: #5a4038;
+  border-radius: 20px;
+  padding-right: 96px;
+  position: relative;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 4px #fff6ee;
+}
+html[data-theme="fur-full"] .banner::after {
+  content: "";
+  position: absolute;
+  right: 12px;
+  bottom: -6px;
+  width: 78px;
+  height: 72px;
+  background: var(--ff-cat) center / contain no-repeat;
+  opacity: .5;
+  animation: ff-float 5.5s ease-in-out infinite;
+}
+@keyframes ff-float {
+  0%, 100% { transform: translateY(0) rotate(-2deg); }
+  50% { transform: translateY(-5px) rotate(2deg); }
+}
+html[data-theme="fur-full"] .banner.flash { animation: ff-flash .9s ease; }
+@keyframes ff-flash {
+  0% { background: #fff0d9; box-shadow: 0 0 0 0 rgba(255, 154, 112, .6); }
+  100% { background: #fffdfa; box-shadow: 0 0 0 16px rgba(255, 154, 112, 0); }
+}
+
+/* ---------- 选号 / 小键盘 ----------------------------------------------- */
+html[data-theme="fur-full"] .sel-number { color: var(--ff-coral); }
+html[data-theme="fur-full"] .sel-name { color: #4b342d; }
+html[data-theme="fur-full"] .num-display {
+  background: #fffdfa;
+  border: 2px solid var(--ff-line);
+  border-radius: 18px;
+  color: #4b342d;
+  box-shadow: inset 0 3px 10px rgba(255, 138, 92, .1);
+  letter-spacing: 4px;
+}
+html[data-theme="fur-full"] .numpad button {
+  background: #fffdfa;
+  border: 2px solid var(--ff-line);
+  border-radius: 18px;
+  color: #4b342d;
+  font-weight: 700;
+  box-shadow: 0 5px 0 #ffe2d2;
+  transition: transform .08s, box-shadow .08s, background .16s, border-color .16s;
+}
+html[data-theme="fur-full"] .numpad button:hover {
+  background: #fff4ec;
+  border-color: #ffb79c;
+  transform: translateY(-2px);
+  box-shadow: 0 7px 0 #ffe2d2;
+}
+html[data-theme="fur-full"] .numpad button:active {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 #ffe2d2;
+}
+html[data-theme="fur-full"] .numpad button.fn {
+  background: #ffece7;
+  border-color: #ffc9b8;
+  color: var(--danger);
+  box-shadow: 0 5px 0 #ffd9cc;
+}
+
+/* ---------- 列表 --------------------------------------------------------- */
+html[data-theme="fur-full"] .student-list li,
+html[data-theme="fur-full"] .call-list li {
+  background: #fffdfa;
+  border: 2px solid #fff0e6;
+  border-radius: 18px;
+  transition: transform .1s, box-shadow .16s, border-color .16s, background .16s;
+}
+html[data-theme="fur-full"] .student-list li:hover {
+  background: #fff8f3;
+  border-color: #ffd0ba;
+  transform: translateX(2px);
+  box-shadow: 0 8px 18px rgba(255, 138, 92, .14);
+}
+html[data-theme="fur-full"] .student-list li.active {
+  background: linear-gradient(100deg, #fff0e6, #fffdfa);
+  border-color: var(--ff-coral);
+  box-shadow: 0 0 0 3px rgba(255, 125, 87, .16);
+}
+html[data-theme="fur-full"] .student-list .num { color: var(--muted); }
+html[data-theme="fur-full"] .student-list li .nm::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 7px;
+  vertical-align: -2px;
+  background: var(--ff-paw) center / contain no-repeat;
+  opacity: .55;
+}
+html[data-theme="fur-full"] .call-list .cn { color: var(--ff-coral); }
+html[data-theme="fur-full"] .call-list .cp { color: #7a5f55; }
+html[data-theme="fur-full"] .call-list .ct { color: var(--muted); }
+
+/* ---------- 表单 --------------------------------------------------------- */
+html[data-theme="fur-full"] input,
+html[data-theme="fur-full"] textarea,
+html[data-theme="fur-full"] select {
+  background: #fffdfa;
+  border: 2px solid var(--ff-line);
+  border-radius: 14px;
+  color: var(--text);
+  font-family: inherit;
+}
+html[data-theme="fur-full"] input:focus,
+html[data-theme="fur-full"] textarea:focus,
+html[data-theme="fur-full"] select:focus {
+  outline: none;
+  border-color: #ffb79c;
+  box-shadow: 0 0 0 4px rgba(255, 154, 112, .18);
+}
+html[data-theme="fur-full"] ::placeholder { color: #c3a99e; }
+html[data-theme="fur-full"] .form-row label,
+html[data-theme="fur-full"] .form-grid label { color: #6b4f45; }
+html[data-theme="fur-full"] .hint { color: var(--muted); }
+html[data-theme="fur-full"] hr { border: none; border-top: 2px dashed var(--ff-line); }
+html[data-theme="fur-full"] .teacher-box { color: #fff; }
+
+/* ---------- 弹窗 --------------------------------------------------------- */
+html[data-theme="fur-full"] .modal-mask {
+  background: rgba(90, 60, 50, .34);
+  backdrop-filter: blur(5px) saturate(1.2);
+}
+html[data-theme="fur-full"] .modal {
+  background: #fffdfb;
+  border: 3px solid #fff0e6;
+  border-radius: 28px;
+  box-shadow: 0 30px 70px rgba(180, 110, 85, .28);
+}
+html[data-theme="fur-full"] .modal-head { border-bottom: 2px dashed var(--ff-line); }
+html[data-theme="fur-full"] .modal-foot { border-top: 2px dashed var(--ff-line); }
+html[data-theme="fur-full"] .modal-head h3 { letter-spacing: .5px; }
+html[data-theme="fur-full"] .close {
+  border-radius: 999px;
+  width: 30px;
+  height: 30px;
+  color: #b08d80;
+}
+html[data-theme="fur-full"] .close:hover { background: #fff0e6; color: var(--ff-coral); }
+
+/* ---------- 表格 --------------------------------------------------------- */
+html[data-theme="fur-full"] .admin-table-wrap,
+html[data-theme="fur-full"] .fs-list-wrap {
+  border: 2px solid var(--ff-line);
+  border-radius: 18px;
+  background: #fffdfa;
+}
+html[data-theme="fur-full"] .admin-table th,
+html[data-theme="fur-full"] .admin-table td,
+html[data-theme="fur-full"] .fs-table th,
+html[data-theme="fur-full"] .fs-table td { border-bottom: 1px solid #fff0e6; }
+html[data-theme="fur-full"] .admin-table th,
+html[data-theme="fur-full"] .fs-table th {
+  background: #fff6ee;
+  color: #7a5f55;
+}
+html[data-theme="fur-full"] .acct-row,
+html[data-theme="fur-full"] .manage-list li {
+  background: #fffdfa;
+  border: 2px solid #fff0e6;
+  border-radius: 16px;
+}
+html[data-theme="fur-full"] .acct-label { color: var(--muted); }
+
+/* ---------- 登录页 ------------------------------------------------------- */
+html[data-theme="fur-full"] body.login-body {
+  background-color: var(--ff-cream);
+  background-image:
+    radial-gradient(900px 620px at 15% 0%, rgba(255, 154, 112, .3), transparent 60%),
+    radial-gradient(760px 560px at 88% 104%, rgba(184, 164, 255, .26), transparent 62%);
+  background-repeat: no-repeat;
+}
+html[data-theme="fur-full"] .login-wrap { background: transparent; }
+html[data-theme="fur-full"] .login-card {
+  background: #fffdfb;
+  border: 3px solid #fff0e6;
+  border-radius: 30px;
+  box-shadow: 0 30px 70px rgba(180, 110, 85, .26);
+  position: relative;
+  overflow: hidden;
+}
+/* 登录卡右上角的看板猫，淡淡地待着 */
+html[data-theme="fur-full"] .login-card::after {
+  content: "";
+  position: absolute;
+  right: 16px;
+  top: 12px;
+  width: 62px;
+  height: 58px;
+  background: var(--ff-cat) center / contain no-repeat;
+  opacity: .16;
+  pointer-events: none;
+}
+html[data-theme="fur-full"] .login-brand { letter-spacing: 1px; }
+html[data-theme="fur-full"] .login-brand img {
+  border-radius: 14px;
+  box-shadow: 0 0 0 3px #fff0e6, 0 8px 20px rgba(255, 120, 90, .28);
+}
+html[data-theme="fur-full"] .login-sub,
+html[data-theme="fur-full"] .login-foot { color: var(--muted); }
+html[data-theme="fur-full"] .login-field span { color: #7a5f55; }
+html[data-theme="fur-full"] .login-btn {
+  background: linear-gradient(135deg, #ffa07a, #ff7d57);
+  color: #fff;
+  border: none;
+  border-radius: 999px;
+  font-weight: 700;
+  box-shadow: 0 6px 0 #e86a45, 0 12px 24px rgba(255, 125, 87, .26);
+  letter-spacing: 1px;
+}
+html[data-theme="fur-full"] .login-btn:active { transform: translateY(4px); box-shadow: 0 2px 0 #e86a45; }
+html[data-theme="fur-full"] .login-link { color: var(--ff-coral); }
+html[data-theme="fur-full"] .login-msg { color: var(--danger); }
+
+/* ---------- 监控 / 远控 / 更新 ----------------------------------------- */
+html[data-theme="fur-full"] .video-box,
+html[data-theme="fur-full"] .screen-box {
+  border: 3px solid #fff0e6;
+  border-radius: 22px;
+}
+html[data-theme="fur-full"] .up-bar { background: #fff0e6; }
+html[data-theme="fur-full"] .up-bar > div { background: linear-gradient(90deg, #ffa07a, #ff7d57); }
+html[data-theme="fur-full"] .toast {
+  background: linear-gradient(135deg, #ffa07a, #ff7d57);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 14px 30px rgba(255, 125, 87, .34);
+}
+
+/* ---------- 向导 -------------------------------------------------------- */
+html[data-theme="fur-full"] .scene { filter: hue-rotate(-18deg) saturate(1.15) brightness(1.06); }
+html[data-theme="fur-full"] .wiz {
+  border: 3px solid #fff0e6;
+  border-radius: 30px;
+  box-shadow: 0 30px 70px rgba(180, 110, 85, .22);
+}
+html[data-theme="fur-full"] .card {
+  border: 2px solid var(--ff-line);
+  border-radius: 20px;
+  background: #fffdfa;
+}
+html[data-theme="fur-full"] .dots .dot { background: #ffe2d2; }
+html[data-theme="fur-full"] .dots .dot.on { background: var(--ff-coral); }
+
+/* ---------- 滚动条 / 选区 ---------------------------------------------- */
+html[data-theme="fur-full"] ::-webkit-scrollbar { width: 12px; height: 12px; }
+html[data-theme="fur-full"] ::-webkit-scrollbar-track { background: transparent; }
+html[data-theme="fur-full"] ::-webkit-scrollbar-thumb {
+  background: #ffc9b4;
+  border: 3px solid transparent;
+  background-clip: content-box;
+  border-radius: 999px;
+}
+html[data-theme="fur-full"] ::-webkit-scrollbar-thumb:hover { background: #ffb39a; background-clip: content-box; }
+html[data-theme="fur-full"] ::selection { background: rgba(255, 125, 87, .28); color: #3f2e29; }
+
+/* ---------- 主题选择器 --------------------------------------------------- */
+html[data-theme="fur-full"] .theme-card {
+  background: #fffdfa;
+  border: 2px solid var(--ff-line);
+  border-radius: 18px;
+}
+html[data-theme="fur-full"] .theme-card:hover { border-color: #ffb79c; transform: translateY(-2px); }
+html[data-theme="fur-full"] .theme-card.active {
+  border-color: var(--ff-coral);
+  box-shadow: 0 0 0 3px rgba(255, 125, 87, .18);
+}
+
+/* ---------- 新版设置页外壳（2.0.30+ 的 /settings/* 页面） ---------- */
+html[data-theme="fur-full"] .sub-top {
+  background: var(--card);
+  color: var(--text);
+  border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(10px);
+}
+html[data-theme="fur-full"] .sub-back {
+  background: rgba(127, 127, 127, .14);
+  color: var(--text);
+  border-radius: 9px;
+}
+html[data-theme="fur-full"] .sub-back:hover { background: rgba(127, 127, 127, .24); }
+html[data-theme="fur-full"] .sub-title { color: var(--text); }
+html[data-theme="fur-full"] .wrap { color: var(--text); }
+html[data-theme="fur-full"] .set-group { color: var(--primary); }
+html[data-theme="fur-full"] .set-group::after { background: var(--border); }
+html[data-theme="fur-full"] .sub-save {
+  background: linear-gradient(var(--bg) 0%, transparent 100%);
+}
+html[data-theme="fur-full"] .drawer-head { border-color: var(--border); color: var(--text); }
+html[data-theme="fur-full"] .app-drawer { background: var(--card); color: var(--text); }
+html[data-theme="fur-full"] .app-item { color: var(--text); }
+html[data-theme="fur-full"] .app-item:hover { background: rgba(127, 127, 127, .12); }
+html[data-theme="fur-full"] .drawer-close {
+  background: rgba(127, 127, 127, .14); color: var(--text);
+}
+html[data-theme="fur-full"] .badge { border: 1px solid var(--border); }
+html[data-theme="fur-full"] code {
+  background: rgba(127, 127, 127, .16); color: var(--text);
+  padding: 1px 5px; border-radius: 5px;
+}

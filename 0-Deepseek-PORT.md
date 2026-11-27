@@ -1,0 +1,125 @@
+# 上游更新分析 & 本地改造移植报告
+
+- 上游仓库：`github-xiaoli/class-call-system`（本次 `git clone` 到 `D:\0DeepSeekAI\.001`）
+- 对比区间：`044f629`（2026-11-19 21:43，即本地 `.000` 导入的基线）→ `7f02fe1`（2026-11-26 21:22，**2.0.36**）
+- 规模：**105 个文件，+17,929 / −816**；其中 `2.0.0/` 代码 **74 个文件，+13,036 / −788**
+- 本次分支：`local-port`（在 2.0.36 上重放我们的东西）
+
+---
+
+## 一、上游这 8 天做了什么
+
+### 1. 公网访问：从"自己搭隧道"变成"内置微软 Dev Tunnels"
+
+| 新文件 | 行数 | 作用 |
+|---|---|---|
+| `tunnel.py` | 654 | 命名隧道管理：固定 URL、30 天有效期 + 自动续期；devtunnel.exe 必须装 ASCII 路径（中文路径直接崩） |
+| `autologin.py` | 348 | GitHub 设备码登录全程自动化（踩了 4 个页面坑，注释里写得很细） |
+| `edge_cdp.py` | 470 | 用 Edge 的 CDP 驱动浏览器填表/点按钮，零第三方依赖（不用 Selenium） |
+| `creds.py` | 302 | 教室端每天拉一次加密令牌（AES-256-GCM + 激活码派生密钥），免去每台机都登录 |
+| `security.py`（改） | +48 | **公网口（默认 9444）独立闸门**：这个端口上永远不算本机、必须登录；只信任回环代理头 |
+
+配套配置：`public_enabled` / `public_port` / `tunnel_id` / `tunnel_*` / `creds_*` 等 17 个键。
+
+### 2. 弱网画质：自适应码率
+
+| 新文件 | 行数 | 作用 |
+|---|---|---|
+| `abr.py` | 704 | 按客户端回执算 RTT/排队延迟/有效吞吐，分别调帧率和质量；延迟预算（监控 5s / 远控 0.5s） |
+
+配套配置：`abr_enabled` / `video_window` / `monitor_audio_rate` / `latency_budget_*`。
+
+### 3. 网络与运维
+
+| 新文件 | 行数 | 作用 |
+|---|---|---|
+| `netif.py` | 330 | 用 `GetAdaptersAddresses` 替换 PowerShell 枚举网卡（教室内常被组策略限制 PowerShell，一失败就把虚拟网卡也广播出去） |
+| `runlog.py` | 273 | 运行日志环形缓冲 + 文件，新增 `/logs` 页面可实时看/导出 |
+| — | — | 新增 `/plain` `/ping` `/cert` `/cert.crt` `/cert.mobileconfig` `/manual` 等排障页 |
+
+### 4. 设置页整体重构
+
+原来的"一个设置弹窗"拆成了独立子页：`/settings/network`、`/settings/control`、`/settings/personal`、`/settings/tunnel`，配套 `settings.js`、`shell.js`、`_shell.html`、`roster.html`、`logs.html`。每页自带内联 CSS。
+
+### 5. 安全策略变化（重要）
+
+- **不再内置 `OYCOMO/OYCOMO` 管理员**：`accounts.init_db()` 不再播种默认账号，首启由向导/本机管理页建号（注释写明"公网暴露等于公开管理员"）。
+- 本机免登录改为取 `accounts.first_admin()`。
+- 公网口与局域网口两套判定，公网口一律要求登录。
+
+### 6. 版本
+
+`2.0.30`（mDNS 重写 / 日志 / 证书页）→ `2.0.31`（说明书随代码）→ `2.0.34`（延迟预算）→ `2.0.35`（画质优先修复）→ `2.0.36`（自动登录 + 隧道命名 + 向导修复）。
+
+---
+
+## 二、我们原来的东西：哪些已经被上游吸收了
+
+> 结论：**安全/账号这套基本已经在上游了**，不需要再移植一遍。
+
+| 我们的改造 | 上游现状 | 处理 |
+|---|---|---|
+| `accounts.py`（SQLite 账号/会话/审计 + scrypt） | 已在内核里，且扩到 739 行（多了 first_admin/validate_password 等） | 不移植 |
+| `login.py`（会话 Cookie、固定口令重置、改密闸门） | 已在内核里，扩到 578 行 | 不移植 |
+| `security.py`（强制 HTTPS、CSP/HSTS、限速、受信代理、`local_auto_login`） | 已在内核里，扩到 666 行（+ 公网口） | 不移植 |
+| `fsapi` 的 `data/` 读写封禁（`_is_secret`/`_path_parts`） | **已在内核里**（第 47/57/71/111/268 行） | 不移植 |
+| `trusted_proxies` / `api_rate_limit` / `call_min_interval` / `local_auto_login` | 都已是上游配置项 | 不移植 |
+| `require_https` / `http_bind` / `secure_port_force` 三个键 | 上游重构后没有对应位置（用"公网口 + 强制登录"替代） | 不移植（记录在此） |
+
+---
+
+## 三、本次真正移植的内容
+
+| 项 | 文件 | 说明 |
+|---|---|---|
+| **主题插件系统** | `2.0.0/theme.py`（340 行） | 原样移植；只依赖 flask + auth/login/accounts，无循环导入 |
+| **6 套主题** | `2.0.0/plugins/`（office-light / fur-restrained / fur-full / poolside / nightpack / bloomcat + README） | 原样移植；每套额外补了「新版设置页外壳」样式（`.sub-top` / `.set-group` / `.sub-save` / `.drawer-*` / `.app-item`） |
+| **app.py 接线** | 5 处 | `import theme`、注册蓝图、`_PUBLIC_PREFIXES` / 公网口白名单 / `WIZARD_EXEMPT` 加 `/theme/`、`DEFAULT_CONFIG["theme"]`、`theme.init()`、`_apply_theme` after_request |
+| **设置页 UI** | `templates/settings_personal.html` + `static/settings.js` | 「界面主题」区块：卡片式选择 + 导入 zip + 删除自定义主题（内联 CSS 与页面风格一致） |
+| **课程表悬浮窗** | `2.0.0/coursetable.py` + `.bat` + `COURSETABLE.md` | 独立模块，零改动可用（配色会自动跟随 `theme`） |
+| **start.bat 修复** | 根目录 `start.bat` | 三级查找 `<版本>/app.py` → 根 `app.py` → 任意 `*\app.py`；Python 优先级 `python\` → `.venv\` → PATH |
+| **测试** | `tests/test_theme.py`（41 例）、`tests/test_coursetable.py`（33 例） | 适配了上游"无内置管理员"：测试自己建 `theme_admin` 并用 `first_admin()` |
+
+**没有移植**：旧 fork 里 `index.html` 的设置弹窗（上游已改子页）、其余 9 个测试文件（针对旧结构，上游用 `build/qa_*.py` 覆盖同类行为）。
+
+---
+
+## 四、验证
+
+```
+cd .001\tests
+..\..\.000\.venv\Scripts\python.exe -m unittest test_theme test_coursetable
+→ Ran 74 tests ... OK
+```
+
+冒烟（Flask test client，本机、已建管理员、主题=poolside）：
+
+| 请求 | 结果 |
+|---|---|
+| `POST /api/theme/select {"id":"poolside"}` | 200 |
+| `GET /` | 200，含 `data-theme="poolside"` + `/theme/poolside.css` |
+| `GET /settings/personal` | 200，同样注入（新设置页也能换肤） |
+| `GET /login` | 200，同样注入（登录页匿名可见） |
+| `GET /theme/poolside.css` | 200 `text/css` |
+| `GET /api/theme/list` | 200 |
+
+---
+
+## 五、怎么用
+
+```bat
+cd D:\0DeepSeekAI\.001
+start.bat                     :: 启动（已含修复）
+:: 浏览器打开 http://127.0.0.1:8000/settings/personal → 最下面「界面主题」
+2.0.0\coursetable.bat         :: 课程表悬浮窗（可选）
+```
+
+主题包导入标准见 `2.0.0/plugins/README.md`（schema 1 / 扩展名白名单 / 限额 / 9 条安全校验）。
+
+---
+
+## 六、后续可选
+
+1. 把「界面主题」也放进 `/settings/control`（给老师用的那一页），目前只在「个性化」；
+2. 上游新增了 `/settings/tunnel`，可考虑给主题页加一个"跟随公网/局域网分别记一套主题"的开关；
+3. 上游的 `runlog` 已能记日志，主题切换/导入动作目前只进 SQLite 审计表，可再写一条 runlog。

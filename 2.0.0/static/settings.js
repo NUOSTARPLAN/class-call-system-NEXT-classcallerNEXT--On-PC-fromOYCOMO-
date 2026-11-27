@@ -386,4 +386,124 @@
     } catch (e) { /* 忽略 */ }
   }
   fillGhUser();
+
+  /* ---------- 界面主题（插件系统，见后端 theme.py） ---------- */
+  (function themePanel() {
+    const grid = $("theme-grid");
+    if (!grid) return;
+
+    function swatches(preview) {
+      const wrap = document.createElement("span");
+      wrap.className = "theme-swatches";
+      ["bg", "panel", "accent", "text"].forEach((k) => {
+        const i = document.createElement("i");
+        if (preview && preview[k]) i.style.background = preview[k];
+        wrap.appendChild(i);
+      });
+      return wrap;
+    }
+
+    function render(data) {
+      const native = {
+        id: "", name: "原生样式", description: "程序默认配色",
+        preview: { bg: "#f2f5fb", panel: "#ffffff", accent: "#2a5bd7", text: "#1d2437" },
+        builtin: true, active: (data.active || "") === "",
+      };
+      grid.textContent = "";
+      [native].concat(data.themes || []).forEach((it) => {
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = "theme-card" + (it.active ? " active" : "");
+        card.appendChild(swatches(it.preview));
+        const name = document.createElement("span");
+        name.className = "theme-name";
+        name.textContent = it.name + (it.builtin === false ? " · 自定义" : "");
+        card.appendChild(name);
+        const desc = document.createElement("span");
+        desc.className = "theme-desc";
+        desc.textContent = it.description || "";
+        card.appendChild(desc);
+        if (it.active) {
+          const tag = document.createElement("span");
+          tag.className = "theme-tag";
+          tag.textContent = "使用中";
+          card.appendChild(tag);
+        }
+        if (it.builtin === false) {
+          const del = document.createElement("button");
+          del.type = "button";
+          del.className = "theme-del";
+          del.title = "删除这个主题";
+          del.textContent = "✕";
+          del.addEventListener("click", (ev) => { ev.stopPropagation(); removeTheme(it.id); });
+          card.appendChild(del);
+        }
+        card.addEventListener("click", () => pickTheme(it.id));
+        grid.appendChild(card);
+      });
+    }
+
+    async function load() {
+      try {
+        render(await jget("/api/theme/list"));
+      } catch (e) {
+        grid.textContent = "读取主题失败：" + e.message;
+      }
+    }
+
+    async function pickTheme(id) {
+      const cur = document.documentElement.getAttribute("data-theme") || "";
+      if ((id || "") === cur) return;
+      const msg = $("theme-msg");
+      try {
+        const r = await jpost("/api/theme/select", { id });
+        if (!r.ok) throw new Error(r.error || "切换失败");
+        if (msg) msg.textContent = "已切换，正在刷新…";
+        setTimeout(() => location.reload(), 250);
+      } catch (e) {
+        if (msg) msg.textContent = e.message;
+      }
+    }
+
+    async function removeTheme(id) {
+      if (!confirm("删除主题「" + id + "」？删除后需要重新导入。")) return;
+      const msg = $("theme-msg");
+      try {
+        const r = await jpost("/api/theme/delete", { id });
+        if (!r.ok) throw new Error(r.error || "删除失败");
+        if (msg) msg.textContent = "已删除";
+        load();
+      } catch (e) {
+        if (msg) msg.textContent = e.message;
+      }
+    }
+
+    async function importZip(file) {
+      if (!file) return;
+      const msg = $("theme-msg");
+      if (msg) msg.textContent = "正在校验并导入…";
+      const fd = new FormData();
+      fd.append("file", file);
+      if ($("theme-overwrite") && $("theme-overwrite").checked) fd.append("overwrite", "1");
+      try {
+        const res = await fetch("/api/theme/import", {
+          method: "POST", credentials: "same-origin", body: fd,
+        });
+        const r = await res.json().catch(() => ({ ok: false, error: "响应解析失败" }));
+        if (!res.ok || r.ok === false) throw new Error(r.error || ("导入失败 " + res.status));
+        if (msg) msg.textContent = "已导入：" + ((r.theme && r.theme.name) || "") +
+          (r.replaced ? "（已覆盖）" : "");
+        load();
+      } catch (e) {
+        if (msg) msg.textContent = e.message;
+      } finally {
+        const input = $("theme-file");
+        if (input) input.value = "";
+      }
+    }
+
+    const fileInput = $("theme-file");
+    if (fileInput) fileInput.addEventListener("change", (e) => importZip(e.target.files[0]));
+    load();
+  })();
 })();

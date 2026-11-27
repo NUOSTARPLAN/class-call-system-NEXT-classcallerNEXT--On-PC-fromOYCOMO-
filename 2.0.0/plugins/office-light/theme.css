@@ -1,0 +1,401 @@
+/* ==========================================================================
+   晨白 · Office Light  ——  浅色办公风主题（插件 office-light）
+   --------------------------------------------------------------------------
+   设计：纯办公取向。白卡片 + 浅灰蓝底 + 单一主色（蓝），
+        没有兽耳/爪印/纹理，靠层级、留白和细边框取"高级感"。
+        适合正式场合、投影、以及"只想要套干净皮肤"的人。
+   所有规则都用 html[data-theme="office-light"] 限定。
+   ========================================================================== */
+
+html[data-theme="office-light"] {
+  --primary: #2563eb;
+  --primary-dark: #1d4ed8;
+  --danger: #d92d20;
+  --bg: #f4f6fa;
+  --card: #ffffff;
+  --text: #1b2430;
+  --muted: #667085;
+  --border: #e4e9f1;
+  --radius: 12px;
+  --shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 8px 24px rgba(16, 24, 40, .06);
+
+  --ol-line: #e4e9f1;
+  --ol-soft: #f8fafc;
+  --ol-blue-soft: #eff4ff;
+}
+
+/* ---------- 页面底色：干净的浅灰蓝，只有顶部一层极淡蓝雾 ---------------- */
+html[data-theme="office-light"] body {
+  background-color: #f4f6fa;
+  background-image:
+    radial-gradient(900px 420px at 50% -10%, rgba(37, 99, 235, .07), transparent 70%);
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- 顶栏：白底细线，不做渐变 ------------------------------------ */
+html[data-theme="office-light"] .topbar {
+  background: rgba(255, 255, 255, .92);
+  backdrop-filter: saturate(1.4) blur(10px);
+  color: var(--text);
+  border-bottom: 1px solid var(--ol-line);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .04);
+}
+html[data-theme="office-light"] .brand {
+  font-weight: 700;
+  letter-spacing: .2px;
+  color: #101828;
+}
+html[data-theme="office-light"] .brand-icon {
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--ol-line);
+}
+html[data-theme="office-light"] #server-url { color: var(--muted); }
+html[data-theme="office-light"] .teacher-box { color: #475467; }
+
+/* 顶栏原本的 ghost 按钮是"白字玻璃"，浅色底上要改成浅灰底深字 */
+html[data-theme="office-light"] .topbar .btn.ghost {
+  background: #fff;
+  border: 1px solid var(--ol-line);
+  color: #344054;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .04);
+}
+html[data-theme="office-light"] .topbar .btn.ghost:hover {
+  background: var(--ol-blue-soft);
+  border-color: #c7d7fe;
+  color: var(--primary-dark);
+}
+
+/* ---------- 按钮 -------------------------------------------------------- */
+html[data-theme="office-light"] .btn {
+  border-radius: 9px;
+  border: 1px solid var(--ol-line);
+  background: #fff;
+  color: #344054;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .04);
+  transition: background .15s, border-color .15s, box-shadow .15s, transform .06s;
+}
+html[data-theme="office-light"] .btn:hover {
+  background: #f9fafb;
+  border-color: #d0d5dd;
+  filter: none;
+}
+html[data-theme="office-light"] .btn:active { transform: translateY(1px); }
+html[data-theme="office-light"] .btn.primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  box-shadow: 0 1px 2px rgba(37, 99, 235, .25), 0 6px 16px rgba(37, 99, 235, .18);
+}
+html[data-theme="office-light"] .btn.primary:hover {
+  background: var(--primary-dark);
+  border-color: var(--primary-dark);
+  box-shadow: 0 2px 4px rgba(37, 99, 235, .3), 0 8px 20px rgba(37, 99, 235, .22);
+}
+html[data-theme="office-light"] .btn.danger {
+  background: #fef3f2;
+  border-color: #fecdca;
+  color: var(--danger);
+  box-shadow: none;
+}
+html[data-theme="office-light"] .btn.ghost {
+  background: #fff;
+  border: 1px solid var(--ol-line);
+  color: #344054;
+}
+html[data-theme="office-light"] .panel .btn.ghost,
+html[data-theme="office-light"] .page-wrap .btn.ghost,
+html[data-theme="office-light"] .modal .btn.ghost {
+  background: #fff;
+  border-color: var(--ol-line);
+  color: #344054;
+}
+html[data-theme="office-light"] button.mini {
+  background: #fff;
+  border: 1px solid var(--ol-line);
+  border-radius: 8px;
+  color: #344054;
+}
+html[data-theme="office-light"] button.mini:hover { background: var(--ol-soft); }
+
+/* ---------- 面板 -------------------------------------------------------- */
+html[data-theme="office-light"] .panel {
+  background: var(--card);
+  border: 1px solid var(--ol-line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+html[data-theme="office-light"] .panel-head h2,
+html[data-theme="office-light"] .page-wrap h2 {
+  font-size: 17px;
+  color: #101828;
+  letter-spacing: .1px;
+}
+html[data-theme="office-light"] .badge {
+  background: var(--ol-blue-soft);
+  color: var(--primary-dark);
+  border: 1px solid #d1e0ff;
+  font-weight: 600;
+}
+
+/* ---------- 叫号横幅：浅蓝底 + 左侧色条 -------------------------------- */
+html[data-theme="office-light"] .banner {
+  background: var(--ol-blue-soft);
+  border: 1px solid #d1e0ff;
+  border-left: 4px solid var(--primary);
+  color: #1e3a8a;
+  border-radius: 10px;
+  box-shadow: none;
+}
+html[data-theme="office-light"] .banner.flash { animation: ol-flash .9s ease; }
+@keyframes ol-flash {
+  0% { background: #fff7cc; box-shadow: 0 0 0 0 rgba(37, 99, 235, .35); }
+  100% { background: var(--ol-blue-soft); box-shadow: 0 0 0 12px rgba(37, 99, 235, 0); }
+}
+
+/* ---------- 选号 / 小键盘 ----------------------------------------------- */
+html[data-theme="office-light"] .sel-number { color: var(--primary); }
+html[data-theme="office-light"] .sel-label { color: var(--muted); }
+html[data-theme="office-light"] .num-display {
+  background: #fff;
+  border: 1px solid var(--ol-line);
+  border-radius: 10px;
+  color: #101828;
+  box-shadow: inset 0 1px 2px rgba(16, 24, 40, .04);
+  letter-spacing: 3px;
+}
+html[data-theme="office-light"] .numpad button {
+  background: #fff;
+  border: 1px solid var(--ol-line);
+  border-radius: 10px;
+  color: #101828;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .04);
+  transition: background .14s, border-color .14s, transform .06s;
+}
+html[data-theme="office-light"] .numpad button:hover {
+  background: var(--ol-blue-soft);
+  border-color: #b9cdfb;
+}
+html[data-theme="office-light"] .numpad button:active {
+  transform: translateY(1px);
+  background: #e3ecff;
+}
+html[data-theme="office-light"] .numpad button.fn {
+  background: #fef3f2;
+  border-color: #fecdca;
+  color: var(--danger);
+}
+
+/* ---------- 列表 -------------------------------------------------------- */
+html[data-theme="office-light"] .student-list li,
+html[data-theme="office-light"] .call-list li {
+  background: #fff;
+  border: 1px solid var(--ol-line);
+  border-radius: 10px;
+  transition: background .12s, border-color .12s;
+}
+html[data-theme="office-light"] .student-list li:hover {
+  background: var(--ol-soft);
+  border-color: #d0d5dd;
+}
+html[data-theme="office-light"] .student-list li.active {
+  background: var(--ol-blue-soft);
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px rgba(37, 99, 235, .18);
+}
+html[data-theme="office-light"] .student-list .num { color: var(--muted); }
+html[data-theme="office-light"] .call-list .cn { color: var(--primary-dark); }
+html[data-theme="office-light"] .call-list .cp { color: #475467; }
+html[data-theme="office-light"] .call-list .ct { color: var(--muted); }
+
+/* ---------- 表单 -------------------------------------------------------- */
+html[data-theme="office-light"] input,
+html[data-theme="office-light"] textarea,
+html[data-theme="office-light"] select {
+  background: #fff;
+  border: 1px solid var(--ol-line);
+  border-radius: 9px;
+  color: var(--text);
+  font-family: inherit;
+}
+html[data-theme="office-light"] input:focus,
+html[data-theme="office-light"] textarea:focus,
+html[data-theme="office-light"] select:focus {
+  outline: none;
+  border-color: #93b4fd;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, .14);
+}
+html[data-theme="office-light"] ::placeholder { color: #98a2b3; }
+html[data-theme="office-light"] .form-row label,
+html[data-theme="office-light"] .form-grid label { color: #344054; }
+html[data-theme="office-light"] .hint { color: var(--muted); }
+html[data-theme="office-light"] hr { border: none; border-top: 1px solid var(--ol-line); }
+
+/* ---------- 弹窗 -------------------------------------------------------- */
+html[data-theme="office-light"] .modal-mask {
+  background: rgba(16, 24, 40, .45);
+  backdrop-filter: blur(3px);
+}
+html[data-theme="office-light"] .modal {
+  background: #fff;
+  border: 1px solid var(--ol-line);
+  border-radius: 14px;
+  box-shadow: 0 24px 60px rgba(16, 24, 40, .18);
+}
+html[data-theme="office-light"] .modal-head { border-bottom: 1px solid var(--ol-line); }
+html[data-theme="office-light"] .modal-foot { border-top: 1px solid var(--ol-line); }
+html[data-theme="office-light"] .modal-head h3 { font-size: 17px; color: #101828; }
+html[data-theme="office-light"] .close { color: var(--muted); }
+html[data-theme="office-light"] .close:hover { color: var(--text); }
+
+/* ---------- 表格 -------------------------------------------------------- */
+html[data-theme="office-light"] .admin-table-wrap,
+html[data-theme="office-light"] .fs-list-wrap {
+  border: 1px solid var(--ol-line);
+  border-radius: 10px;
+  background: #fff;
+}
+html[data-theme="office-light"] .admin-table th,
+html[data-theme="office-light"] .admin-table td,
+html[data-theme="office-light"] .fs-table th,
+html[data-theme="office-light"] .fs-table td {
+  border-bottom: 1px solid #eef1f6;
+}
+html[data-theme="office-light"] .admin-table th,
+html[data-theme="office-light"] .fs-table th {
+  background: var(--ol-soft);
+  color: #475467;
+  font-weight: 600;
+}
+html[data-theme="office-light"] .acct-row,
+html[data-theme="office-light"] .manage-list li {
+  background: #fff;
+  border: 1px solid var(--ol-line);
+  border-radius: 10px;
+}
+html[data-theme="office-light"] .acct-label { color: var(--muted); }
+
+/* ---------- 登录页 ------------------------------------------------------ */
+html[data-theme="office-light"] body.login-body {
+  background-color: #f4f6fa;
+  background-image:
+    radial-gradient(760px 420px at 50% -6%, rgba(37, 99, 235, .10), transparent 70%),
+    linear-gradient(180deg, #f8fafc, #eef2f8);
+}
+html[data-theme="office-light"] .login-wrap { background: transparent; }
+html[data-theme="office-light"] .login-card {
+  background: #fff;
+  border: 1px solid var(--ol-line);
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(16, 24, 40, .10);
+}
+html[data-theme="office-light"] .login-brand { color: #101828; letter-spacing: .1px; }
+html[data-theme="office-light"] .login-brand img {
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--ol-line);
+}
+html[data-theme="office-light"] .login-sub,
+html[data-theme="office-light"] .login-foot { color: var(--muted); }
+html[data-theme="office-light"] .login-field span { color: #344054; }
+html[data-theme="office-light"] .login-btn {
+  background: var(--primary);
+  color: #fff;
+  border-radius: 9px;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(37, 99, 235, .25), 0 6px 16px rgba(37, 99, 235, .18);
+}
+html[data-theme="office-light"] .login-btn:hover { background: var(--primary-dark); }
+html[data-theme="office-light"] .login-link { color: var(--primary); }
+html[data-theme="office-light"] .login-msg { color: var(--danger); }
+
+/* ---------- 监控 / 远控 / 更新 ----------------------------------------- */
+html[data-theme="office-light"] .video-box,
+html[data-theme="office-light"] .screen-box {
+  border: 1px solid var(--ol-line);
+  border-radius: 10px;
+}
+html[data-theme="office-light"] .up-bar { background: #eef1f6; }
+html[data-theme="office-light"] .up-bar > div {
+  background: linear-gradient(90deg, #2563eb, #60a5fa);
+}
+html[data-theme="office-light"] .toast {
+  background: #101828;
+  color: #fff;
+  box-shadow: 0 10px 24px rgba(16, 24, 40, .28);
+}
+
+/* ---------- 设置向导 ---------------------------------------------------- */
+html[data-theme="office-light"] .scene { filter: saturate(.7) brightness(1.06); }
+html[data-theme="office-light"] .wiz {
+  background: #fff;
+  border: 1px solid var(--ol-line);
+  border-radius: 16px;
+  box-shadow: 0 20px 50px rgba(16, 24, 40, .14);
+}
+html[data-theme="office-light"] .card {
+  background: #fff;
+  border: 1px solid var(--ol-line);
+  border-radius: 12px;
+}
+html[data-theme="office-light"] .dots .dot { background: #e4e9f1; }
+html[data-theme="office-light"] .dots .dot.on { background: var(--primary); }
+
+/* ---------- 滚动条 / 选区 ---------------------------------------------- */
+html[data-theme="office-light"] ::-webkit-scrollbar { width: 10px; height: 10px; }
+html[data-theme="office-light"] ::-webkit-scrollbar-track { background: transparent; }
+html[data-theme="office-light"] ::-webkit-scrollbar-thumb {
+  background: #d0d5dd;
+  border: 2px solid transparent;
+  background-clip: content-box;
+  border-radius: 999px;
+}
+html[data-theme="office-light"] ::-webkit-scrollbar-thumb:hover { background: #b8bfca; background-clip: content-box; }
+html[data-theme="office-light"] ::selection { background: rgba(37, 99, 235, .18); color: #101828; }
+
+/* ---------- 主题选择器 -------------------------------------------------- */
+html[data-theme="office-light"] .theme-card {
+  background: #fff;
+  border: 1px solid var(--ol-line);
+  border-radius: 10px;
+}
+html[data-theme="office-light"] .theme-card:hover { border-color: #b9cdfb; }
+html[data-theme="office-light"] .theme-card.active {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, .14);
+}
+
+/* ---------- 新版设置页外壳（2.0.30+ 的 /settings/* 页面） ---------- */
+html[data-theme="office-light"] .sub-top {
+  background: var(--card);
+  color: var(--text);
+  border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(10px);
+}
+html[data-theme="office-light"] .sub-back {
+  background: rgba(127, 127, 127, .14);
+  color: var(--text);
+  border-radius: 9px;
+}
+html[data-theme="office-light"] .sub-back:hover { background: rgba(127, 127, 127, .24); }
+html[data-theme="office-light"] .sub-title { color: var(--text); }
+html[data-theme="office-light"] .wrap { color: var(--text); }
+html[data-theme="office-light"] .set-group { color: var(--primary); }
+html[data-theme="office-light"] .set-group::after { background: var(--border); }
+html[data-theme="office-light"] .sub-save {
+  background: linear-gradient(var(--bg) 0%, transparent 100%);
+}
+html[data-theme="office-light"] .drawer-head { border-color: var(--border); color: var(--text); }
+html[data-theme="office-light"] .app-drawer { background: var(--card); color: var(--text); }
+html[data-theme="office-light"] .app-item { color: var(--text); }
+html[data-theme="office-light"] .app-item:hover { background: rgba(127, 127, 127, .12); }
+html[data-theme="office-light"] .drawer-close {
+  background: rgba(127, 127, 127, .14); color: var(--text);
+}
+html[data-theme="office-light"] .badge { border: 1px solid var(--border); }
+html[data-theme="office-light"] code {
+  background: rgba(127, 127, 127, .16); color: var(--text);
+  padding: 1px 5px; border-radius: 5px;
+}
