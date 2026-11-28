@@ -128,7 +128,24 @@
     }
   }
 
+  // 抽屉是半透明深色：按实际底色亮度决定要不要用"深色文字配色"（浅色主题不动）
+  function markDrawerTheme() {
+    var drawer = document.getElementById("app-drawer");
+    if (!drawer) { return; }
+    var bg = "";
+    try { bg = getComputedStyle(drawer).backgroundColor || ""; } catch (e) { return; }
+    var m = bg.match(/rgba?\(([^)]+)\)/);
+    if (!m) { return; }
+    var p = m[1].split(",").map(parseFloat);
+    var alpha = p.length > 3 ? p[3] : 1;
+    if (!isFinite(alpha)) { alpha = 1; }
+    // 半透明时按"最坏情况（下面是最亮的白底）"做合成，避免浅底下看不清
+    var lum = (0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]) * alpha + 255 * (1 - alpha);
+    drawer.classList.toggle("pls-dark", lum < 140);
+  }
+
   function start() {
+    markDrawerTheme();
     addNav();
     fixDrawerFooter();
     loadWidgets();

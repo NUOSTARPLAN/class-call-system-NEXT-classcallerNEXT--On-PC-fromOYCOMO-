@@ -32,46 +32,21 @@ body.fs .plugin-widgets { display: none; }
 }
 .pls-app-item .pls-ico { font-family: "Segoe UI Emoji", "Apple Color Emoji", sans-serif; }
 
-/* ---- 2.0.37 应用抽屉：固定浅色皮肤 ----
-   深色/背景图主题会给抽屉里的文字设成白色，但抽屉内部（信息行、悬停项）仍用上游的
-   浅色底，于是白底白字。这里把抽屉整体压成中性浅色，文字/图标/输入框统一写死颜色，
-   不跟随主题（和 /plugins 管理页同一策略）。 */
-#app-drawer.app-drawer {
-  background: #ffffff !important;
-  box-shadow: 6px 0 24px rgba(16, 28, 60, .18) !important;
-}
-#app-drawer .drawer-head,
-#app-drawer .drawer-info,
-#app-drawer .drawer-teacher,
-#app-drawer .drawer-foot,
-#app-drawer .drawer-head span { color: #1d2437 !important; }
-#app-drawer .drawer-close {
-  background: #f1f4fb !important; color: #4a5673 !important; border: 0 !important;
-}
-#app-drawer .di-k { color: #8b96ad !important; }
-#app-drawer .di-v, #app-drawer .di-v a { color: #2a5bd7 !important; }
-#app-drawer .drawer-teacher label { color: #6b7590 !important; }
-#app-drawer .drawer-teacher input {
-  background: #ffffff !important; color: #1d2437 !important;
-  border: 1px solid #d9e0ee !important;
-}
-#app-drawer .drawer-teacher .btn {
-  background: #ffffff !important; color: #1f2937 !important;
-  border: 1px solid #d7dee9 !important;
-}
-#app-drawer .app-item,
-#app-drawer .app-item span,
-#app-drawer .app-item .pls-label { color: #1d2437 !important; }
-#app-drawer .app-item .ic,
-#app-drawer .app-item svg,
-#app-drawer .app-item .pls-ico { stroke: #2a5bd7 !important; }
-#app-drawer .app-item:hover,
-#app-drawer .app-item:hover span { color: #1d2437 !important; background: #f2f6ff !important; }
-#app-drawer .app-item:hover .ic,
-#app-drawer .app-item:hover svg { stroke: #2a5bd7 !important; }
-#app-drawer .app-item.active,
-#app-drawer .app-item.active span { color: #1b47b8 !important; background: #e8f0ff !important; }
-#app-drawer .app-item.active .ic,
-#app-drawer .app-item.active svg { stroke: #1b47b8 !important; }
-#app-drawer .drawer-sep { background: #eef2f9 !important; }
-#app-drawer .drawer-foot { color: #8b96ad !important; }
+/* ---- 2.0.37 应用抽屉：跟随主题（保留半透明），只修可读性 ----
+   深色主题下抽屉是半透明深色，叠在浅色页面/面板上时白字会看不清。这里不动背景，
+   只按"抽屉底色偏暗"给它加 .pls-dark（由 plugsys.js 用 getComputedStyle 判定），
+   在深色下把这几类文字换色；浅色主题不加这个类，完全保持原样。 */
+#app-drawer.pls-dark .di-k { color: rgba(226, 235, 255, .72) !important; }
+#app-drawer.pls-dark .di-v,
+#app-drawer.pls-dark .di-v a { color: #9cc5ff !important; }
+#app-drawer.pls-dark .app-item:hover,
+#app-drawer.pls-dark .app-item:hover span,
+#app-drawer.pls-dark .app-item:hover .pls-label { color: #ffc2d8 !important; }
+#app-drawer.pls-dark .app-item:hover .ic,
+#app-drawer.pls-dark .app-item:hover svg { stroke: #ffc2d8 !important; }
+#app-drawer.pls-dark .app-item.active,
+#app-drawer.pls-dark .app-item.active span { color: #1b47b8 !important; }
+#app-drawer.pls-dark .app-item.active .ic,
+#app-drawer.pls-dark .app-item.active svg { stroke: #1b47b8 !important; }
+#app-drawer.pls-dark .drawer-teacher label { color: rgba(226, 235, 255, .78) !important; }
+#app-drawer.pls-dark .drawer-foot { color: rgba(226, 235, 255, .55) !important; }
