@@ -1,0 +1,26 @@
+{% set stats = state() %}
+<div class="ccp-stats">
+  <div class="ccp-stats-row">
+    <div class="ccp-stat">
+      <b>{{ stats.today }}</b>
+      <span>今日叫号</span>
+    </div>
+    <div class="ccp-stat">
+      <b>{{ stats.total }}</b>
+      <span>累计</span>
+    </div>
+    <div class="ccp-stat">
+      <b>{{ stats.today_messages }}</b>
+      <span>今日消息</span>
+    </div>
+  </div>
+  {% if stats.last and stats.last.name %}
+  <p class="hint ccp-stats-last">
+    最近：{{ stats.last.number }} {{ stats.last.name }}
+    <span class="ccp-stats-time">{{ stats.last.time[11:] if stats.last.time else '' }}</span>
+  </p>
+  {% else %}
+  <p class="hint ccp-stats-last">今天还没有叫过号</p>
+  {% endif %}
+  <a class="ccp-stats-more" href="/x/call-stats/">查看统计 →</a>
+</div>

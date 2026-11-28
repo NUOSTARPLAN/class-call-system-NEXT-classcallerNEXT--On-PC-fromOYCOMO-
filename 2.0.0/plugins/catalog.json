@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "plugins": [
+    {
+      "id": "bell-schedule",
+      "name": "作息时间表",
+      "version": "1.0.0",
+      "description": "把每天的作息写成一行配置：页面看今天第几节、现在上课还是课间、距下课或下一节还有多久；主页卡片顺手显示「第 N 节 · 距下课 xx 分钟」。",
+      "author": "DeepSeek",
+      "icon": "🔔",
+      "tags": [
+        "课堂",
+        "作息",
+        "卡片"
+      ],
+      "permissions": [
+        "ui:inject"
+      ],
+      "file": "plugins/catalog/bell-schedule-1.0.0.zip",
+      "sha256": "47a71a398640ee428b35c5c229d671f8014287dc0886d7abeab991d89a536660",
+      "size": 7174,
+      "homepage": ""
+    },
+    {
+      "id": "daily-quote",
+      "name": "每日一句",
+      "version": "1.0.0",
+      "description": "主页上的一张语录卡片：按日期从你填的语录里挑一句（同一天刷新不变），可选显示日期与「第 N 周」。",
+      "author": "DeepSeek",
+      "icon": "💬",
+      "tags": [
+        "氛围",
+        "卡片"
+      ],
+      "permissions": [
+        "ui:inject"
+      ],
+      "file": "plugins/catalog/daily-quote-1.0.0.zip",
+      "sha256": "c68684cd1441e9cc7dfdf88ff1dba25fb50c7b06293c2cff7ca6229b8c7f8973",
+      "size": 3546,
+      "homepage": ""
+    }
+  ]
+}

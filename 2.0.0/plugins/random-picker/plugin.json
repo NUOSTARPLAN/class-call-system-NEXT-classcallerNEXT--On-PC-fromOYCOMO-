@@ -1,0 +1,27 @@
+{
+  "id": "random-picker",
+  "name": "随机点名",
+  "version": "1.0.0",
+  "type": "feature",
+  "api": 1,
+  "entry": "main.py",
+  "author": "DeepSeek",
+  "license": "GPL-3.0-or-later",
+  "description": "从名单里随机抽一位同学回答问题：一轮内不重复、可只抽今天还没被叫过的同学，抽中后可以自动语音播报。",
+  "icon": "🎲",
+  "permissions": ["roster:read", "calls:read", "tts:speak", "ui:inject"],
+  "hooks": [],
+  "nav": {"label": "随机点名", "url": "/x/random-picker/", "icon": "🎲", "order": 10},
+  "settings": [
+    {"key": "avoid_repeat", "type": "bool", "label": "一轮内不重复", "default": true,
+     "hint": "抽完所有人后自动开始新的一轮"},
+    {"key": "pool", "type": "select", "label": "抽选范围", "default": "全班",
+     "options": ["全班", "今天没叫过"]},
+    {"key": "speak", "type": "bool", "label": "抽中后语音播报", "default": false},
+    {"key": "show_widget", "type": "bool", "label": "在主页显示卡片", "default": true}
+  ],
+  "priority": 100,
+  "access": "user",
+  "default_enabled": true,
+  "requires": {"app": ">=2.0.20"}
+}

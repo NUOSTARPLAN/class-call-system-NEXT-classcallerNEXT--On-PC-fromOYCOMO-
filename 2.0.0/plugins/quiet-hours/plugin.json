@@ -1,0 +1,26 @@
+{
+  "id": "quiet-hours",
+  "name": "静默时段",
+  "version": "1.0.0",
+  "type": "feature",
+  "api": 1,
+  "entry": "main.py",
+  "author": "DeepSeek",
+  "license": "GPL-3.0-or-later",
+  "description": "在设定的时间段里禁止叫号（午休、放学后、考试中……），支持跨天；叫号请求带 force=true 时可按设置放行，GET /x/quiet-hours/status 可随时查看当前状态。",
+  "icon": "🤫",
+  "permissions": ["calls:veto"],
+  "hooks": ["call.before"],
+  "settings": [
+    {"key": "windows", "type": "text", "label": "静默时段", "default": "12:10-13:20",
+     "hint": "用逗号分隔多段，如 12:10-13:20, 22:00-07:30；支持跨天"},
+    {"key": "reason", "type": "str", "label": "拦截时提示",
+     "default": "现在是午休静默时段，暂不叫号", "maxlen": 80},
+    {"key": "allow_admin", "type": "bool", "label": "管理员可以强行叫号（前端勾选）",
+     "default": true, "hint": "叫号请求里带 force=true 时放行"}
+  ],
+  "priority": 10,
+  "access": "user",
+  "default_enabled": false,
+  "requires": {"app": ">=2.0.20"}
+}

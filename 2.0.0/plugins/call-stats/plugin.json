@@ -1,0 +1,25 @@
+{
+  "id": "call-stats",
+  "name": "叫号统计",
+  "version": "1.0.0",
+  "type": "feature",
+  "api": 1,
+  "entry": "main.py",
+  "author": "DeepSeek",
+  "license": "GPL-3.0-or-later",
+  "description": "统计今天/累计叫号次数、按小时分布、按学生排行，支持导出 CSV；主页可以放一张「今日叫号」小卡片。",
+  "icon": "📊",
+  "permissions": ["calls:read", "ui:inject"],
+  "hooks": ["call.after", "message.after"],
+  "nav": {"label": "叫号统计", "url": "/x/call-stats/", "icon": "📊", "order": 20},
+  "settings": [
+    {"key": "show_widget", "type": "bool", "label": "主页显示卡片", "default": true},
+    {"key": "top_n", "type": "int", "label": "排行榜人数", "default": 8, "min": 3, "max": 30},
+    {"key": "count_messages", "type": "bool",
+     "label": "文本消息也计入今日次数", "default": false}
+  ],
+  "priority": 100,
+  "access": "user",
+  "default_enabled": true,
+  "requires": {"app": ">=2.0.20"}
+}

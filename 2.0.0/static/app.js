@@ -311,7 +311,14 @@ async function doCall(force) {
     toast("已叫号：" + d.name);
     loadCalls();
   } catch (e) {
-    if (e.status === 409 && e.data && e.data.duplicate) {
+    if (e.status === 403 && e.data && e.data.blocked) {
+      // 被插件拦住（例如「静默时段」）：允许老师确认后强行叫号
+      if (confirm((e.message || "本次叫号被插件拦截") + "\n\n是否强行叫号？")) {
+        $("btn-call").disabled = false;
+        return doCallForce(number, name, note, teacher);
+      }
+      toast("已取消叫号");
+    } else if (e.status === 409 && e.data && e.data.duplicate) {
       // 重复叫号弹窗确认
       if (confirm(e.message + "\n\n（5 分钟内同一位老师已叫过该学生）\n点“确定”继续叫号，点“取消”返回。")) {
         $("btn-call").disabled = false;

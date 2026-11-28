@@ -1,0 +1,30 @@
+{
+  "id": "webhook-notify",
+  "name": "叫号推送",
+  "version": "1.0.0",
+  "type": "feature",
+  "api": 1,
+  "entry": "main.py",
+  "author": "DeepSeek",
+  "license": "GPL-3.0-or-later",
+  "description": "叫号成功后自动把「几号 谁 请到哪位老师办公室」推到企业微信/钉钉/飞书群机器人，或任意 HTTP JSON 接口；文本消息可选一起推，页面能看最近 20 条推送记录并发测试消息。",
+  "icon": "📮",
+  "permissions": ["net", "ui:inject"],
+  "hooks": ["call.after", "message.after"],
+  "nav": {"label": "叫号推送", "url": "/x/webhook-notify/", "icon": "📮", "order": 40},
+  "settings": [
+    {"key": "url", "type": "str", "label": "Webhook 地址", "default": "",
+     "hint": "支持企业微信/钉钉/飞书机器人，或任意 HTTP JSON 接口"},
+    {"key": "format", "type": "select", "label": "消息格式", "default": "通用 JSON",
+     "options": ["通用 JSON", "企业微信", "钉钉", "飞书"]},
+    {"key": "template", "type": "text", "label": "文本模板",
+     "default": "{number}号 {name} 请到 {teacher} 办公室 {note}",
+     "hint": "可用占位符：{number} 学号、{name} 姓名、{teacher} 老师、{note} 备注、{time} 时间"},
+    {"key": "send_messages", "type": "bool", "label": "文本消息也推送", "default": false},
+    {"key": "timeout", "type": "int", "label": "超时（秒）", "default": 5, "min": 2, "max": 20}
+  ],
+  "priority": 100,
+  "access": "user",
+  "default_enabled": false,
+  "requires": {"app": ">=2.0.20"}
+}

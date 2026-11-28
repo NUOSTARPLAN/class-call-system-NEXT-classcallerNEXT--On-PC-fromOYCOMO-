@@ -78,9 +78,37 @@
 | **设置页 UI** | `templates/settings_personal.html` + `static/settings.js` | 「界面主题」区块：卡片式选择 + 导入 zip + 删除自定义主题（内联 CSS 与页面风格一致） |
 | **课程表悬浮窗** | `2.0.0/coursetable.py`（v1.1.0）+ `.bat` + `COURSETABLE.md` + `screenshots/` | 独立模块，零改动可用（配色会自动跟随 `theme`） |
 | **start.bat 修复** | 根目录 `start.bat` | 三级查找 `<版本>/app.py` → 根 `app.py` → 任意 `*\app.py`；Python 优先级 `python\` → `.venv\` → PATH |
-| **测试** | `tests/test_theme.py`（41 例）、`tests/test_coursetable.py`（43 例） | 适配了上游"无内置管理员"：测试自己建 `theme_admin` 并用 `first_admin()` |
+| **功能插件系统** | `2.0.0/plugin_system.py` + `plugins/`（5 内置 + `catalog/` 市场） + `templates/plugins*.html` + `static/plugsys.*` + `static/plugins-page.js` | 与 `.000` 同一份实现；`app.py` 只做 9 处接线（见下） |
+| **测试** | `tests/test_theme.py`（41 例）、`tests/test_coursetable.py`（43 例）、`tests/test_plugins.py`（77 例） | 适配了上游"无内置管理员"：测试自己建 `theme_admin` / `first_admin()` |
 
 **没有移植**：旧 fork 里 `index.html` 的设置弹窗（上游已改子页）、其余 9 个测试文件（针对旧结构，上游用 `build/qa_*.py` 覆盖同类行为）。
+
+---
+
+### 3.1 功能插件系统在上游版上的接线（9 处）
+
+| 位置 | 改了什么 |
+|---|---|
+| 导入区 | `import plugin_system` |
+| 蓝图 | `app.register_blueprint(plugin_system.plugin_bp)` |
+| `_SECURE_PAGES` | 加入 `/plugins`（远程访问强制 HTTPS，和 `/admin` 一致） |
+| `log_call()` 之后 | `_plugin_notify()` + `plugin_system.init(...)`（把配置/名单/记录/TTS/通知/审计注入插件系统） |
+| `/api/call` | 叫号前 `dispatch("call.before")`（可拦截为 403），成功后 `dispatch("call.after")` |
+| `/api/message` | 发出后 `dispatch("message.after")` |
+| `/api/roster*` 与 `/api/csv/import` | 增/改/删/清空/导入后 `dispatch("roster.changed")` |
+| `/api/settings` | 保存后 `dispatch("config.changed")`；`main()` 的 `finally` 里 `plugin_system.shutdown()` |
+| 模块末尾 / 前端 | `plugin_system.bootstrap(app)`；`index.html` 加 `#plugin-widgets`；`app.js` 处理 `403 blocked` 时确认后 `force` 重试 |
+
+实测（`Flask.test_client` + 本机自动登录 + `wizard_done=true`）：
+
+| 请求 | 结果 |
+|---|---|
+| `GET /plugins` | 200，含 `pl-initial`、`plugsys.js`、插件市场区块 |
+| `GET /api/plugins/list` | 200，5 个插件 |
+| `GET /api/plugins/widgets?page=index` | 200，3 张卡片 |
+| `GET /x/random-picker/` | 200 |
+| `GET /x/random-picker/state` | 200 |
+| `GET /` | 200，顶栏出现「随机点名 / 叫号统计」 |
 
 ---
 
@@ -88,8 +116,8 @@
 
 ```
 cd .001\tests
-..\..\.000\.venv\Scripts\python.exe -m unittest test_theme test_coursetable
-→ Ran 84 tests ... OK
+..\..\.000\.venv\Scripts\python.exe -m unittest test_theme test_coursetable test_plugins
+→ Ran 161 tests ... OK
 ```
 
 冒烟（Flask test client，本机、已建管理员、主题=poolside）：

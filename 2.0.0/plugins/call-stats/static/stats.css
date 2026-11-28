@@ -1,0 +1,28 @@
+/* 叫号统计插件样式（ccp- 前缀） */
+.ccp-stats { display: flex; flex-direction: column; gap: 8px; }
+.ccp-stats-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.ccp-stat {
+  flex: 1 1 88px; min-width: 88px; padding: 10px 12px; border-radius: 12px;
+  background: var(--row, #f8fafc); text-align: center;
+}
+.ccp-stat b { display: block; font-size: 24px; line-height: 1.15; color: var(--accent, #2563eb); }
+.ccp-stat span { font-size: 12px; opacity: .7; }
+.ccp-stats-last { margin: 0; }
+.ccp-stats-time { font: 12px Consolas, monospace; opacity: .6; margin-left: 6px; }
+.ccp-stats-more { font-size: 13px; text-decoration: none; color: var(--accent, #2563eb); }
+.ccp-stats-more:hover { text-decoration: underline; }
+
+.ccp-hours { display: flex; gap: 4px; align-items: flex-end; min-height: 140px; overflow-x: auto; padding-top: 6px; border-bottom: 1px solid var(--line, #e4e9f1); }
+.ccp-hour { flex: 1 0 22px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.ccp-hour-bar {
+  width: 100%; height: 110px; display: flex; align-items: flex-end;
+  justify-content: center;
+}
+.ccp-hour-bar i {
+  display: block; width: 70%; max-width: 22px; min-height: 3px;
+  border-radius: 4px 4px 0 0; background: var(--accent, #2563eb); opacity: .85;
+  transition: opacity .15s ease;
+}
+.ccp-hour:hover .ccp-hour-bar i { opacity: 1; }
+.ccp-hour-bar i.is-zero { background: var(--line, #dbe3ee); opacity: 1; }
+.ccp-hour span { font: 11px Consolas, monospace; opacity: .65; }

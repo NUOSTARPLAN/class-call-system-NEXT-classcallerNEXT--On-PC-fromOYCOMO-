@@ -1,0 +1,46 @@
+/* 随机点名插件样式：所有类都以 ccp- 开头，避免和主程序冲突 */
+.ccp-picker { display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
+.ccp-out { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.ccp-num {
+  font: 700 30px/1.1 Consolas, "Microsoft YaHei UI", monospace;
+  color: var(--accent, #2563eb); letter-spacing: 1px;
+}
+.ccp-name { font-size: 20px; font-weight: 600; }
+.ccp-btn { padding: 12px; font-size: 17px; }
+.ccp-meta { margin: 0; }
+.ccp-picker.is-rolling .ccp-num { animation: ccp-flash .18s linear infinite alternate; }
+@keyframes ccp-flash { from { opacity: .35; transform: translateY(-2px); } to { opacity: 1; transform: none; } }
+
+.ccp-picker-page { text-align: center; padding: 28px 24px; }
+.ccp-big { display: flex; flex-direction: column; gap: 6px; margin-bottom: 18px; }
+.ccp-big-num {
+  font: 700 64px/1 Consolas, "Microsoft YaHei UI", monospace;
+  color: var(--accent, #2563eb); letter-spacing: 2px; min-height: 64px;
+}
+.ccp-big-name { font-size: 24px; font-weight: 600; }
+.ccp-actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-bottom: 12px; }
+.ccp-actions .btn { flex: 0 0 auto; min-width: 168px; }
+/* 主程序的 .btn.big 默认撑满宽度，这里收窄成"页内大按钮" */
+.ccp-actions .btn.big { width: auto; min-width: 220px; }
+.ccp-picker-page .ccp-meta { text-align: center; }
+
+.ccp-history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ccp-history li {
+  display: flex; gap: 10px; align-items: baseline; padding: 8px 10px;
+  border-radius: 10px; background: var(--row, #f8fafc);
+}
+.ccp-history .ccp-h-time { font: 12px/1 Consolas, monospace; opacity: .65; min-width: 62px; }
+.ccp-history .ccp-h-num { font-weight: 700; min-width: 64px; }
+.ccp-history .ccp-h-round { margin-left: auto; font-size: 12px; opacity: .6; }
+
+.ccp-toast {
+  position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%);
+  background: rgba(15, 23, 42, .92); color: #fff; padding: 10px 16px;
+  border-radius: 10px; font-size: 14px; z-index: 9999; pointer-events: none;
+  opacity: 0; transition: opacity .18s ease;
+}
+.ccp-toast.show { opacity: 1; }
+@media (max-width: 620px) {
+  .ccp-big-num { font-size: 46px; }
+  .ccp-num { font-size: 24px; }
+}

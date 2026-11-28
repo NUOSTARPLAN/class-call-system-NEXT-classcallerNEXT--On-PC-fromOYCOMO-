@@ -1,0 +1,29 @@
+/* 倒计时卡片样式（ccp- 前缀，沿用主程序 :root 里的颜色变量） */
+.ccp-cd { display: flex; flex-direction: column; gap: 6px; }
+
+/* 大字：只有这一行是"主角" */
+.ccp-cd-big {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--primary, #2563eb);
+  font-variant-numeric: tabular-nums;   /* 数字等宽，刷新时不跳 */
+  overflow-wrap: anywhere;
+}
+
+/* 一行说明 */
+.ccp-cd-sub { margin: 0; }
+
+/* 快到了（最后 1 小时） */
+.ccp-cd--soon .ccp-cd-big { color: #b45309; }
+/* 已经过期：安静一点 */
+.ccp-cd--over .ccp-cd-big { color: var(--muted, #64748b); }
+/* 没设置：小一号，别喧宾夺主 */
+.ccp-cd--muted .ccp-cd-big { font-size: 20px; color: var(--muted, #64748b); }
+/* 设置写错了：红色提示 */
+.ccp-cd--warn .ccp-cd-big { font-size: 20px; color: var(--danger, #dc2626); }
+
+@media (max-width: 640px) {
+  .ccp-cd-big { font-size: 24px; }
+  .ccp-cd--muted .ccp-cd-big, .ccp-cd--warn .ccp-cd-big { font-size: 18px; }
+}

@@ -41,6 +41,7 @@ body.fs .call-side .btn.big { padding: 16px; font-size: 22px; }
 body.fs .call-side .hint { display: none; }
 body.fs .msg-row { margin-top: 8px; gap: 8px; }
 body.fs .msg-row input { padding: 10px 12px; }
+body.fs .plugin-widgets { display: none; }
 @media (max-height: 620px) {
   body.fs .numpad button { font-size: 19px; }
   body.fs .num-display { font-size: 22px; min-height: 36px; }
@@ -289,6 +290,8 @@ body.fs .msg-row input { padding: 10px 12px; }
     <ul id="call-list" class="call-list"></ul>
     <div id="call-list-empty" class="empty">暂无叫号记录</div>
   </section>
+  <!-- 功能插件卡片（由 /static/plugsys.js 从 /api/plugins/widgets 拉取后插入） -->
+  <div id="plugin-widgets" class="plugin-widgets"></div>
 </main>
 
 <!-- 设置弹窗 -->

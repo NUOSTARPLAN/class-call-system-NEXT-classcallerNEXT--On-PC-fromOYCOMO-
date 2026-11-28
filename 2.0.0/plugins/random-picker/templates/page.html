@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="/static/favicon.ico" sizes="any">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>随机点名 · 班级叫号器</title>
+<link rel="stylesheet" href="/static/style.css?v=20261119f">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><img class="brand-icon" src="/static/icon.png" alt="">🎲 随机点名</div>
+  <div class="topbar-right">
+    <a href="/" class="btn ghost">← 返回主页</a>
+  </div>
+</header>
+
+<main class="page-wrap">
+  <section class="panel ccp-picker-page" data-ccp-root>
+    <div class="ccp-big">
+      <span class="ccp-big-num" data-ccp-num>?</span>
+      <span class="ccp-big-name" data-ccp-name>准备好就开始</span>
+    </div>
+    <div class="ccp-actions">
+      <button class="btn primary big" data-ccp-pick>🎲 抽一个</button>
+      <button class="btn ghost" data-ccp-reset>↺ 重置本轮</button>
+    </div>
+    <p class="hint ccp-meta" data-ccp-meta>正在读取名单…</p>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>抽选记录 <span class="badge" data-ccp-count>0</span></h2>
+      <span class="hint">只保留今天的记录</span>
+    </div>
+    <ul class="ccp-history" data-ccp-history></ul>
+    <div class="empty" data-ccp-empty>还没抽过人</div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>这个插件怎么工作</h2></div>
+    <p class="hint">
+      每次抽选都会读当前名单（<code>data/roster.json</code>），抽过的人记在插件的私有存储里
+      （<code>data/plugin_data/random-picker/</code>），所以重启程序也不会忘；
+      可选项在「插件管理 → 随机点名 → 设置」里改：一轮内不重复、只抽今天没被叫过的人、抽中后语音播报。
+    </p>
+  </section>
+</main>
+</body>
+</html>

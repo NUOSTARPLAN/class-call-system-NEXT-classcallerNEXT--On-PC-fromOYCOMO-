@@ -1,0 +1,2578 @@
+# -*- coding: utf-8 -*-
+# 班级叫号器 (Class Caller)  Copyright (C) 2026 xiaoli
+# SPDX-License-Identifier: GPL-3.0-or-later
+# 本程序是自由软件：你可以依据自由软件基金会（FSF）发布的 GNU 通用公共许可证
+# 第 3 版或任何更高版本的条款，再分发和/或修改本程序。不提供任何担保。
+"""功能插件系统（本地新增，GPL-3.0-or-later）
+
+和 `theme.py`（主题插件）分工：
+
+    主题插件  type = "theme"    只有 CSS/JS，给页面换皮，任何登录用户可切换
+    功能插件  type = "feature"  有 Python 代码，能给程序加接口、页面、卡片、自动化
+
+两者共用同一批目录（`data/plugins/<id>/` 优先于 `2.0.0/plugins/<id>/`），
+按 `plugin.json` 里的 `type` 分流，互不干扰。功能插件的代码只在**管理员**
+导入 + 启用后才会被 import——普通老师无法往服务器里塞代码。
+
+一、目录结构
+
+    data/plugins/<id>/            用户/市场装的插件（OTA 更新不会删）
+    2.0.0/plugins/<id>/           随程序发布的内置插件
+    data/plugin_data/<id>/        插件私有数据：settings.json、日志、缓存
+    data/plugins_state.json       启用状态与安装元信息
+
+    <id>/
+      plugin.json     必需，清单（见下）
+      main.py         必需（清单 entry 可改名），导出 register(ctx)
+      templates/      可选，Jinja 模板（widget / 插件页面用）
+      static/         可选，前端资源（经 /x/<id>/_assets/ 访问）
+      其它文件         可选
+
+二、plugin.json
+
+    {
+      "id": "random-picker",            // 必须与目录名一致
+      "name": "随机点名",
+      "version": "1.0.0",
+      "type": "feature",
+      "api": 1,                          // 插件 API 版本，> 1 会被拒装
+      "entry": "main.py",
+      "author": "DeepSeek", "license": "GPL-3.0-or-later",
+      "description": "从名单里随机抽人回答，可避开已抽过的同学",
+      "icon": "🎲",                       // emoji 或 static/ 里的图片名
+      "permissions": ["roster:read", "ui:inject"],
+      "hooks": ["call.after"],            // 仅声明，方便用户审查
+      "nav": {"label": "随机点名", "url": "/x/random-picker/", "icon": "🎲",
+              "admin_only": false, "order": 100},
+      "settings": [
+        {"key": "avoid_repeat", "type": "bool", "label": "不重复抽同一人",
+         "default": true},
+        {"key": "pool", "type": "select", "label": "抽选范围",
+         "options": ["全班", "今天叫过"], "default": "全班"}
+      ],
+      "priority": 100,                    // 钩子顺序，小的先跑
+      "access": "user",                   // 插件路由：user=登录即可 / admin=仅管理员
+      "default_enabled": false,           // 首次发现时是否启用
+      "requires": {"app": ">=2.0.20"}     // 版本约束，不满足则拒装
+    }
+
+三、main.py
+
+    from flask import jsonify
+
+    def register(ctx):
+        ctx.nav("随机点名", "/x/random-picker/", icon="🎲")
+        ctx.widget(template="widget.html")       # 主页卡片
+        ctx.hook("call.after", on_call)          # 事件
+        ctx.every(60, tick)                       # 定时任务
+        ctx.blueprint(bp)                         # /x/random-picker/...
+
+四、安全边界（重要）
+
+  * 功能插件**以主程序权限运行**，等价于"能改整个程序的代码"。只有管理员能
+    导入/启用；界面上会明示权限清单，装之前请自己看一眼源码。
+  * 权限（permissions）不是沙箱，而是"契约 + 审查清单"：ctx 提供的敏感能力
+    （读名单、读叫号记录、联网、改配置、TTS、桌面通知）都会检查声明，未声明
+    直接抛错，避免"偷偷用"；但插件理论上仍可以用 `import os` 绕过——这是
+    Python 进程内插件的固有代价，不是 bug。
+  * 插件包导入做了这些校验：zip 大小/总量/文件数上限、路径穿越与符号链接、
+    扩展名白名单（禁止 exe/dll/pyd/bat/ps1 等可执行二进制）、清单合法性、
+    id 与目录一致、api/app 版本约束；落地先解压到临时目录再原子替换。
+  * 一个插件崩了不会拖垮整站：注册、钩子、定时任务、路由都各自 try/except，
+    连续出错超过阈值会自动禁用并在管理页标红。
+  * 禁用 = 停止调用（钩子/卡片/按钮/定时任务/路由 404），代码仍在内存里；
+    要彻底移除请卸载（删目录）。改代码后需要"重启软件"才对 `main.py` 生效。
+"""
+import io
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+import threading
+import time
+import traceback
+import zipfile
+from collections import deque
+
+# ---------------------------------------------------------------------------
+# API 版本与清单白名单
+# ---------------------------------------------------------------------------
+API_VERSION = 1
+
+#: 插件类型
+PLUGIN_TYPES = ("feature", "theme")
+
+#: 能力声明。ctx 里每个敏感方法都会检查，未声明直接抛 PluginPermissionError
+PERMISSIONS = {
+    "roster:read": "读取学生名单",
+    "roster:write": "修改学生名单",
+    "calls:read": "读取叫号记录",
+    "calls:veto": "拦截/取消叫号",
+    "tts:speak": "调用本机语音播报",
+    "notify": "弹出桌面通知",
+    "net": "访问网络（向外部发请求）",
+    "config:read": "读取程序设置",
+    "config:write": "修改程序设置",
+    "ui:inject": "在主界面添加按钮/卡片/脚本",
+}
+
+#: 事件钩子。声明在清单里只是为了让人一眼看出插件会插手什么
+HOOKS = {
+    "app.ready": "程序就绪（插件加载完成）",
+    "call.before": "叫号前（可修改参数，返回 cancel 可拦截）",
+    "call.after": "叫号成功后（拿到完整记录）",
+    "message.after": "文本消息发出后",
+    "roster.changed": "名单变化（增/删/清空/导入）",
+    "config.changed": "程序设置保存后",
+    "shutdown": "程序退出前",
+}
+
+SETTING_TYPES = ("bool", "int", "float", "str", "text", "select",
+                 "multiselect", "color", "secret")
+
+_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
+_KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
+_HEX_RE = re.compile(r"^#[0-9a-fA-F]{3,8}$")
+_SEMVER_RE = re.compile(r"^\d+(\.\d+)*$")
+
+MAX_ERRORS = 20                # 连续出错多少次自动禁用
+MAX_LOG_LINES = 400            # 内存里保留的日志行数
+LOG_FILE_MAX = 256 * 1024      # data/plugin_data/<id>/plugin.log 上限
+
+# 安装包限制
+MAX_PACKAGE_BYTES = 16 * 1024 * 1024
+MAX_TOTAL_BYTES = 64 * 1024 * 1024
+MAX_FILES = 500
+MANIFEST_MAX = 128 * 1024
+
+#: 允许的扩展名（功能插件比主题多 .py/.html 等；**禁止**可执行二进制）
+ALLOWED_EXT = {
+    ".py", ".pyw", ".json", ".html", ".htm", ".css", ".js", ".map",
+    ".md", ".txt", ".csv", ".yml", ".yaml", ".ini", ".toml",
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico", ".bmp",
+    ".woff", ".woff2", ".ttf", ".otf", ".wav", ".mp3",
+}
+_FORBIDDEN_EXT = {".exe", ".dll", ".pyd", ".so", ".bat", ".cmd", ".com",
+                  ".ps1", ".vbs", ".jsa", ".scr", ".msi", ".lnk", ".jar"}
+_BAD_NAME_CHARS = set(':*?"<>|')
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+ROOT_DIR = os.path.dirname(BASE_DIR)
+DATA_DIR = os.path.join(ROOT_DIR, "data")
+
+
+def configure_paths(base_dir=None, data_dir=None):
+    """测试/嵌入用：改插件搜索目录。生产环境不用调。"""
+    global BASE_DIR, ROOT_DIR, DATA_DIR
+    if base_dir:
+        BASE_DIR = os.path.abspath(base_dir)
+        ROOT_DIR = os.path.dirname(BASE_DIR)
+    if data_dir:
+        DATA_DIR = os.path.abspath(data_dir)
+    reset_caches()
+
+
+def reset_caches():
+    """测试用：清掉发现缓存、已加载运行时、市场缓存。"""
+    global _discovered, _hook_chain_cache, _app_version_cache
+    with _LOCK:
+        _discovered = None
+        _hook_chain_cache = None
+        _app_version_cache = None
+        try:
+            _runtimes.clear()
+        except NameError:
+            pass
+        try:
+            _catalog_cache.update(at=0.0, items=None)
+        except NameError:
+            pass
+
+
+# ---------------------------------------------------------------------------
+# 异常
+# ---------------------------------------------------------------------------
+class PluginError(Exception):
+    """清单/安装/生命周期层面的错误，消息可以直接给用户看。"""
+
+
+class PluginPermissionError(PluginError):
+    """插件调用了没在 permissions 里声明的能力。"""
+
+
+class PluginDisabled(PluginError):
+    """插件当前被禁用。"""
+
+
+# ---------------------------------------------------------------------------
+# 运行时状态（内存）
+# ---------------------------------------------------------------------------
+_LOCK = threading.RLock()
+_discovered = None            # id -> {id, folder, manifest, broken, error, builtin}
+_runtimes = {}                # id -> PluginRuntime（已导入或待导入）
+_hook_chain_cache = None
+_app_version_cache = None
+_host = {}                    # app.py 注入的回调
+_app = None                   # Flask app，bootstrap() 里赋值
+_scheduler = None             # 定时任务线程
+_stop_event = threading.Event()
+
+NAV_ORDER_STEP = 10
+
+
+# ---------------------------------------------------------------------------
+# 主机桥（app.py 注入，避免反向 import 造成循环依赖）
+# ---------------------------------------------------------------------------
+def init(get_config=None, save_config=None, get_roster=None, save_roster=None,
+         get_calls=None, speak=None, notify=None, audit=None):
+    """注入宿主能力。所有参数都是可选的，缺哪个对应 ctx 方法就不可用。"""
+    for name, fn in (("get_config", get_config), ("save_config", save_config),
+                     ("get_roster", get_roster), ("save_roster", save_roster),
+                     ("get_calls", get_calls), ("speak", speak),
+                     ("notify", notify), ("audit", audit)):
+        if callable(fn):
+            _host[name] = fn
+
+
+def _host_call(name, *args, **kwargs):
+    fn = _host.get(name)
+    if not callable(fn):
+        return None
+    return fn(*args, **kwargs)
+
+
+# ---------------------------------------------------------------------------
+# 路径
+# ---------------------------------------------------------------------------
+def user_root():
+    """用户插件目录（导入/市场安装只能落在这里）。"""
+    return os.path.join(DATA_DIR, "plugins")
+
+
+def builtin_root():
+    """随程序发布的内置插件目录。"""
+    return os.path.join(BASE_DIR, "plugins")
+
+
+def plugin_roots():
+    return [user_root(), builtin_root()]
+
+
+def data_dir_for(pid):
+    """插件私有数据目录：settings.json / plugin.log / 缓存。"""
+    return os.path.join(DATA_DIR, "plugin_data", pid)
+
+
+def state_path():
+    return os.path.join(DATA_DIR, "plugins_state.json")
+
+
+def _safe_join(base, rel, want_file=True):
+    """把 rel 拼到 base 下，越界返回 None（防目录穿越）。"""
+    if not rel or not isinstance(rel, str):
+        return None
+    if "\x00" in rel:
+        return None
+    rel = rel.replace("\\", "/").lstrip("/")
+    target = os.path.realpath(os.path.join(base, rel))
+    root = os.path.realpath(base)
+    if target == root or not target.startswith(root + os.sep):
+        return None
+    if want_file and not os.path.isfile(target):
+        return None
+    return target
+
+
+def _ensure_dir(path):
+    try:
+        os.makedirs(path, exist_ok=True)
+    except OSError:
+        pass
+    return path
+
+
+# ---------------------------------------------------------------------------
+# 版本
+# ---------------------------------------------------------------------------
+def app_version():
+    global _app_version_cache
+    if _app_version_cache is None:
+        version = ""
+        try:
+            with open(os.path.join(ROOT_DIR, "version.json"), "r", encoding="utf-8") as f:
+                version = str(json.load(f).get("version") or "")
+        except Exception:
+            version = ""
+        _app_version_cache = version
+    return _app_version_cache
+
+
+def _ver_tuple(text):
+    nums = re.findall(r"\d+", str(text or ""))[:3]
+    if not nums:
+        return (0,)
+    return tuple(int(n) for n in nums)
+
+
+def _check_version(spec, current):
+    """支持 ">=2.0.20"、"2.0.29"、"!=2.0.1,>=2.0.5" 这种简单约束。"""
+    if not spec:
+        return True
+    cur = _ver_tuple(current)
+    for piece in str(spec).split(","):
+        piece = piece.strip()
+        if not piece:
+            continue
+        m = re.match(r"^(>=|<=|==|!=|>|<)?\s*(.+)$", piece)
+        if not m:
+            return False
+        op, ver = m.group(1) or ">=", m.group(2).strip()
+        want = _ver_tuple(ver)
+        size = max(len(cur), len(want))
+        a = tuple(list(cur) + [0] * (size - len(cur)))
+        b = tuple(list(want) + [0] * (size - len(want)))
+        ok = {">=": a >= b, "<=": a <= b, "==": a == b, "!=": a != b,
+              ">": a > b, "<": a < b}[op]
+        if not ok:
+            return False
+    return True
+
+
+# ---------------------------------------------------------------------------
+# 启用状态
+# ---------------------------------------------------------------------------
+def load_state():
+    try:
+        with open(state_path(), "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_state(state):
+    _ensure_dir(DATA_DIR)
+    tmp = state_path() + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, state_path())
+
+
+def state_of(pid):
+    """单个插件的状态（含默认值）。"""
+    st = load_state().get(pid)
+    return st if isinstance(st, dict) else {}
+
+
+def _patch_state(pid, **kw):
+    with _LOCK:
+        st = load_state()
+        item = st.get(pid)
+        item = dict(item) if isinstance(item, dict) else {}
+        item.update(kw)
+        st[pid] = item
+        _save_state(st)
+        return item
+
+
+def is_enabled(pid):
+    entry = discover().get(pid)
+    if not entry or entry.get("broken"):
+        return False
+    st = state_of(pid)
+    if "enabled" in st:
+        return bool(st["enabled"])
+    return bool(entry["manifest"].get("default_enabled", False))
+
+
+# ---------------------------------------------------------------------------
+# 清单解析与校验
+# ---------------------------------------------------------------------------
+def _text(data, key, limit, default=""):
+    val = data.get(key)
+    if val is None:
+        return default
+    return str(val).strip()[:limit]
+
+
+def _load_manifest_json(folder, path=None):
+    path = path or os.path.join(folder, "plugin.json")
+    if not os.path.isfile(path):
+        raise PluginError("缺少 plugin.json")
+    try:
+        if os.path.getsize(path) > MANIFEST_MAX:
+            raise PluginError("plugin.json 过大")
+        with open(path, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+    except PluginError:
+        raise
+    except Exception as exc:
+        raise PluginError("plugin.json 不是合法的 UTF-8 JSON：%s" % exc)
+    if not isinstance(raw, dict):
+        raise PluginError("plugin.json 必须是对象")
+    return raw
+
+
+def _type_of(folder, raw):
+    """判定插件类型：清单写了就听，没写就看有没有 theme.css。"""
+    ptype = str(raw.get("type") or "").strip().lower()
+    if not ptype:
+        ptype = "theme" if (raw.get("css") or
+                            os.path.isfile(os.path.join(folder, "theme.css"))) else "feature"
+    return ptype
+
+
+def parse_manifest(folder, pid, raw=None):
+    """读并规范化 plugin.json。不合格抛 PluginError（消息可直接给用户看）。"""
+    if raw is None:
+        raw = _load_manifest_json(folder)
+
+    if pid is not None and not _ID_RE.match(str(pid)):
+        raise PluginError("插件目录名不合法：只能小写字母/数字/-/_，2–32 位")
+    declared_id = str(raw.get("id") or "").strip()
+    if declared_id and pid and declared_id != pid:
+        raise PluginError("清单里的 id（%s）与目录名（%s）不一致" % (declared_id, pid))
+    pid = pid or declared_id
+    if not pid or not _ID_RE.match(pid):
+        raise PluginError("插件 id 不合法：只能小写字母/数字/-/_，2–32 位，"
+                          "且以字母或数字开头")
+
+    ptype = _type_of(folder, raw)
+    if ptype not in PLUGIN_TYPES:
+        raise PluginError("type 只能是 %s" % " / ".join(PLUGIN_TYPES))
+
+    try:
+        api = int(raw.get("api", API_VERSION))
+    except Exception:
+        raise PluginError("api 必须是数字")
+    if api < 1:
+        raise PluginError("api 至少为 1")
+    if api > API_VERSION:
+        raise PluginError("插件需要 API v%d，本程序只支持到 v%d（请升级程序）"
+                          % (api, API_VERSION))
+
+    version = _text(raw, "version", 24, "1.0.0")
+    if not re.match(r"^\d+(\.\d+){0,3}([+-][0-9A-Za-z.-]+)?$", version):
+        raise PluginError("version 必须是 1.0.0 这种格式：%r" % version)
+
+    entry = _text(raw, "entry", 64, "main.py") or "main.py"
+    if ptype == "feature":
+        if "/" in entry or "\\" in entry or not entry.endswith(".py"):
+            raise PluginError("entry 只能是插件目录里的单个 .py 文件")
+        if not os.path.isfile(os.path.join(folder, entry)):
+            raise PluginError("入口文件不存在：%s" % entry)
+
+    permissions = []
+    for item in raw.get("permissions") or []:
+        perm = str(item or "").strip()
+        if perm not in PERMISSIONS:
+            raise PluginError("未知权限：%r（可用：%s）"
+                              % (perm, " / ".join(sorted(PERMISSIONS))))
+        if perm not in permissions:
+            permissions.append(perm)
+
+    hooks = []
+    for item in raw.get("hooks") or []:
+        hook = str(item or "").strip()
+        if hook not in HOOKS:
+            raise PluginError("未知事件：%r（可用：%s）"
+                              % (hook, " / ".join(sorted(HOOKS))))
+        if hook not in hooks:
+            hooks.append(hook)
+
+    settings = _parse_settings(raw.get("settings"))
+
+    nav = None
+    raw_nav = raw.get("nav")
+    if isinstance(raw_nav, dict):
+        url = str(raw_nav.get("url") or ("/x/%s/" % pid)).strip()
+        if not url.startswith("/") or url.startswith("//"):
+            raise PluginError("nav.url 必须是站内绝对路径（以 / 开头）")
+        nav = {
+            "label": str(raw_nav.get("label") or raw.get("name") or pid).strip()[:20],
+            "url": url[:200],
+            "icon": str(raw_nav.get("icon") or "🧩").strip()[:8],
+            "order": int(raw_nav.get("order") or 100),
+            "admin_only": bool(raw_nav.get("admin_only")),
+            "target": "_blank" if str(raw_nav.get("target") or "") == "_blank" else "",
+        }
+    elif raw_nav:
+        raise PluginError("nav 必须是对象")
+
+    access = str(raw.get("access") or "user").strip().lower()
+    if access not in ("user", "admin"):
+        raise PluginError("access 只能是 user 或 admin")
+
+    try:
+        priority = int(raw.get("priority", 100))
+    except Exception:
+        raise PluginError("priority 必须是数字")
+    priority = max(0, min(1000, priority))
+
+    requires = raw.get("requires") or {}
+    if not isinstance(requires, dict):
+        requires = {}
+    app_req = str(requires.get("app") or "").strip()
+    plugins_req = requires.get("plugins") or []
+    if isinstance(plugins_req, str):
+        plugins_req = [plugins_req]
+    if not isinstance(plugins_req, list):
+        raise PluginError("requires.plugins 必须是数组")
+    if app_req and not _check_version(app_req, app_version() or "0"):
+        raise PluginError("需要主程序版本 %s，当前 %s"
+                          % (app_req, app_version() or "未知"))
+
+    icon = _text(raw, "icon", 64, "🧩")
+    return {
+        "id": pid,
+        "name": _text(raw, "name", 60, pid) or pid,
+        "version": version,
+        "type": ptype,
+        "api": api,
+        "entry": entry,
+        "author": _text(raw, "author", 40),
+        "license": _text(raw, "license", 40),
+        "homepage": _text(raw, "homepage", 200),
+        "description": _text(raw, "description", 300),
+        "icon": icon,
+        "permissions": permissions,
+        "hooks": hooks,
+        "settings": settings,
+        "nav": nav,
+        "access": access,
+        "priority": priority,
+        "default_enabled": bool(raw.get("default_enabled", False)),
+        "requires": {"app": app_req, "plugins": [str(x) for x in plugins_req]},
+        "folder": os.path.abspath(folder),
+        "builtin": os.path.abspath(folder).startswith(os.path.abspath(BASE_DIR) + os.sep),
+    }
+
+
+def _parse_settings(raw):
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise PluginError("settings 必须是数组")
+    out = []
+    seen = set()
+    for idx, item in enumerate(raw):
+        where = "settings[%d]" % idx
+        if not isinstance(item, dict):
+            raise PluginError("%s 必须是对象" % where)
+        key = str(item.get("key") or "").strip()
+        if not _KEY_RE.match(key):
+            raise PluginError("%s.key 不合法：%r" % (where, key))
+        if key in seen:
+            raise PluginError("设置项重复：%s" % key)
+        seen.add(key)
+        stype = str(item.get("type") or "str").strip().lower()
+        if stype not in SETTING_TYPES:
+            raise PluginError("%s.type 不支持：%r" % (where, stype))
+        spec = {
+            "key": key,
+            "type": stype,
+            "label": str(item.get("label") or key).strip()[:40],
+            "hint": str(item.get("hint") or "").strip()[:200],
+            "group": str(item.get("group") or "").strip()[:40],
+            "secret": stype == "secret",
+        }
+        if stype in ("select", "multiselect"):
+            options = item.get("options") or []
+            if not isinstance(options, list) or not options:
+                raise PluginError("%s.options 必须是非空数组" % where)
+            spec["options"] = [str(o)[:40] for o in options][:50]
+        for num in ("min", "max", "step", "maxlen"):
+            if item.get(num) is not None:
+                try:
+                    spec[num] = float(item[num]) if num in ("min", "max", "step") \
+                        else int(item[num])
+                except Exception:
+                    raise PluginError("%s.%s 必须是数字" % (where, num))
+        if item.get("pattern"):
+            spec["pattern"] = str(item["pattern"])[:200]
+        if "default" in item:
+            try:
+                spec["default"] = coerce_setting(spec, item["default"])
+            except PluginError as exc:
+                raise PluginError("%s.default 不合法：%s" % (where, exc))
+        else:
+            spec["default"] = _empty_value(spec)
+        out.append(spec)
+    return out
+
+
+def _empty_value(spec):
+    stype = spec["type"]
+    if stype == "bool":
+        return False
+    if stype == "int":
+        return int(spec.get("min") or 0)
+    if stype == "float":
+        return float(spec.get("min") or 0)
+    if stype in ("select",):
+        return spec["options"][0]
+    if stype == "multiselect":
+        return []
+    return ""
+
+
+def coerce_setting(spec, value):
+    """按 schema 校验/转换一个值；不合格抛 PluginError。"""
+    stype = spec["type"]
+    if stype == "bool":
+        if isinstance(value, str):
+            return value.strip().lower() in ("1", "true", "yes", "on")
+        return bool(value)
+    if stype in ("int", "float"):
+        try:
+            num = int(value) if stype == "int" else float(value)
+        except Exception:
+            raise PluginError("不是%s" % ("整数" if stype == "int" else "数字"))
+        if spec.get("min") is not None and num < spec["min"]:
+            raise PluginError("不能小于 %s" % _num_text(spec["min"]))
+        if spec.get("max") is not None and num > spec["max"]:
+            raise PluginError("不能大于 %s" % _num_text(spec["max"]))
+        return num
+    if stype == "select":
+        text = str(value)
+        if text not in spec.get("options", []):
+            raise PluginError("只能是：%s" % " / ".join(spec.get("options", [])))
+        return text
+    if stype == "multiselect":
+        if not isinstance(value, (list, tuple)):
+            raise PluginError("必须是数组")
+        allowed = set(spec.get("options", []))
+        return [str(v) for v in value if str(v) in allowed][:50]
+    if stype == "color":
+        text = str(value or "").strip()
+        if not _HEX_RE.match(text):
+            raise PluginError("颜色要写成 #rgb / #rrggbb")
+        return text
+    # str / text / secret
+    text = "" if value is None else str(value)
+    maxlen = spec.get("maxlen") or (5000 if stype == "text" else 200)
+    if len(text) > maxlen:
+        text = text[:maxlen]
+    pattern = spec.get("pattern")
+    if pattern:
+        try:
+            ok = re.match(pattern, text)
+        except re.error:
+            ok = True
+        if not ok:
+            raise PluginError("格式不符合要求")
+    return text
+
+
+def _num_text(num):
+    return str(int(num)) if float(num).is_integer() else str(num)
+
+
+# ---------------------------------------------------------------------------
+# 发现
+# ---------------------------------------------------------------------------
+def discover(refresh=False):
+    """扫描两个插件根目录，返回 id -> entry（含损坏条目，便于界面提示）。"""
+    global _discovered
+    with _LOCK:
+        if _discovered is not None and not refresh:
+            return _discovered
+        found = {}
+        for root in plugin_roots():
+            if not os.path.isdir(root):
+                continue
+            try:
+                names = sorted(os.listdir(root))
+            except OSError:
+                continue
+            for name in names:
+                if name in found or not _ID_RE.match(name):
+                    continue
+                folder = os.path.join(root, name)
+                if not os.path.isdir(folder):
+                    continue
+                if not os.path.isfile(os.path.join(folder, "plugin.json")):
+                    continue            # 不是插件目录（比如 plugins/README.md）
+                try:
+                    raw = _load_manifest_json(folder)
+                    if _type_of(folder, raw) != "feature":
+                        continue          # 主题交给 theme.py，别当成坏插件
+                    manifest = parse_manifest(folder, name, raw)
+                except PluginError as exc:
+                    found[name] = {"id": name, "folder": os.path.abspath(folder),
+                                   "broken": True, "error": str(exc),
+                                   "manifest": None, "builtin": False}
+                    continue
+                except Exception as exc:      # 读盘失败等
+                    found[name] = {"id": name, "folder": os.path.abspath(folder),
+                                   "broken": True, "error": "读取失败：%s" % exc,
+                                   "manifest": None, "builtin": False}
+                    continue
+                if manifest["type"] != "feature":
+                    continue                  # 主题交给 theme.py
+                found[name] = {"id": name, "folder": manifest["folder"],
+                               "manifest": manifest, "broken": False,
+                               "error": "", "builtin": manifest["builtin"]}
+
+        _discovered = found
+        # 同步 runtime：清单变了就地更新；目录被换掉/删除则丢弃
+        for pid, entry in found.items():
+            rt = _runtimes.get(pid)
+            if entry.get("broken"):
+                _runtimes.pop(pid, None)
+                continue
+            if rt is None:
+                continue
+            if os.path.abspath(rt.folder) != os.path.abspath(entry["folder"]):
+                _runtimes.pop(pid, None)
+            else:
+                rt.manifest = entry["manifest"]
+        for pid in list(_runtimes):
+            if pid not in found or found[pid].get("broken"):
+                _runtimes.pop(pid, None)
+        _invalidate_hook_cache()
+        return _discovered
+
+
+def entry_of(pid):
+    return discover().get(str(pid or ""))
+
+
+def get_manifest(pid):
+    entry = entry_of(pid)
+    return entry["manifest"] if entry and not entry.get("broken") else None
+
+
+# ---------------------------------------------------------------------------
+# 日志
+# ---------------------------------------------------------------------------
+def log_path(pid):
+    return os.path.join(data_dir_for(pid), "plugin.log")
+
+
+def _append_log_file(pid, line):
+    try:
+        _ensure_dir(data_dir_for(pid))
+        path = log_path(pid)
+        try:
+            if os.path.isfile(path) and os.path.getsize(path) > LOG_FILE_MAX:
+                with open(path, "r", encoding="utf-8", errors="replace") as f:
+                    tail = f.readlines()[-200:]
+                with open(path, "w", encoding="utf-8") as f:
+                    f.writelines(tail)
+        except Exception:
+            pass
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except Exception:
+        pass
+
+
+def read_log(pid, limit=200):
+    lines = []
+    try:
+        with open(log_path(pid), "r", encoding="utf-8", errors="replace") as f:
+            lines = f.readlines()[-int(limit):]
+    except Exception:
+        lines = []
+    return "".join(lines)
+
+
+def clear_log(pid):
+    try:
+        os.remove(log_path(pid))
+    except Exception:
+        pass
+
+
+# ---------------------------------------------------------------------------
+# 插件私有存储（settings.json / store.json）
+# ---------------------------------------------------------------------------
+_STORE_LOCK = threading.RLock()
+
+
+def _read_json_file(path, default):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return default
+
+
+def _write_json_file(path, data):
+    _ensure_dir(os.path.dirname(path))
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, path)
+
+
+def read_settings(pid):
+    """插件设置：默认值 + 磁盘值（坏值退回默认）。"""
+    manifest = get_manifest(pid)
+    values = {}
+    if not manifest:
+        return values
+    for spec in manifest["settings"]:
+        values[spec["key"]] = spec["default"]
+    raw = _read_json_file(os.path.join(data_dir_for(pid), "settings.json"), {})
+    if isinstance(raw, dict):
+        for spec in manifest["settings"]:
+            if spec["key"] in raw:
+                try:
+                    values[spec["key"]] = coerce_setting(spec, raw[spec["key"]])
+                except PluginError:
+                    pass
+    return values
+
+
+def write_settings(pid, values, merge=True):
+    """校验并保存设置；任一字段不合格抛 PluginError（消息含字段名）。"""
+    manifest = get_manifest(pid)
+    if not manifest:
+        raise PluginError("插件不存在：%s" % pid)
+    specs = dict((s["key"], s) for s in manifest["settings"])
+    current = read_settings(pid) if merge else \
+        dict((s["key"], s["default"]) for s in manifest["settings"])
+    errors = []
+    for key, value in (values or {}).items():
+        spec = specs.get(key)
+        if not spec:
+            continue                      # 未知键忽略（前端可能带多余字段）
+        try:
+            current[key] = coerce_setting(spec, value)
+        except PluginError as exc:
+            errors.append("%s：%s" % (spec.get("label") or key, exc))
+    if errors:
+        raise PluginError("；".join(errors))
+    with _STORE_LOCK:
+        _write_json_file(os.path.join(data_dir_for(pid), "settings.json"), current)
+    return current
+
+
+def read_store(pid):
+    data = _read_json_file(os.path.join(data_dir_for(pid), "store.json"), {})
+    return data if isinstance(data, dict) else {}
+
+
+def _write_store(pid, data):
+    with _STORE_LOCK:
+        _write_json_file(os.path.join(data_dir_for(pid), "store.json"), data)
+
+
+# ---------------------------------------------------------------------------
+# 运行时
+# ---------------------------------------------------------------------------
+class PluginRuntime(object):
+    """一个已发现插件的内存状态（可能还没 import）。"""
+
+    def __init__(self, manifest):
+        self.manifest = manifest
+        self.id = manifest["id"]
+        self.folder = manifest["folder"]
+        self.module = None
+        self.ctx = None
+        self.loaded = False
+        self.enabled = False
+        self.needs_restart = False
+        self.errors = 0
+        self.streak = 0
+        self.last_error = ""
+        self.loaded_at = 0.0
+        self.logs = deque(maxlen=MAX_LOG_LINES)
+        self.hooks = {}
+        self.jobs = []
+        self.nav = []
+        self.widgets = []
+        self.styles = []
+        self.scripts = []
+        self.blueprints = []
+
+    # -- 日志 ---------------------------------------------------------
+    def log(self, message, level="info"):
+        stamp = time.strftime("%m-%d %H:%M:%S")
+        line = "[%s] %-5s %s" % (stamp, level.upper(), message)
+        self.logs.append(line)
+        _append_log_file(self.id, line)
+        if level in ("error", "warn"):
+            try:
+                print("[插件:%s] %s" % (self.id, message))
+            except Exception:
+                pass
+
+    def tail(self, limit=100):
+        return list(self.logs)[-int(limit):]
+
+
+def _runtime_for(pid):
+    entry = entry_of(pid)
+    if not entry or entry.get("broken"):
+        return None
+    rt = _runtimes.get(pid)
+    if rt is None:
+        rt = PluginRuntime(entry["manifest"])
+        rt.enabled = is_enabled(pid)
+        _runtimes[pid] = rt
+    return rt
+
+
+# ---------------------------------------------------------------------------
+# ctx：插件能看到的全部 API
+# ---------------------------------------------------------------------------
+class PluginAPI(object):
+    """传给 `register(ctx)` 的对象。所有敏感方法都会检查清单声明的权限。"""
+
+    def __init__(self, runtime, module=None):
+        self._rt = runtime
+        self._module = module
+
+    # -- 基本信息 -----------------------------------------------------
+    @property
+    def id(self):
+        return self._rt.id
+
+    @property
+    def name(self):
+        return self._rt.manifest["name"]
+
+    @property
+    def version(self):
+        return self._rt.manifest["version"]
+
+    @property
+    def manifest(self):
+        return self._rt.manifest
+
+    @property
+    def folder(self):
+        return self._rt.folder
+
+    @property
+    def data_dir(self):
+        path = data_dir_for(self._rt.id)
+        _ensure_dir(path)
+        return path
+
+    @property
+    def permissions(self):
+        return list(self._rt.manifest["permissions"])
+
+    def has(self, permission):
+        return permission in self._rt.manifest["permissions"]
+
+    def _require(self, permission):
+        if permission not in self._rt.manifest["permissions"]:
+            raise PluginPermissionError(
+                "插件 %s 没有声明权限 %s（在 plugin.json 的 permissions 里加上）"
+                % (self._rt.id, permission))
+
+    # -- 日志 ---------------------------------------------------------
+    def log(self, message, level="info"):
+        self._rt.log(str(message)[:1000], level=level)
+
+    def debug(self, message):
+        self._rt.log(str(message)[:1000], level="debug")
+
+    def warn(self, message):
+        self._rt.log(str(message)[:1000], level="warn")
+
+    def error(self, message):
+        self._rt.log(str(message)[:1000], level="error")
+
+    # -- 设置 / 私有存储 ----------------------------------------------
+    @property
+    def settings(self):
+        return read_settings(self._rt.id)
+
+    def setting(self, key, default=None):
+        return read_settings(self._rt.id).get(key, default)
+
+    def save_settings(self, values, merge=True):
+        data = write_settings(self._rt.id, values, merge=merge)
+        self._rt.log("设置已更新：%s" % ", ".join(sorted((values or {}).keys())))
+        return data
+
+    class _Store(object):
+        def __init__(self, api):
+            self._api = api
+
+        def get(self, key, default=None):
+            return read_store(self._api.id).get(str(key), default)
+
+        def set(self, key, value):
+            data = read_store(self._api.id)
+            data[str(key)] = value
+            _write_store(self._api.id, data)
+            return value
+
+        def update(self, values):
+            data = read_store(self._api.id)
+            data.update(values or {})
+            _write_store(self._api.id, data)
+            return data
+
+        def delete(self, key):
+            data = read_store(self._api.id)
+            data.pop(str(key), None)
+            _write_store(self._api.id, data)
+
+        def all(self):
+            return read_store(self._api.id)
+
+    @property
+    def store(self):
+        return PluginAPI._Store(self)
+
+    # -- 界面扩展 -----------------------------------------------------
+    def nav(self, label, url=None, icon="🧩", order=100, admin_only=False,
+            target=""):
+        """在顶部工具栏加一个按钮。"""
+        self._require("ui:inject")
+        url = str(url or ("/x/%s/" % self._rt.id))
+        if not url.startswith("/") or url.startswith("//"):
+            raise PluginError("nav url 必须是站内绝对路径")
+        item = {
+            "plugin": self._rt.id,
+            "label": str(label).strip()[:20] or self._rt.manifest["name"],
+            "url": url[:200],
+            "icon": str(icon or "🧩")[:8],
+            "order": int(order),
+            "admin_only": bool(admin_only),
+            "target": "_blank" if str(target or "") == "_blank" else "",
+        }
+        self._rt.nav.append(item)
+        _invalidate_hook_cache()
+        return item
+
+    def widget(self, html=None, template=None, title="", order=100,
+               page="index", admin_only=False, when=None, **extra):
+        """在主页（或指定页面）插一张卡片。html 与 template 二选一。
+
+        when：可选的无参回调，返回 False 时这张卡片不显示。用它可以让
+        "在设置里关掉卡片" 立刻生效，而不用重启（注册只发生一次）。
+        """
+        self._require("ui:inject")
+        if not html and not template:
+            raise PluginError("widget 需要 html 或 template")
+        if when is not None and not callable(when):
+            raise PluginError("widget 的 when 必须是可调用对象")
+        item = {
+            "plugin": self._rt.id,
+            "html": html,
+            "template": template,
+            "title": str(title)[:40],
+            "order": int(order),
+            "page": str(page or "index"),
+            "admin_only": bool(admin_only),
+            "when": when,
+            "extra": dict(extra),
+        }
+        self._rt.widgets.append(item)
+        return item
+
+    def style(self, rel):
+        """把插件里的 CSS 挂到所有页面（需要 ui:inject）。"""
+        self._require("ui:inject")
+        url = self.asset(rel)
+        if url not in self._rt.styles:
+            self._rt.styles.append(url)
+        return url
+
+    def script(self, rel):
+        """把插件里的 JS 挂到所有页面（需要 ui:inject）。"""
+        self._require("ui:inject")
+        url = self.asset(rel)
+        if url not in self._rt.scripts:
+            self._rt.scripts.append(url)
+        return url
+
+    def asset(self, rel):
+        """插件静态文件 URL（/x/<id>/_assets/<rel>）。
+
+        路径相对插件根目录；找不到时自动再试 `static/<rel>`，所以
+        `ctx.style("picker.css")` 和 `ctx.style("static/picker.css")` 都行。
+        """
+        rel = str(rel or "").replace("\\", "/").lstrip("/")
+        if not rel:
+            raise PluginError("asset 路径不能为空")
+        candidates = [rel]
+        if not rel.startswith("static/"):
+            candidates.append("static/" + rel)
+        for cand in candidates:
+            if _safe_join(self._rt.folder, cand):
+                return "/x/%s/_assets/%s" % (self._rt.id, cand)
+        raise PluginError("静态文件不存在：%s" % rel)
+
+    def render(self, template_name, **context):
+        return render_plugin_template(self._rt.id, template_name, **context)
+
+    # -- 路由 ---------------------------------------------------------
+    def blueprint(self, bp, url_prefix=None):
+        """注册 Flask 蓝图；默认挂在 /x/<id> 下。
+
+        Flask 3 在"处理过第一个请求"之后就不许再加路由了。所以：
+          * 启动时所有插件都会被 import/register（见 bootstrap），路由一次注册到位；
+          * 运行中才装进来的插件，这里会失败——此时不抛错，而是打上
+            needs_restart 标记，让插件先以"没有页面"的状态运行，管理页提示重启。
+        """
+        if _app is None:
+            raise PluginError("程序尚未初始化，无法注册蓝图")
+        prefix = str(url_prefix or ("/x/%s" % self._rt.id)).rstrip("/")
+        if not prefix.startswith("/x/%s" % self._rt.id):
+            raise PluginError("插件路由必须挂在 /x/%s 下" % self._rt.id)
+        if bp.name in _registered_blueprints():
+            raise PluginError("蓝图 %r 已注册过；改代码后请重启软件" % bp.name)
+        try:
+            _app.register_blueprint(bp, url_prefix=prefix)
+        except Exception as exc:
+            text = str(exc)
+            if "first request" in text or "setup method" in text:
+                self._rt.needs_restart = True
+                self._rt.log("程序已在运行，路由无法热注册，重启后生效：%s"
+                             % bp.name, level="warn")
+                return bp
+            raise
+        self._rt.blueprints.append({"name": bp.name, "prefix": prefix})
+        return bp
+
+    def route(self, rule, methods=("GET",), endpoint=None):
+        """语法糖：ctx.route("/picked") 直接建一条 /x/<id>/picked 路由。
+
+        用法：
+            @ctx.route("/picked", methods=["GET"])
+            def picked():
+                return ctx.render("picked.html")
+        """
+        from flask import Blueprint
+        name = "ccp_%s_%s" % (self._rt.id.replace("-", "_"),
+                              (endpoint or rule.strip("/").replace("/", "_") or "root")[:30])
+        bp = Blueprint(name, __name__)
+        registered = {"bp": None}
+
+        def deco(fn):
+            bp.add_url_rule(rule, endpoint=endpoint or fn.__name__, view_func=fn,
+                            methods=[m.upper() for m in methods])
+            if registered["bp"] is None:
+                self.blueprint(bp)
+                registered["bp"] = bp
+            return fn
+        return deco
+
+    # -- 事件 / 定时 ---------------------------------------------------
+    def hook(self, event, fn):
+        register_hook(self._rt, event, fn)
+        return fn
+
+    def on(self, event):
+        """装饰器写法：@ctx.on("call.after")"""
+        def deco(fn):
+            register_hook(self._rt, event, fn)
+            return fn
+        return deco
+
+    def every(self, seconds, fn, name=""):
+        seconds = max(1.0, float(seconds))
+        self._rt.jobs.append({
+            "name": str(name or getattr(fn, "__name__", ""))[:40],
+            "interval": seconds,
+            "next": time.time() + seconds,
+            "fn": fn,
+        })
+        _ensure_scheduler()
+        return fn
+
+    # -- 宿主能力 -----------------------------------------------------
+    @property
+    def config(self):
+        self._require("config:read")
+        return dict(_host_call("get_config") or {})
+
+    def update_config(self, patch):
+        self._require("config:write")
+        cfg = dict(_host_call("get_config") or {})
+        cfg.update(patch or {})
+        _host_call("save_config", cfg)
+        return cfg
+
+    class _Roster(object):
+        def __init__(self, api):
+            self._api = api
+
+        def all(self):
+            self._api._require("roster:read")
+            return list(_host_call("get_roster") or [])
+
+        def count(self):
+            return len(self.all())
+
+        def add(self, number, name):
+            self._api._require("roster:write")
+            number, name = str(number).strip(), str(name).strip()
+            if not number or not name:
+                raise PluginError("学号和姓名都不能为空")
+            roster = list(_host_call("get_roster") or [])
+            for item in roster:
+                if str(item.get("number")) == number:
+                    item["name"] = name
+                    break
+            else:
+                roster.append({"number": number, "name": name})
+            _host_call("save_roster", roster)
+            return roster
+
+        def remove(self, number):
+            self._api._require("roster:write")
+            roster = [it for it in (_host_call("get_roster") or [])
+                      if str(it.get("number")) != str(number)]
+            _host_call("save_roster", roster)
+            return roster
+
+    class _Calls(object):
+        def __init__(self, api):
+            self._api = api
+
+        def recent(self, limit=20):
+            self._api._require("calls:read")
+            items = list(_host_call("get_calls") or [])
+            return items[-max(1, int(limit)):][::-1]
+
+        def all(self):
+            self._api._require("calls:read")
+            return list(_host_call("get_calls") or [])
+
+        def today(self):
+            prefix = time.strftime("%Y-%m-%d")
+            return [r for r in self.all() if str(r.get("time", "")).startswith(prefix)]
+
+        def stats(self):
+            items = self.all()
+            today = [r for r in items if str(r.get("time", "")).startswith(
+                time.strftime("%Y-%m-%d"))]
+            by_number = {}
+            for rec in items:
+                key = (str(rec.get("number") or ""), str(rec.get("name") or ""))
+                by_number[key] = by_number.get(key, 0) + 1
+            top = sorted(by_number.items(), key=lambda kv: -kv[1])[:10]
+            return {
+                "total": len(items),
+                "today": len(today),
+                "students": len(by_number),
+                "top": [{"number": k[0], "name": k[1], "count": v} for k, v in top],
+            }
+
+    @property
+    def roster(self):
+        return PluginAPI._Roster(self)
+
+    @property
+    def calls(self):
+        return PluginAPI._Calls(self)
+
+    def say(self, text):
+        """让本机用语音读一句话（叫号同一个 TTS 引擎）。"""
+        self._require("tts:speak")
+        text = str(text or "").strip()[:500]
+        if not text:
+            return False
+        _host_call("speak", text, dict(_host_call("get_config") or {}))
+        return True
+
+    def notify(self, title, message="", level="info"):
+        """桌面通知气泡。"""
+        self._require("notify")
+        text = ("[%s] %s" % (title, message)).strip()
+        _host_call("notify", text[:300], level)
+        return True
+
+    def http_get_json(self, url, timeout=5, headers=None):
+        """GET 一个 JSON（需要 net 权限）。只允许 http/https，响应上限 2MB。"""
+        self._require("net")
+        import urllib.request
+        text = str(url or "").strip()
+        if not re.match(r"^https?://", text, re.I):
+            raise PluginError("只支持 http/https 地址")
+        req = urllib.request.Request(text, headers=dict(headers or {}))
+        req.add_header("User-Agent", "ClassCaller-Plugin/%s" % self._rt.id)
+        with urllib.request.urlopen(req, timeout=max(1, min(30, float(timeout)))) as resp:
+            raw = resp.read(2 * 1024 * 1024 + 1)
+        if len(raw) > 2 * 1024 * 1024:
+            raise PluginError("响应过大（>2MB）")
+        return json.loads(raw.decode("utf-8", "replace"))
+
+    def http_post_json(self, url, payload, timeout=5, headers=None):
+        """POST 一个 JSON（需要 net 权限）。"""
+        self._require("net")
+        import urllib.request
+        text = str(url or "").strip()
+        if not re.match(r"^https?://", text, re.I):
+            raise PluginError("只支持 http/https 地址")
+        body = json.dumps(payload or {}, ensure_ascii=False).encode("utf-8")
+        req = urllib.request.Request(text, data=body, method="POST")
+        req.add_header("Content-Type", "application/json; charset=utf-8")
+        req.add_header("User-Agent", "ClassCaller-Plugin/%s" % self._rt.id)
+        for key, val in (headers or {}).items():
+            req.add_header(str(key), str(val))
+        with urllib.request.urlopen(req, timeout=max(1, min(30, float(timeout)))) as resp:
+            raw = resp.read(256 * 1024)
+        try:
+            return json.loads(raw.decode("utf-8", "replace"))
+        except Exception:
+            return {"raw": raw.decode("utf-8", "replace")[:2000]}
+
+    # -- 杂项 ---------------------------------------------------------
+    def current_user(self):
+        try:
+            import login
+            return login.current_user()
+        except Exception:
+            return None
+
+    def nonce(self):
+        """当前请求的 CSP nonce（widget 里写内联 <script> 要用）。"""
+        try:
+            from flask import g
+            return getattr(g, "csp_nonce", "")
+        except Exception:
+            return ""
+
+    def audit(self, action, detail=""):
+        user = self.current_user() or {}
+        try:
+            _host_call("audit", "plugin_" + str(action)[:40],
+                       user_id=user.get("id", ""),
+                       username=user.get("username", ""),
+                       target=self._rt.id, ip="", detail=str(detail)[:200])
+        except Exception:
+            pass
+
+    @staticmethod
+    def now():
+        import datetime as _dt
+        return _dt.datetime.now()
+
+    @staticmethod
+    def today():
+        import datetime as _dt
+        return _dt.date.today()
+
+    def __repr__(self):
+        return "<PluginAPI %s v%s>" % (self._rt.id, self._rt.manifest["version"])
+
+
+# ---------------------------------------------------------------------------
+# 钩子注册与派发
+# ---------------------------------------------------------------------------
+def _registered_blueprints():
+    try:
+        return set(_app.blueprints.keys())
+    except Exception:
+        return set()
+
+
+def _invalidate_hook_cache():
+    global _hook_chain_cache
+    _hook_chain_cache = None
+
+
+def register_hook(rt, event, fn):
+    if event not in HOOKS:
+        raise PluginError("未知事件：%r（可用：%s）"
+                          % (event, " / ".join(sorted(HOOKS))))
+    if event == "call.before" and "calls:veto" not in rt.manifest["permissions"]:
+        # 能拦叫号 = 能让课堂听不到叫号，属于敏感能力，必须显式声明
+        raise PluginPermissionError(
+            "插件 %s 想在叫号前插手，需要在 plugin.json 的 permissions 里加 "
+            "calls:veto" % rt.id)
+    if not callable(fn):
+        raise PluginError("钩子必须是可调用对象")
+    rt.hooks.setdefault(event, []).append(fn)
+    _invalidate_hook_cache()
+    return fn
+
+
+def _hook_chain(event):
+    global _hook_chain_cache
+    if _hook_chain_cache is None:
+        chain = {}
+        for rt in list(_runtimes.values()):
+            for ev, fns in rt.hooks.items():
+                for fn in fns:
+                    chain.setdefault(ev, []).append(
+                        (rt.manifest["priority"], rt.id, rt, fn))
+        for ev in chain:
+            chain[ev].sort(key=lambda item: (item[0], item[1]))
+        _hook_chain_cache = chain
+    return list(_hook_chain_cache.get(event, []))
+
+
+def dispatch(event, payload=None):
+    """按优先级依次调用插件钩子。
+
+    返回 {"payload", "vetoed", "reason", "plugin", "errors"}：
+      * 钩子返回 dict 会合并进 payload（可改参数）；
+      * 钩子返回 False，或返回 {"cancel": True, "reason": "..."} 表示否决；
+      * 单个钩子抛异常只记日志，不影响其它插件和主流程。
+    """
+    payload = dict(payload or {})
+    result = {"payload": payload, "vetoed": False, "reason": "",
+              "plugin": "", "errors": []}
+    for _priority, pid, rt, fn in _hook_chain(event):
+        if not rt.enabled or not rt.loaded:
+            continue
+        try:
+            ret = fn(payload)
+        except Exception as exc:
+            rt.streak += 1
+            _note_error(rt, "事件 %s" % event, exc)
+            result["errors"].append("%s: %s" % (pid, exc))
+            continue
+        rt.streak = 0
+        if ret is False:
+            result.update(vetoed=True, plugin=pid)
+        elif isinstance(ret, dict):
+            if ret.get("cancel"):
+                result.update(vetoed=True, plugin=pid,
+                              reason=str(ret.get("reason") or ""))
+            payload.update({k: v for k, v in ret.items()
+                            if k not in ("cancel", "reason")})
+    return result
+
+
+def _note_error(rt, where, exc):
+    rt.errors += 1
+    rt.last_error = "%s：%s" % (where, exc)
+    rt.log("%s 失败：%s\n%s" % (where, exc, traceback.format_exc(limit=3)),
+           level="error")
+    if rt.streak >= MAX_ERRORS and rt.enabled:
+        rt.log("连续出错 %d 次，已自动禁用" % rt.streak, level="error")
+        try:
+            disable(rt.id, reason="连续出错 %d 次，已自动禁用" % rt.streak)
+        except Exception:
+            pass
+
+
+# ---------------------------------------------------------------------------
+# 定时任务
+# ---------------------------------------------------------------------------
+def _ensure_scheduler():
+    global _scheduler
+    with _LOCK:
+        if _scheduler is not None and _scheduler.is_alive():
+            return
+        _stop_event.clear()
+        _scheduler = threading.Thread(target=_scheduler_loop,
+                                      name="plugin-timer", daemon=True)
+        _scheduler.start()
+
+
+def _scheduler_loop():
+    while not _stop_event.is_set():
+        try:
+            time.sleep(0.5)
+        except Exception:
+            return
+        now = time.time()
+        for rt in list(_runtimes.values()):
+            if not rt.enabled or not rt.loaded or not rt.jobs:
+                continue
+            for job in list(rt.jobs):
+                if now < job["next"]:
+                    continue
+                job["next"] = now + job["interval"]
+                try:
+                    job["fn"]()
+                    rt.streak = 0
+                except Exception as exc:
+                    rt.streak += 1
+                    _note_error(rt, "定时任务 %s" % (job["name"] or "?"), exc)
+
+
+def stop_scheduler():
+    _stop_event.set()
+
+
+# ---------------------------------------------------------------------------
+# 模板渲染（插件自己的 templates/）
+# ---------------------------------------------------------------------------
+def render_plugin_template(pid, template_name, **context):
+    entry = entry_of(pid)
+    if not entry or entry.get("broken"):
+        raise PluginError("插件不存在：%s" % pid)
+    if _app is None:
+        raise PluginError("程序尚未初始化，无法渲染插件模板")
+    from jinja2 import ChoiceLoader, FileSystemLoader
+    where = os.path.dirname(str(template_name).replace("\\", "/"))
+    name = os.path.basename(str(template_name))
+    tpl_dir = os.path.join(entry["folder"], "templates", where)
+    if not os.path.isdir(tpl_dir):
+        raise PluginError("模板目录不存在：templates/%s" % where)
+    env = _app.jinja_env.overlay(
+        loader=ChoiceLoader([FileSystemLoader(tpl_dir),
+                             _app.jinja_env.loader]))
+    ctx = {"plugin": entry["manifest"], "settings": read_settings(pid),
+           "id": pid}
+    try:
+        from flask import g
+        ctx["csp_nonce"] = getattr(g, "csp_nonce", "")
+        ctx["current_user"] = None
+        import login
+        ctx["current_user"] = login.current_user()
+    except Exception:
+        pass
+    ctx.update(context)
+    return env.get_template(name).render(**ctx)
+
+
+# ---------------------------------------------------------------------------
+# 生命周期
+# ---------------------------------------------------------------------------
+def load(pid):
+    """import 插件代码并调用 register(ctx)。已加载则直接返回。"""
+    rt = _runtime_for(pid)
+    if rt is None:
+        entry = entry_of(pid)
+        if entry and entry.get("broken"):
+            raise PluginError(entry["error"])
+        raise PluginError("插件不存在：%s" % pid)
+    if rt.loaded:
+        return rt
+
+    import importlib.util
+    folder = rt.folder
+    entry_file = _safe_join(folder, rt.manifest["entry"])
+    if not entry_file:
+        raise PluginError("入口文件不存在：%s" % rt.manifest["entry"])
+    mod_name = "ccplugin_%s" % rt.id.replace("-", "_")
+    started = time.time()
+    try:
+        spec = importlib.util.spec_from_file_location(mod_name, entry_file)
+        if spec is None or spec.loader is None:
+            raise PluginError("无法加载 %s" % rt.manifest["entry"])
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[mod_name] = module
+        spec.loader.exec_module(module)
+        ctx = PluginAPI(rt, module)
+        rt.module = module
+        rt.ctx = ctx
+        register = getattr(module, "register", None)
+        if not callable(register):
+            raise PluginError("main.py 里没有 register(ctx) 函数")
+        register(ctx)
+        rt.loaded = True
+        rt.loaded_at = time.time()
+        # 加载 ≠ 启用：禁用状态的插件也在启动时 import（Flask 3 不允许请求开始后
+        # 再加路由），但钩子/卡片/按钮/定时任务都会被跳过，/x/<id>/ 一律 404。
+        rt.enabled = is_enabled(rt.id)
+        rt.streak = 0
+        if rt.jobs:
+            _ensure_scheduler()
+        rt.log("已加载 v%s（%.0f ms，%d 个钩子 / %d 个定时任务 / %d 条路由，%s）"
+               % (rt.manifest["version"], (time.time() - started) * 1000,
+                  sum(len(v) for v in rt.hooks.values()), len(rt.jobs),
+                  len(rt.blueprints), "启用" if rt.enabled else "禁用"))
+        return rt
+    except Exception as exc:
+        rt.log("加载失败：%s" % exc, level="error")
+        _teardown(rt, keep_log=True)
+        if isinstance(exc, PluginError):
+            raise
+        raise PluginError("加载失败：%s" % exc)
+
+
+def _teardown(rt, keep_log=False):
+    """清理内存里的注册（卸载/重新加载时用）。"""
+    if rt.module is not None:
+        try:
+            unregister = getattr(rt.module, "unregister", None)
+            if callable(unregister) and rt.ctx is not None:
+                unregister(rt.ctx)
+        except Exception as exc:
+            rt.log("unregister 抛错：%s" % exc, level="warn")
+    rt.hooks = {}
+    rt.jobs = []
+    rt.nav = []
+    rt.widgets = []
+    rt.styles = []
+    rt.scripts = []
+    rt.blueprints = []
+    rt.loaded = False
+    rt.enabled = False
+    rt.ctx = None
+    rt.module = None
+    _invalidate_hook_cache()
+
+
+def unload(pid):
+    rt = _runtimes.get(pid)
+    if rt is None:
+        return False
+    _teardown(rt)
+    rt.log("已卸载")
+    return True
+
+
+def enable(pid, persist=True):
+    """启用（必要时先加载）。返回 runtime。"""
+    entry = entry_of(pid)
+    if not entry:
+        raise PluginError("插件不存在：%s" % pid)
+    if entry.get("broken"):
+        raise PluginError(entry["error"])
+    rt = _runtime_for(pid)
+    if rt is None:
+        raise PluginError("插件无法初始化：%s" % pid)
+    if not rt.loaded:
+        load(pid)
+    rt.enabled = True
+    rt.streak = 0
+    if persist:
+        _patch_state(pid, enabled=True, enabled_at=time.strftime("%Y-%m-%d %H:%M:%S"))
+        rt.log("已启用")
+    if rt.jobs:
+        _ensure_scheduler()
+    return rt
+
+
+def disable(pid, reason="", persist=True):
+    rt = _runtimes.get(pid)
+    if persist:
+        _patch_state(pid, enabled=False, disabled_reason=str(reason or "")[:200])
+    if rt is None:
+        return False
+    rt.enabled = False
+    rt.log("已禁用%s" % ("：%s" % reason if reason else ""), level="warn")
+    return True
+
+
+def set_enabled(pid, enabled, actor=""):
+    if enabled:
+        enable(pid)
+    else:
+        disable(pid, reason=actor and ("由 %s 禁用" % actor) or "")
+    return {"id": pid, "enabled": bool(enabled),
+            "needs_restart": bool(_runtimes.get(pid) and
+                                  _runtimes[pid].needs_restart)}
+
+
+def status_of(pid):
+    entry = entry_of(pid)
+    rt = _runtimes.get(pid)
+    return {
+        "id": pid,
+        "exists": bool(entry),
+        "broken": bool(entry and entry.get("broken")),
+        "error": (entry or {}).get("error", ""),
+        "enabled": is_enabled(pid),
+        "loaded": bool(rt and rt.loaded),
+        "needs_restart": bool(rt and rt.needs_restart),
+        "errors": int(rt.errors) if rt else 0,
+        "last_error": (rt.last_error if rt else ""),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 对外快照
+# ---------------------------------------------------------------------------
+def _folder_label(folder):
+    try:
+        rel = os.path.relpath(folder, ROOT_DIR).replace("\\", "/")
+        return rel
+    except Exception:
+        return folder
+
+
+def plugin_info(pid, include_settings=True):
+    entry = entry_of(pid)
+    if not entry:
+        return None
+    rt = _runtimes.get(pid)
+    st = state_of(pid)
+    if entry.get("broken"):
+        return {
+            "id": pid, "name": pid, "version": "", "type": "feature",
+            "description": "", "author": "", "icon": "⚠️", "builtin": False,
+            "broken": True, "error": entry.get("error", ""),
+            "enabled": False, "loaded": False, "needs_restart": False,
+            "errors": 0, "last_error": "",
+            "permissions": [], "hooks": [], "access": "user", "priority": 100,
+            "nav": None, "default_enabled": False, "requires": {},
+            "folder": _folder_label(entry["folder"]),
+            "installed_at": st.get("installed_at", ""),
+            "source": st.get("source", "user"),
+            "settings_schema": [], "settings": {},
+        }
+    manifest = entry["manifest"]
+    info = {
+        "id": pid,
+        "name": manifest["name"],
+        "version": manifest["version"],
+        "type": manifest["type"],
+        "api": manifest["api"],
+        "description": manifest["description"],
+        "author": manifest["author"],
+        "license": manifest["license"],
+        "homepage": manifest["homepage"],
+        "icon": manifest["icon"],
+        "builtin": bool(manifest["builtin"]),
+        "broken": False,
+        "error": "",
+        "enabled": is_enabled(pid),
+        "loaded": bool(rt and rt.loaded),
+        "needs_restart": bool(rt and rt.needs_restart),
+        "errors": int(rt.errors) if rt else 0,
+        "last_error": rt.last_error if rt else "",
+        "permissions": [{"key": k, "label": PERMISSIONS.get(k, k)}
+                        for k in manifest["permissions"]],
+        "hooks": list(manifest["hooks"]),
+        "access": manifest["access"],
+        "priority": manifest["priority"],
+        "nav": manifest["nav"],
+        "default_enabled": manifest["default_enabled"],
+        "requires": manifest["requires"],
+        "folder": _folder_label(manifest["folder"]),
+        "installed_at": st.get("installed_at", ""),
+        "source": st.get("source", "builtin" if manifest["builtin"] else "user"),
+        "settings_schema": manifest["settings"],
+    }
+    if include_settings:
+        info["settings"] = read_settings(pid)
+    return info
+
+
+def list_plugins(include_settings=True, refresh=False):
+    discover(refresh=refresh)
+    items = [plugin_info(pid, include_settings) for pid in discover()]
+    items = [it for it in items if it]
+    items.sort(key=lambda it: (it["broken"], not it["enabled"],
+                               not it["builtin"], it["name"]))
+    return items
+
+
+def nav_items(is_admin=True):
+    """启用的插件注册的导航按钮（已按 order 排序）。"""
+    out = []
+    for rt in list(_runtimes.values()):
+        if not rt.enabled or not rt.loaded:
+            continue
+        for item in rt.nav:
+            if item["admin_only"] and not is_admin:
+                continue
+            out.append(dict(item))
+    out.sort(key=lambda item: (item["order"], item["label"]))
+    return out
+
+
+def widget_items(page="index", is_admin=True):
+    """某页面上要显示的插件卡片（HTML 已渲染）。"""
+    out = []
+    for rt in list(_runtimes.values()):
+        if not rt.enabled or not rt.loaded:
+            continue
+        for item in rt.widgets:
+            if item["page"] != page:
+                continue
+            if item["admin_only"] and not is_admin:
+                continue
+            when = item.get("when")
+            if when is not None:
+                try:
+                    if not when():
+                        continue
+                except Exception as exc:
+                    rt.streak += 1
+                    _note_error(rt, "卡片显示条件", exc)
+                    continue
+            try:
+                if item["template"]:
+                    html = render_plugin_template(rt.id, item["template"],
+                                                  **item["extra"])
+                else:
+                    html = item["html"] or ""
+            except Exception as exc:
+                rt.streak += 1
+                _note_error(rt, "卡片渲染", exc)
+                html = ('<p class="hint">插件 %s 的卡片渲染失败：%s</p>'
+                        % (rt.id, str(exc)[:200]))
+            out.append({
+                "id": rt.id,
+                "name": rt.manifest["name"],
+                "title": item["title"] or rt.manifest["name"],
+                "icon": rt.manifest["icon"],
+                "html": html,
+                "order": item["order"],
+            })
+    out.sort(key=lambda item: (item["order"], item["id"]))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# 页面注入
+# ---------------------------------------------------------------------------
+_MARK = "data-plugsys"
+
+_PLUGSYS_CSS = "/static/plugsys.css"
+_PLUGSYS_JS = "/static/plugsys.js"
+
+
+def _boot_payload(logged_in, is_admin, page=""):
+    payload = {
+        "v": 1,
+        "logged_in": bool(logged_in),
+        "is_admin": bool(is_admin),
+        "nav": nav_items(is_admin) if logged_in else [],
+        "page": page,
+    }
+    has_widgets = bool(logged_in and widget_items(page or "index", is_admin))
+    payload["has_widgets"] = has_widgets
+    return payload
+
+
+def inject_assets(html, logged_in=False, is_admin=False, page="", nonce=""):
+    """把插件系统的前端资源与启动配置插进 <head>；幂等。"""
+    if not html or _MARK in html:
+        return html
+    parts = ['<link rel="stylesheet" href="%s" %s>' % (_PLUGSYS_CSS, _MARK)]
+    if logged_in:
+        for rt in list(_runtimes.values()):
+            if not rt.enabled or not rt.loaded:
+                continue
+            for url in rt.styles:
+                parts.append('<link rel="stylesheet" href="%s">' % url)
+    payload = json.dumps(_boot_payload(logged_in, is_admin, page),
+                         ensure_ascii=False).replace("</", "<\\/")
+    parts.append('<script type="application/json" id="plugsys-boot">%s</script>'
+                 % payload)
+    parts.append('<script src="%s" defer></script>' % _PLUGSYS_JS)
+    if logged_in:
+        for rt in list(_runtimes.values()):
+            if not rt.enabled or not rt.loaded:
+                continue
+            for url in rt.scripts:
+                parts.append('<script src="%s" defer></script>' % url)
+    head = "".join(parts)
+    if "</head>" in html:
+        return html.replace("</head>", head + "</head>", 1)
+    if "<body" in html:
+        return html.replace("<body", head + "<body", 1)
+    return html
+
+
+def _guess_page(path):
+    path = str(path or "/").rstrip("/") or "/"
+    if path == "/":
+        return "index"
+    return path.strip("/").split("/")[0]
+
+
+def apply_to_response(resp):
+    """after_request：给 HTML 注入插件前端资源。出错绝不影响页面。"""
+    try:
+        if resp.mimetype != "text/html":
+            return resp
+        if getattr(resp, "direct_passthrough", False) or resp.is_streamed:
+            return resp
+        logged_in, is_admin = False, False
+        try:
+            import login
+            user = login.current_user()
+            logged_in = user is not None
+            is_admin = bool(user and user.get("is_admin"))
+        except Exception:
+            pass
+        nonce = ""
+        try:
+            from flask import g, request
+            nonce = getattr(g, "csp_nonce", "")
+            page = _guess_page(request.path)
+        except Exception:
+            page = ""
+        html = resp.get_data(as_text=True)
+        new = inject_assets(html, logged_in=logged_in, is_admin=is_admin,
+                            page=page, nonce=nonce)
+        if new != html:
+            resp.set_data(new)
+            resp.headers["Content-Length"] = str(len(new.encode("utf-8")))
+    except Exception:
+        pass
+    return resp
+
+
+def plugin_gate():
+    """before_request：/x/<id>/ 下的一切都要"插件存在且已启用"。"""
+    try:
+        from flask import request, jsonify
+        path = request.path or ""
+        if not path.startswith("/x/"):
+            return None
+        rest = path[3:]
+        pid = rest.split("/", 1)[0]
+        entry = entry_of(pid)
+        rt = _runtimes.get(pid)
+        if not entry or entry.get("broken"):
+            return ("", 404)
+        if not (rt and rt.loaded and rt.enabled):
+            return jsonify({"ok": False, "error": "插件已禁用：%s" % pid}), 404
+        if entry["manifest"]["access"] == "admin":
+            try:
+                import login
+                user = login.current_user()
+            except Exception:
+                user = None
+            if not user:
+                return jsonify({"ok": False, "need_login": True,
+                                "error": "请先登录"}), 401
+            if not user.get("is_admin"):
+                return jsonify({"ok": False, "error": "需要管理员权限"}), 403
+        return None
+    except Exception:
+        return None
+
+
+# ---------------------------------------------------------------------------
+# 安装包
+# ---------------------------------------------------------------------------
+def _norm_member(name):
+    n = str(name or "").replace("\\", "/").strip()
+    while n.startswith("./"):
+        n = n[2:]
+    if not n or n.startswith("/") or re.match(r"^[a-zA-Z]:", n):
+        return None
+    parts = [p for p in n.split("/") if p not in ("", ".")]
+    if not parts or any(p == ".." for p in parts):
+        return None
+    if any(p.startswith(".") for p in parts):
+        return None
+    if any(set(p) & _BAD_NAME_CHARS for p in parts):
+        return None
+    ext = os.path.splitext(parts[-1])[1].lower()
+    if ext in _FORBIDDEN_EXT:
+        return None
+    if ext not in ALLOWED_EXT:
+        return None
+    return "/".join(parts)
+
+
+def _zip_entries(zf):
+    entries = []
+    total = 0
+    for info in zf.infolist():
+        if info.is_dir():
+            continue
+        rel = _norm_member(info.filename)
+        if rel is None:
+            raise PluginError("插件包含有不接受的文件：%s" % info.filename)
+        mode = (info.external_attr >> 16) & 0o170000
+        if mode == 0o120000:
+            raise PluginError("插件包不允许符号链接：%s" % info.filename)
+        if info.file_size > MAX_PACKAGE_BYTES:
+            raise PluginError("单个文件过大：%s" % info.filename)
+        total += info.file_size
+        if total > MAX_TOTAL_BYTES:
+            raise PluginError("解压后超过 %d MB"
+                              % (MAX_TOTAL_BYTES // 1024 // 1024))
+        if len(entries) >= MAX_FILES:
+            raise PluginError("文件数量超过 %d 个" % MAX_FILES)
+        entries.append((info, rel))
+    if not entries:
+        raise PluginError("插件包是空的")
+    return entries
+
+
+def _package_root(entries):
+    rels = [rel for _info, rel in entries]
+    if "plugin.json" in rels:
+        return ""
+    tops = {rel.split("/", 1)[0] for rel in rels if "/" in rel}
+    if len(tops) == 1:
+        top = next(iter(tops))
+        if (top + "/plugin.json") in rels:
+            return top + "/"
+    raise PluginError("插件包里找不到 plugin.json（应放在压缩包根目录，"
+                      "或唯一的顶层文件夹内）")
+
+
+def _check_requires(manifest):
+    for req in manifest["requires"].get("plugins") or []:
+        text = str(req).strip()
+        if not text:
+            continue
+        m = re.match(r"^([a-z0-9][a-z0-9_-]*)\s*(.*)$", text)
+        if not m:
+            raise PluginError("requires.plugins 写法不对：%r" % text)
+        dep, spec = m.group(1), m.group(2).strip()
+        dep_manifest = get_manifest(dep)
+        if not dep_manifest:
+            raise PluginError("缺少依赖插件：%s（先安装它）" % dep)
+        if spec and not _check_version(spec, dep_manifest["version"]):
+            raise PluginError("依赖插件 %s 需要版本 %s，当前 %s"
+                              % (dep, spec, dep_manifest["version"]))
+    return True
+
+
+def install_package(raw, overwrite=False, source="upload"):
+    """校验收到的 zip 并安装到 data/plugins/<id>/。返回安装结果 dict。"""
+    if not raw:
+        raise PluginError("空文件")
+    if len(raw) > MAX_PACKAGE_BYTES:
+        raise PluginError("插件包超过 %d MB" % (MAX_PACKAGE_BYTES // 1024 // 1024))
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(raw))
+    except Exception:
+        raise PluginError("不是有效的 zip 文件")
+
+    _ensure_dir(user_root())
+    tmp = tempfile.mkdtemp(prefix=".install-", dir=user_root())
+    try:
+        with zf:
+            entries = _zip_entries(zf)
+            root = _package_root(entries)
+            for info, rel in entries:
+                dest = _safe_join(tmp, rel[len(root):], want_file=False)
+                if not dest:
+                    raise PluginError("非法路径：%s" % rel)
+                parent = os.path.dirname(dest)
+                if parent:
+                    os.makedirs(parent, exist_ok=True)
+                with open(dest, "wb") as out:
+                    out.write(zf.read(info))
+        manifest = parse_manifest(tmp, None)
+        pid = manifest["id"]
+        if manifest["type"] != "feature":
+            raise PluginError("这是主题包（type=theme），"
+                              "请到「设置 → 界面主题」里导入")
+        _check_requires(manifest)
+
+        target = os.path.join(user_root(), pid)
+        replaced = os.path.isdir(target)
+        if replaced and not overwrite:
+            raise PluginError("已存在同名插件 %s；如果要升级请勾选“覆盖同名插件”"
+                              % pid)
+        previous = _runtimes.get(pid)
+        if os.path.isdir(target):
+            backup = target + ".old-%d" % int(time.time())
+            os.replace(target, backup)
+            try:
+                os.replace(tmp, target)
+                tmp = ""
+            finally:
+                shutil.rmtree(backup, ignore_errors=True)
+        else:
+            os.replace(tmp, target)
+            tmp = ""
+    finally:
+        if tmp and os.path.isdir(tmp):
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    discover(refresh=True)
+    _patch_state(pid, source=str(source)[:20],
+                 installed_at=time.strftime("%Y-%m-%d %H:%M:%S"),
+                 installed_version=manifest["version"])
+
+    result = {"id": pid, "name": manifest["name"], "version": manifest["version"],
+              "replaced": replaced, "enabled": False, "needs_restart": False,
+              "warning": ""}
+    if replaced and previous is not None and previous.loaded:
+        # 代码已经 import 进内存，替换文件不会热更新
+        previous.needs_restart = True
+        previous.log("已更新到 v%s，需重启程序生效" % manifest["version"],
+                     level="warn")
+        result["needs_restart"] = True
+        result["enabled"] = previous.enabled
+        result["warning"] = "插件代码已更新，重启软件后生效"
+        return result
+
+    want = is_enabled(pid)
+    _patch_state(pid, enabled=want)
+    if want:
+        try:
+            enable(pid, persist=False)
+            result["enabled"] = True
+            rt = _runtimes.get(pid)
+            if rt is not None and rt.needs_restart:
+                result["needs_restart"] = True
+                result["warning"] = "安装成功；插件页面要重启软件后才能访问"
+        except Exception as exc:
+            disable(pid, reason="安装后加载失败", persist=False)
+            _patch_state(pid, enabled=False)
+            result["warning"] = "安装成功但加载失败：%s" % exc
+    return result
+
+
+def uninstall(pid, purge_data=False):
+    entry = entry_of(pid)
+    if not entry:
+        raise PluginError("插件不存在：%s" % pid)
+    if entry.get("broken"):
+        raise PluginError(entry.get("error") or "插件损坏")
+    if entry["manifest"]["builtin"]:
+        raise PluginError("内置插件不能卸载（可以禁用）")
+    folder = os.path.realpath(entry["folder"])
+    root = os.path.realpath(user_root())
+    if not folder.startswith(root + os.sep):
+        raise PluginError("只能卸载 data/plugins 下的插件")
+    disable(pid, reason="已卸载")
+    unload(pid)
+    sys.modules.pop("ccplugin_%s" % pid.replace("-", "_"), None)
+    shutil.rmtree(folder, ignore_errors=True)
+    with _LOCK:
+        st = load_state()
+        st.pop(pid, None)
+        _save_state(st)
+    _runtimes.pop(pid, None)
+    if purge_data:
+        shutil.rmtree(data_dir_for(pid), ignore_errors=True)
+    discover(refresh=True)
+    return pid
+
+
+# ---------------------------------------------------------------------------
+# 插件市场（本地 catalog.json + 可选远程 registry）
+# ---------------------------------------------------------------------------
+_catalog_cache = {"at": 0.0, "items": None}
+_CATALOG_TTL = 300.0
+
+
+def local_catalog_path():
+    return os.path.join(BASE_DIR, "plugins", "catalog.json")
+
+
+def _normalise_catalog_item(raw):
+    if not isinstance(raw, dict):
+        return None
+    pid = str(raw.get("id") or "").strip().lower()
+    if not _ID_RE.match(pid):
+        return None
+    item = {
+        "id": pid,
+        "name": str(raw.get("name") or pid)[:60],
+        "version": str(raw.get("version") or "1.0.0")[:24],
+        "description": str(raw.get("description") or "")[:300],
+        "author": str(raw.get("author") or "")[:40],
+        "icon": str(raw.get("icon") or "🧩")[:8],
+        "tags": [str(t)[:20] for t in (raw.get("tags") or [])][:8],
+        "permissions": [str(p) for p in (raw.get("permissions") or [])
+                        if str(p) in PERMISSIONS],
+        "file": str(raw.get("file") or "")[:300],
+        "url": str(raw.get("url") or "")[:300],
+        "sha256": str(raw.get("sha256") or "").strip().lower()[:64],
+        "size": int(raw.get("size") or 0),
+        "homepage": str(raw.get("homepage") or "")[:200],
+    }
+    if not item["file"] and not item["url"]:
+        return None
+    return item
+
+
+def catalog(refresh=False):
+    """插件市场列表：本地 catalog.json（+ 可选的远程 registry）。"""
+    now = time.time()
+    if not refresh and _catalog_cache["items"] is not None and \
+            now - _catalog_cache["at"] < _CATALOG_TTL:
+        items = _catalog_cache["items"]
+    else:
+        items = []
+        raw = _read_json_file(local_catalog_path(), [])
+        if isinstance(raw, dict):
+            raw = raw.get("plugins") or []
+        if isinstance(raw, list):
+            for entry in raw:
+                item = _normalise_catalog_item(entry)
+                if item:
+                    item["source"] = "local"
+                    items.append(item)
+        remote_url = ""
+        try:
+            cfg = dict(_host_call("get_config") or {})
+            remote_url = str(cfg.get("plugin_registry_url") or "").strip()
+        except Exception:
+            remote_url = ""
+        if remote_url:
+            try:
+                import urllib.request
+                req = urllib.request.Request(remote_url)
+                req.add_header("User-Agent", "ClassCaller-Registry/1")
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    data = json.loads(resp.read(1024 * 1024).decode("utf-8", "replace"))
+                if isinstance(data, dict):
+                    data = data.get("plugins") or []
+                for entry in data if isinstance(data, list) else []:
+                    item = _normalise_catalog_item(entry)
+                    if not item or any(it["id"] == item["id"] for it in items):
+                        continue
+                    item["source"] = "remote"
+                    items.append(item)
+            except Exception:
+                pass
+        _catalog_cache.update(at=now, items=items)
+
+    out = []
+    for item in items:
+        copy_item = dict(item)
+        copy_item["installed"] = entry_of(item["id"]) is not None
+        copy_item["enabled"] = is_enabled(item["id"]) if copy_item["installed"] else False
+        copy_item["permissions_text"] = [PERMISSIONS.get(p, p)
+                                         for p in item["permissions"]]
+        out.append(copy_item)
+    return out
+
+
+def install_from_catalog(cid, overwrite=False):
+    item = None
+    for candidate in catalog():
+        if candidate["id"] == str(cid):
+            item = candidate
+            break
+    if item is None:
+        raise PluginError("市场里没有这个插件：%s" % cid)
+    raw = None
+    if item.get("file"):
+        path = item["file"]
+        if not os.path.isabs(path):
+            path = os.path.join(BASE_DIR, path)
+        path = os.path.realpath(path)
+        if not path.startswith(os.path.realpath(BASE_DIR) + os.sep):
+            raise PluginError("市场条目的文件路径越界")
+        if not os.path.isfile(path):
+            raise PluginError("市场文件缺失：%s" % item["file"])
+        with open(path, "rb") as f:
+            raw = f.read()
+    else:
+        import urllib.request
+        url = item["url"]
+        if not re.match(r"^https?://", url, re.I):
+            raise PluginError("市场条目地址不合法")
+        req = urllib.request.Request(url)
+        req.add_header("User-Agent", "ClassCaller-Registry/1")
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            raw = resp.read(MAX_PACKAGE_BYTES + 1)
+        if len(raw) > MAX_PACKAGE_BYTES:
+            raise PluginError("插件包过大")
+    if item.get("sha256"):
+        import hashlib
+        digest = hashlib.sha256(raw).hexdigest()
+        if digest != item["sha256"]:
+            raise PluginError("校验失败：文件 SHA-256 与市场记录不一致")
+    return install_package(raw, overwrite=overwrite, source="market")
+
+
+# ---------------------------------------------------------------------------
+# Flask 路由（管理页 + 管理接口 + 插件静态资源）
+# ---------------------------------------------------------------------------
+from flask import Blueprint, jsonify, redirect, render_template, request, send_file  # noqa: E402
+
+plugin_bp = Blueprint("plugsys", __name__)
+
+
+def _admin_json():
+    """管理接口用：返回 (user, error_response)。"""
+    try:
+        import login
+        user = login.current_user()
+    except Exception:
+        user = None
+    if not user:
+        return None, (jsonify({"ok": False, "need_login": True,
+                               "error": "请先登录"}), 401)
+    if not user.get("is_admin"):
+        return user, (jsonify({"ok": False, "error": "需要管理员权限"}), 403)
+    return user, None
+
+
+def _audit(user, action, detail, target=""):
+    try:
+        _host_call("audit", action, user_id=(user or {}).get("id", ""),
+                   username=(user or {}).get("username", ""),
+                   target=target, ip="", detail=detail)
+    except Exception:
+        pass
+
+
+@plugin_bp.route("/plugins")
+def page_plugins():
+    """插件管理页（仅管理员）。"""
+    try:
+        import login
+        user = login.current_user()
+    except Exception:
+        user = None
+    if user is None:
+        return redirect("/login?next=/plugins")
+    if not user.get("is_admin"):
+        return render_template("plugins_denied.html"), 403
+    return render_template("plugins.html",
+                           initial_plugins=list_plugins(),
+                           app_version=app_version(),
+                           api_version=API_VERSION)
+
+
+@plugin_bp.route("/api/plugins/list")
+def api_plugins_list():
+    _user, err = _admin_json()
+    if err:
+        return err
+    return jsonify({
+        "ok": True,
+        "api_version": API_VERSION,
+        "app_version": app_version(),
+        "plugins": list_plugins(),
+        "permissions": PERMISSIONS,
+        "hooks": HOOKS,
+        "user_dir": _folder_label(user_root()),
+        "builtin_dir": _folder_label(builtin_root()),
+    })
+
+
+@plugin_bp.route("/api/plugins/nav")
+def api_plugins_nav():
+    """任何登录用户：自己该看到的插件按钮。"""
+    try:
+        import login
+        user = login.current_user()
+    except Exception:
+        user = None
+    is_admin = bool(user and user.get("is_admin"))
+    return jsonify({"ok": True, "is_admin": is_admin,
+                    "items": nav_items(is_admin) if user else []})
+
+
+@plugin_bp.route("/api/plugins/widgets")
+def api_plugins_widgets():
+    try:
+        import login
+        user = login.current_user()
+    except Exception:
+        user = None
+    if not user:
+        return jsonify({"ok": False, "need_login": True, "error": "请先登录"}), 401
+    page = str(request.args.get("page") or "index")[:40]
+    return jsonify({"ok": True,
+                    "items": widget_items(page, bool(user.get("is_admin")))})
+
+
+@plugin_bp.route("/api/plugins/toggle", methods=["POST"])
+def api_plugins_toggle():
+    user, err = _admin_json()
+    if err:
+        return err
+    data = request.get_json(silent=True) or {}
+    pid = str(data.get("id") or "").strip()
+    want = bool(data.get("enabled"))
+    try:
+        result = set_enabled(pid, want)
+    except PluginError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    except Exception as exc:
+        return jsonify({"ok": False, "error": "操作失败：%s" % exc}), 500
+    _audit(user, "plugin_enable" if want else "plugin_disable",
+           "%s %s" % ("启用" if want else "禁用", pid), pid)
+    return jsonify({"ok": True, "result": result, "plugin": plugin_info(pid)})
+
+
+@plugin_bp.route("/api/plugins/settings", methods=["GET", "POST"])
+def api_plugins_settings():
+    user, err = _admin_json()
+    if err:
+        return err
+    if request.method == "GET":
+        pid = str(request.args.get("id") or "").strip()
+        manifest = get_manifest(pid)
+        if not manifest:
+            return jsonify({"ok": False, "error": "插件不存在：%s" % pid}), 404
+        return jsonify({"ok": True, "id": pid, "schema": manifest["settings"],
+                        "values": read_settings(pid)})
+
+    data = request.get_json(silent=True) or {}
+    pid = str(data.get("id") or "").strip()
+    values = data.get("values")
+    if not isinstance(values, dict):
+        return jsonify({"ok": False, "error": "values 必须是对象"}), 400
+    try:
+        saved = write_settings(pid, values)
+    except PluginError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    rt = _runtimes.get(pid)
+    if rt is not None:
+        rt.log("设置已保存：%s" % ", ".join(sorted(values.keys()))[:200])
+    _audit(user, "plugin_settings", "修改插件设置：%s" % ", ".join(sorted(values.keys())), pid)
+    return jsonify({"ok": True, "values": saved})
+
+
+@plugin_bp.route("/api/plugins/import", methods=["POST"])
+def api_plugins_import():
+    """导入插件包（管理员）。multipart: file + overwrite=1。"""
+    user, err = _admin_json()
+    if err:
+        return err
+    f = request.files.get("file")
+    if not f or not f.filename:
+        return jsonify({"ok": False, "error": "没有收到文件"}), 400
+    overwrite = str(request.form.get("overwrite") or "").lower() in ("1", "true", "yes")
+    try:
+        result = install_package(f.read(), overwrite=overwrite, source="upload")
+    except PluginError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    except Exception as exc:
+        return jsonify({"ok": False, "error": "导入失败：%s" % exc}), 500
+    _audit(user, "plugin_import", "导入插件 %s v%s%s"
+           % (result["id"], result["version"], "（覆盖）" if result["replaced"] else ""),
+           result["id"])
+    return jsonify({"ok": True, "result": result, "plugin": plugin_info(result["id"])})
+
+
+@plugin_bp.route("/api/plugins/uninstall", methods=["POST"])
+def api_plugins_uninstall():
+    user, err = _admin_json()
+    if err:
+        return err
+    data = request.get_json(silent=True) or {}
+    pid = str(data.get("id") or "").strip()
+    purge = bool(data.get("purge_data"))
+    try:
+        uninstall(pid, purge_data=purge)
+    except PluginError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    _audit(user, "plugin_uninstall",
+           "卸载插件 %s%s" % (pid, "（含数据）" if purge else ""), pid)
+    return jsonify({"ok": True, "id": pid})
+
+
+@plugin_bp.route("/api/plugins/logs")
+def api_plugins_logs():
+    _user, err = _admin_json()
+    if err:
+        return err
+    pid = str(request.args.get("id") or "").strip()
+    if not entry_of(pid):
+        return jsonify({"ok": False, "error": "插件不存在：%s" % pid}), 404
+    try:
+        limit = int(request.args.get("limit") or 200)
+    except Exception:
+        limit = 200
+    rt = _runtimes.get(pid)
+    return jsonify({"ok": True, "id": pid,
+                    "text": read_log(pid, max(1, min(2000, limit))),
+                    "memory": rt.tail(200) if rt else []})
+
+
+@plugin_bp.route("/api/plugins/logs/clear", methods=["POST"])
+def api_plugins_logs_clear():
+    _user, err = _admin_json()
+    if err:
+        return err
+    data = request.get_json(silent=True) or {}
+    pid = str(data.get("id") or "").strip()
+    clear_log(pid)
+    return jsonify({"ok": True, "id": pid})
+
+
+@plugin_bp.route("/api/plugins/catalog")
+def api_plugins_catalog():
+    _user, err = _admin_json()
+    if err:
+        return err
+    refresh = str(request.args.get("refresh") or "") in ("1", "true", "yes")
+    items = catalog(refresh=refresh)
+    return jsonify({"ok": True, "items": items,
+                    "registry_url": str((_host_call("get_config") or {})
+                                        .get("plugin_registry_url") or "")})
+
+
+@plugin_bp.route("/api/plugins/install", methods=["POST"])
+def api_plugins_install():
+    """从市场安装（管理员）。"""
+    user, err = _admin_json()
+    if err:
+        return err
+    data = request.get_json(silent=True) or {}
+    pid = str(data.get("id") or "").strip()
+    overwrite = bool(data.get("overwrite"))
+    try:
+        result = install_from_catalog(pid, overwrite=overwrite)
+    except PluginError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    except Exception as exc:
+        return jsonify({"ok": False, "error": "安装失败：%s" % exc}), 500
+    _audit(user, "plugin_install_market",
+           "从市场安装 %s v%s" % (result["id"], result["version"]), result["id"])
+    return jsonify({"ok": True, "result": result, "plugin": plugin_info(result["id"])})
+
+
+@plugin_bp.route("/x/<pid>/_assets/<path:rel>")
+def api_plugin_asset(pid, rel):
+    """插件自带的静态资源（css/js/图片）。"""
+    entry = entry_of(pid)
+    if not entry or entry.get("broken"):
+        return ("", 404)
+    path = _safe_join(entry["folder"], rel)
+    if not path:
+        return ("", 404)
+    return send_file(path, conditional=True)
+
+
+# ---------------------------------------------------------------------------
+# 启动 / 关闭
+# ---------------------------------------------------------------------------
+def bootstrap(flask_app, load_enabled=True):
+    """在 app.py 里调用一次：接管钩子、导入全部插件、按状态决定启用哪些。
+
+    为什么连"禁用"的插件也要 import：Flask 3 处理过第一个请求后就不允许再
+    注册路由，而插件页面/接口都是启动时一次性挂上去的。所以策略是
+    **启动时全量加载、启用状态只做运行时开关**：
+      * 禁用：钩子不调用、卡片/按钮不显示、定时任务不跑、/x/<id>/ 返回 404；
+      * 启用/禁用随时切换，不用重启；
+      * 卸载才能真正让代码消失（卸载后路由变 404，重启后彻底移除）。
+    """
+    global _app
+    _app = flask_app
+    try:
+        flask_app.before_request(plugin_gate)
+    except Exception:
+        pass
+    try:
+        flask_app.after_request(apply_to_response)
+    except Exception:
+        pass
+    discover(refresh=True)
+    loaded = 0
+    if load_enabled:
+        for pid, entry in list(discover().items()):
+            if entry.get("broken"):
+                continue
+            try:
+                load(pid)
+                loaded += 1
+            except Exception as exc:
+                print("[插件] %s 加载失败：%s" % (pid, exc))
+                if is_enabled(pid):
+                    _patch_state(pid, enabled=False,
+                                 last_error=str(exc)[:200])
+    try:
+        dispatch("app.ready", {"app": flask_app, "version": app_version()})
+    except Exception:
+        pass
+    result = status()
+    result["imported"] = loaded
+    return result
+
+
+def shutdown():
+    """退出前：通知插件 + 停掉定时线程。"""
+    try:
+        dispatch("shutdown", {})
+    except Exception:
+        pass
+    stop_scheduler()
+
+
+def status():
+    entries = discover()
+    return {
+        "api": API_VERSION,
+        "total": len(entries),
+        "enabled": len([pid for pid in entries if is_enabled(pid)]),
+        "loaded": len([rt for rt in _runtimes.values() if rt.loaded]),
+        "broken": len([e for e in entries.values() if e.get("broken")]),
+        "app_version": app_version(),
+    }

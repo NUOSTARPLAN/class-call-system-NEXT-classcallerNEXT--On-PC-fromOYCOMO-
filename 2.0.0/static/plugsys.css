@@ -1,0 +1,27 @@
+/* 插件系统公共样式：插件按钮、主页卡片容器 */
+
+/* 主页卡片容器：占满整行，按卡片宽度自动排布 */
+.plugin-widgets {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+.plugin-widgets:empty { display: none; }
+
+.plugin-widget { min-width: 0; }
+.plugin-widget .panel-head { margin-bottom: 8px; }
+.plugin-widget .panel-head h2 { font-size: 15px; }
+.plugin-widget-body { min-width: 0; }
+.plugin-widget-body p { margin: 0 0 6px; }
+
+/* 顶栏里的插件按钮：跟其它 .btn.ghost 一致，这里只补一个图标间距 */
+[data-plugin-nav] > .pl-ico { margin-right: 4px; }
+
+/* 全屏叫号模式不显示卡片（屏幕要留给叫号面板） */
+body.fs .plugin-widgets { display: none; }
+
+@media (max-width: 900px) {
+  .plugin-widgets { grid-template-columns: 1fr; }
+}

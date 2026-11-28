@@ -1,0 +1,9 @@
+{# 每日一句卡片：服务端渲染，没有内联脚本（CSP 安全）
+   state 是 main.py 里 ctx.widget(state=state) 传进来的函数，打开主页时现算。 #}
+{% set s = state() %}
+<div class="ccp-quote">
+  <blockquote class="ccp-quote-text">{{ s.quote }}</blockquote>
+  {% if s.footer %}
+  <p class="hint ccp-quote-meta">{{ s.footer }}</p>
+  {% endif %}
+</div>

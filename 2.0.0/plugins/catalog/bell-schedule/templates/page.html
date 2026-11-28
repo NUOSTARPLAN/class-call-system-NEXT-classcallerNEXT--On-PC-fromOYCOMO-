@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="/static/favicon.ico" sizes="any">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>作息时间表 · 班级叫号器</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><img class="brand-icon" src="/static/icon.png" alt="">🔔 作息时间表</div>
+  <div class="topbar-right">
+    <a href="/x/bell-schedule/" class="btn ghost">🔄 刷新</a>
+    <a href="/" class="btn ghost">← 返回主页</a>
+  </div>
+</header>
+
+<main class="page-wrap">
+  {# 第一屏：现在什么状态 + 倒计时（服务端算，刷新更新） #}
+  <section class="panel ccp-bell-now">
+    <div class="panel-head">
+      <h2>
+        <span class="badge ccp-bell-badge ccp-bell-badge--{{ state.status }}">{{ state.status_text }}</span>
+        {% if state.lesson %}{{ state.lesson }}{% endif %}
+      </h2>
+      <span class="hint">今天 · {{ state.now_text }}</span>
+    </div>
+    {# 大字只放"还剩多久"，节次已经在上面标题里了，不重复 #}
+    <div class="ccp-bell-head">{{ state.countdown or state.headline }}</div>
+    <p class="hint ccp-bell-detail">{{ state.detail }}</p>
+    <p class="hint ccp-bell-tip">本页时间在打开时计算，刷新一下就是最新的。</p>
+  </section>
+
+  {# 第二屏：整张作息表 #}
+  <section class="panel">
+    <div class="panel-head">
+      <h2>整张作息表</h2>
+      {% if state.periods %}<span class="hint">共 {{ state.count }} 节</span>{% endif %}
+    </div>
+    {% if state.periods %}
+    <table class="admin-table ccp-bell-table">
+      <thead>
+        <tr><th>节次</th><th>时间</th><th>时长</th><th>状态</th></tr>
+      </thead>
+      <tbody>
+        {% for row in state.periods %}
+        <tr class="ccp-bell-row ccp-bell-row--{{ row.state }}">
+          <td>第 {{ row.index }} 节</td>
+          <td>{{ row.start_text }} – {{ row.end_text }}</td>
+          <td>{{ row.span }}</td>
+          <td>{{ row.state_text }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="hint">
+      还没解析出任何作息段。到「插件」页的作息时间表设置里，按
+      <code>08:00-08:45,08:55-09:40</code> 这样填几段（逗号分隔）即可。
+    </p>
+    {% endif %}
+  </section>
+</main>
+</body>
+</html>

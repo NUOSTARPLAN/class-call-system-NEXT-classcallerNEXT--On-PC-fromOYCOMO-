@@ -1,0 +1,49 @@
+/* 作息时间表插件样式（ccp- 前缀，颜色走主程序 :root 变量） */
+
+/* ---------- 主页卡片 ---------- */
+.ccp-bell { display: flex; flex-direction: column; gap: 6px; }
+.ccp-bell-big {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--primary, #2563eb);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.ccp-bell-sub { margin: 0; }
+
+/* ---------- 页面：现在的状态 ---------- */
+.ccp-bell-now { display: flex; flex-direction: column; gap: 8px; }
+.ccp-bell-head {
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--primary, #2563eb);
+  overflow-wrap: anywhere;
+}
+.ccp-bell-detail { margin: 0; }
+.ccp-bell-tip { margin: 4px 0 0; opacity: .75; }
+
+/* 状态徽标：上课 / 课间 / 放学的颜色区分 */
+.ccp-bell-badge { background: var(--muted, #64748b); }
+.ccp-bell-badge--class { background: #16a34a; }
+.ccp-bell-badge--break { background: #d97706; }
+.ccp-bell-badge--before { background: var(--primary, #2563eb); }
+.ccp-bell-badge--after { background: var(--muted, #64748b); }
+.ccp-bell-badge--empty { background: var(--danger, #dc2626); }
+
+/* ---------- 页面：整张作息表 ---------- */
+.ccp-bell-table td:first-child { white-space: nowrap; }
+/* 正在进行的那一节高亮，投影时一眼能看到 */
+.ccp-bell-table .ccp-bell-row--current {
+  background: #eff6ff;
+  font-weight: 700;
+  color: var(--primary, #2563eb);
+}
+.ccp-bell-table .ccp-bell-row--done { opacity: .55; }
+.ccp-bell-table .ccp-bell-row--next { background: #f8fafc; }
+
+@media (max-width: 640px) {
+  .ccp-bell-big { font-size: 22px; }
+  .ccp-bell-head { font-size: 26px; }
+}

@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="/static/favicon.ico" sizes="any">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>叫号推送 · 班级叫号器</title>
+<link rel="stylesheet" href="/static/style.css?v=20261119f">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><img class="brand-icon" src="/static/icon.png" alt="">📮 叫号推送</div>
+  <div class="topbar-right">
+    <a href="/plugins" class="btn ghost">⚙ 插件设置</a>
+    <a href="/" class="btn ghost">← 返回主页</a>
+  </div>
+</header>
+
+<main class="page-wrap">
+  {% if flash %}
+  <div class="wh-flash {% if flash_ok %}is-ok{% else %}is-bad{% endif %}">{{ flash }}</div>
+  {% endif %}
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>推送状态
+        {% if configured %}<span class="badge ok">已配置</span>
+        {% else %}<span class="badge warn">未配置</span>{% endif %}
+      </h2>
+      <span class="hint">最近推送记录 {{ records|length }} / 20 条</span>
+    </div>
+
+    <div class="wh-grid">
+      <div class="wh-kv"><span>Webhook 地址</span><b>{{ masked_url or '—' }}</b></div>
+      <div class="wh-kv"><span>消息格式</span><b>{{ settings.format }}</b></div>
+      <div class="wh-kv"><span>文本消息也推送</span><b>{{ '是' if settings.send_messages else '否' }}</b></div>
+      <div class="wh-kv"><span>超时</span><b>{{ settings.timeout }} 秒</b></div>
+    </div>
+
+    <p class="hint wh-tpl">文本模板：<code>{{ settings.template }}</code></p>
+
+    {% if not configured %}
+    <p class="hint">
+      还没有填 Webhook 地址，所以叫号不会推送。地址可以填企业微信 / 钉钉 / 飞书的群机器人
+      地址，也可以填任意接受 JSON POST 的自建接口。
+    </p>
+    {% endif %}
+
+    <div class="wh-actions">
+      <form method="post" action="/x/webhook-notify/test">
+        <input type="hidden" name="next" value="1">
+        <button class="btn primary" type="submit">📤 发送测试消息</button>
+      </form>
+      <form method="post" action="/x/webhook-notify/clear">
+        <input type="hidden" name="next" value="1">
+        <button class="btn" type="submit">🧹 清空记录</button>
+      </form>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>最近推送 <span class="badge">{{ records|length }}</span></h2>
+      <span class="hint">新的在前，只保留 20 条</span>
+    </div>
+    <div class="admin-table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr><th>时间</th><th>结果</th><th>推送内容</th><th>错误</th></tr>
+        </thead>
+        <tbody>
+          {% for row in records %}
+          <tr>
+            <td class="wh-time">{{ row.time }}</td>
+            <td>
+              {% if row.ok %}<span class="badge ok">成功</span>
+              {% else %}<span class="badge warn">失败</span>{% endif %}
+            </td>
+            <td class="wh-text">{{ row.text }}</td>
+            <td class="wh-err">{{ row.error or '—' }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="4" class="empty">还没有推送记录</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  {% if is_admin %}
+  <section class="panel">
+    <div class="panel-head">
+      <h2>推送设置</h2>
+      <span class="hint">保存后立即生效，不用重启</span>
+    </div>
+    <form method="post" action="/x/webhook-notify/save" class="wh-form">
+      <div class="form-row">
+        <label for="wh-url">Webhook 地址</label>
+        <input id="wh-url" name="url" type="text" value="{{ settings.url }}"
+               placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…"
+               autocomplete="off" spellcheck="false">
+        <span class="hint">支持企业微信/钉钉/飞书机器人，或任意 HTTP JSON 接口</span>
+      </div>
+
+      <div class="form-grid">
+        <label>消息格式
+          <select name="format">
+            {% for fmt in formats %}
+            <option value="{{ fmt }}" {% if fmt == settings.format %}selected{% endif %}>{{ fmt }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>超时（秒）
+          <input name="timeout" type="number" min="2" max="20" step="1" value="{{ settings.timeout }}">
+        </label>
+        <label class="checkbox">
+          <input type="checkbox" name="send_messages" value="1"
+                 {% if settings.send_messages %}checked{% endif %}> 文本消息也推送
+        </label>
+      </div>
+
+      <div class="form-row">
+        <label for="wh-tpl">文本模板</label>
+        <textarea id="wh-tpl" name="template" rows="3">{{ settings.template }}</textarea>
+        <span class="hint">可用占位符：{number} 学号、{name} 姓名、{teacher} 老师、{note} 备注、{time} 时间</span>
+      </div>
+
+      <button class="btn primary" type="submit">保存设置</button>
+    </form>
+  </section>
+  {% else %}
+  <section class="panel">
+    <p class="hint">推送设置只能由管理员在「插件管理 → 叫号推送 → 设置」里修改。</p>
+  </section>
+  {% endif %}
+
+  <section class="panel">
+    <div class="panel-head"><h2>这个插件发出去的是什么</h2></div>
+    <ul class="hint wh-doc">
+      <li>企业微信 / 钉钉：<code>{"msgtype":"text","text":{"content":"…"}}</code></li>
+      <li>飞书：<code>{"msg_type":"text","content":{"text":"…"}}</code></li>
+      <li>通用 JSON：<code>{"event":"call","time":…,"number":…,"name":…,"teacher":…,"note":…,"phrase":…,"text":"…"}</code></li>
+    </ul>
+    <p class="hint">
+      推送记录存在插件的私有存储里（<code>data/plugin_data/webhook-notify/store.json</code>），
+      推送失败只会写日志，不会影响叫号本身。
+    </p>
+  </section>
+</main>
+</body>
+</html>

@@ -57,6 +57,7 @@ import autologin              # 自动登录（GitHub 账号密码 → 设备码
 from login import login_bp, validate_password
 import update as update_mod
 import theme                  # 主题插件（本地新增）
+import plugin_system          # 功能插件系统（本地新增）
 
 ROOT_DIR = os.path.dirname(BASE_DIR)   # 版本目录的上一级（程序根目录，含 data/ 与 version.json）
 DATA_DIR = os.path.join(ROOT_DIR, "data")   # 共享数据目录：OTA 更新时保留、不删除
@@ -172,6 +173,7 @@ app.register_blueprint(remote_bp)
 app.register_blueprint(fs_bp)
 app.register_blueprint(update_mod.update_bp)
 app.register_blueprint(theme.theme_bp)
+app.register_blueprint(plugin_system.plugin_bp)
 
 # WebSocket 实时通道（低延迟：摄像头/麦克风/对讲/远程控制）
 sock.route("/ws/monitor/camera")(ws_monitor_camera)
@@ -199,7 +201,7 @@ _PUBLIC_PREFIXES = ("/login", "/static/", "/theme/", "/favicon.ico",
                     "/cert", "/cert.crt", "/cert.mobileconfig")
 # 这些页面涉及画面/声音/文件/远控，远程必须走加密信道
 _SECURE_PAGES = ("/login", "/monitor", "/remote", "/files", "/account",
-                 "/admin", "/update", "/logs")
+                 "/admin", "/update", "/logs", "/plugins")
 
 
 @app.before_request
@@ -420,6 +422,35 @@ def log_call(number, name, note, teacher, phrase):
             f.write(line + "\n")
     except Exception:
         pass
+
+# ---------------------------------------------------------------------------
+# 功能插件系统（插件只通过这里注入的回调访问宿主能力，不反向 import app）
+# ---------------------------------------------------------------------------
+def _plugin_notify(text, level="info"):
+    """插件要弹的桌面通知：走托盘气泡，没有桌面组件就只打印。"""
+    try:
+        if _desktop is not None:
+            _desktop.notify_update_toast(str(text)[:200])
+            return
+    except Exception:
+        pass
+    try:
+        print("[插件通知] %s" % text)
+    except Exception:
+        pass
+
+
+plugin_system.init(
+    get_config=get_config,
+    save_config=save_config,
+    get_roster=get_roster,
+    save_roster=save_roster,
+    get_calls=get_calls,
+    speak=lambda text, cfg: speak_text(text, cfg),
+    notify=_plugin_notify,
+    audit=accounts.audit,
+)
+
 
 
 # ---------------------------------------------------------------------------
@@ -2649,6 +2680,10 @@ def api_settings():
         except Exception:
             pass
     save_config(cfg)
+    try:
+        plugin_system.dispatch("config.changed", {"changed": sorted(data.keys())})
+    except Exception:
+        pass
     host_changed = normalize_hostname(cfg.get("mdns_hostname", "")) != old_host
     if changed:
         register_mdns(cfg, force=True)  # 主机名 / 开关 / 网卡变化立即重新生效
@@ -2757,6 +2792,12 @@ def api_roster():
     if not found:
         roster.append({"number": number, "name": name})
     save_roster(roster)
+    try:
+        plugin_system.dispatch("roster.changed", {
+            "action": "add" if not found else "update",
+            "number": number, "count": len(roster)})
+    except Exception:
+        pass
     return jsonify({"ok": True, "roster": roster})
 
 
@@ -2770,6 +2811,11 @@ def api_roster_delete():
     roster = get_roster()
     new_roster = [item for item in roster if item["number"] != number]
     save_roster(new_roster)
+    try:
+        plugin_system.dispatch("roster.changed", {
+            "action": "delete", "number": number, "count": len(new_roster)})
+    except Exception:
+        pass
     return jsonify({"ok": True, "roster": new_roster, "deleted": len(roster) - len(new_roster)})
 
 
@@ -2779,6 +2825,10 @@ def api_roster_clear():
     if err:
         return err
     save_roster([])
+    try:
+        plugin_system.dispatch("roster.changed", {"action": "clear", "count": 0})
+    except Exception:
+        pass
     return jsonify({"ok": True, "roster": []})
 
 
@@ -2924,6 +2974,11 @@ def api_csv_import():
                 seen.add(item["number"])
                 new_roster.append(item)
         save_roster(new_roster)
+        try:
+            plugin_system.dispatch("roster.changed", {
+                "action": "import", "mode": mode, "count": len(new_roster)})
+        except Exception:
+            pass
         return jsonify({"ok": True, "imported": len(new_roster),
                         "skipped": skipped + len(imported) - len(new_roster),
                         "total": len(new_roster), "mode": mode})
@@ -2939,6 +2994,11 @@ def api_csv_import():
             existing.add(item["number"])
             added += 1
         save_roster(roster)
+        try:
+            plugin_system.dispatch("roster.changed", {
+                "action": "import", "mode": mode, "count": len(roster)})
+        except Exception:
+            pass
         return jsonify({"ok": True, "imported": added, "skipped": skipped + dup,
                         "total": len(roster), "mode": mode})
 
@@ -3010,6 +3070,26 @@ def api_call():
 
     if not number:
         return jsonify({"ok": False, "error": "请输入学号"}), 400
+
+    # 插件可以在叫号前插手（静默时段拦截、改备注……）：
+    # 返回 cancel 的插件会直接挡掉这次叫号，reason 原样回给前端。
+    pre = plugin_system.dispatch("call.before", {
+        "number": number, "name": name, "note": note,
+        "teacher": teacher, "force": force,
+    })
+    if pre["vetoed"]:
+        try:
+            log_call(number, name, note, teacher, "（被插件拦截）")
+        except Exception:
+            pass
+        return jsonify({
+            "ok": False,
+            "blocked": True,
+            "plugin": pre.get("plugin", ""),
+            "error": pre["reason"] or "本次叫号被插件拦截",
+        }), 403
+    if pre["payload"].get("note") is not None:
+        note = str(pre["payload"]["note"])[:60]
 
     # 公网口上一律要求登录（局域网口按原样：本机/已授权设备可直接叫号）
     err = check_access()
@@ -3084,6 +3164,12 @@ def api_call():
             pass
     _play_queue.put({"phrase": phrase, "record": record})
 
+    # 叫号成功后再通知插件（统计、推送、webhook……都不该拖慢叫号本身）
+    try:
+        plugin_system.dispatch("call.after", dict(record))
+    except Exception:
+        pass
+
     return jsonify({"ok": True, "phrase": phrase, "number": number, "name": name,
                     "note": note, "teacher": teacher, "call_count": call_count})
 
@@ -3111,6 +3197,10 @@ def api_message():
         "call_count": None,
     }
     _play_queue.put({"phrase": text, "record": record})
+    try:
+        plugin_system.dispatch("message.after", dict(record))
+    except Exception:
+        pass
     return jsonify({"ok": True, "phrase": text})
 
 
@@ -4315,6 +4405,10 @@ def _main():
             pass
     finally:
         _MDNS_STOP.set()
+        try:
+            plugin_system.shutdown()      # 给插件一次收尾机会（关定时线程等）
+        except Exception:
+            pass
         remote_shutdown()
         monitor_shutdown()
         try:
@@ -4326,6 +4420,22 @@ def _main():
                 https_server.shutdown()
             except Exception:
                 pass
+
+
+# ---------------------------------------------------------------------------
+# 功能插件系统：注册请求钩子、加载全部插件（启用状态是运行时开关）
+# 放在模块末尾：插件 register() 里可能回调本模块注入的宿主函数。
+# ---------------------------------------------------------------------------
+try:
+    _PLUGIN_STATUS = plugin_system.bootstrap(app)
+    if _PLUGIN_STATUS.get("total"):
+        print("[插件] 已加载 %d / %d 个功能插件%s"
+              % (_PLUGIN_STATUS.get("enabled", 0), _PLUGIN_STATUS["total"],
+                 "（%d 个异常）" % _PLUGIN_STATUS["broken"]
+                 if _PLUGIN_STATUS.get("broken") else ""))
+except Exception as _exc:            # 插件系统坏了也不能影响主程序启动
+    print("[插件] 初始化失败：%s" % _exc)
+    _PLUGIN_STATUS = {}
 
 
 if __name__ == "__main__":

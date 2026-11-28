@@ -1,0 +1,7 @@
+{# 作息时间表卡片：服务端渲染（没有内联脚本，CSP 安全）
+   state 是 main.py 里 ctx.widget(state=state) 传进来的函数，打开主页时现算。 #}
+{% set s = state() %}
+<div class="ccp-bell">
+  <div class="ccp-bell-big">{{ s.headline }}</div>
+  <p class="hint ccp-bell-sub">{{ s.detail }}</p>
+</div>
