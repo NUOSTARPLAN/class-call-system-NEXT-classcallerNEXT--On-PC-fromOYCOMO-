@@ -187,6 +187,32 @@
     <label class="checkbox"><input id="theme-overwrite" type="checkbox" /> 覆盖同名主题</label>
     <span class="hint" id="theme-msg"></span>
   </div>
+  <hr />
+  <h4 class="set-group">功能插件</h4>
+  <p class="hint">功能插件能给程序加页面、主页卡片、顶栏按钮和定时任务（例如随机点名、叫号统计、静默时段）。
+    安装、启用、改设置需要管理员权限；普通老师可以直接使用已启用的插件。</p>
+  <div class="form-grid">
+    <a class="btn" id="link-plugins" href="/plugins" style="display:none">🧩 打开插件管理</a>
+    <span class="hint" id="plugins-hint">正在检查权限…</span>
+  </div>
+  <script nonce="{{ csp_nonce }}">
+  (function () {
+    var link = document.getElementById("link-plugins");
+    var hint = document.getElementById("plugins-hint");
+    if (!link || !hint) { return; }
+    fetch("/api/plugins/nav", { credentials: "same-origin", headers: { "Accept": "application/json" } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d && d.is_admin) {
+          link.style.display = "inline-flex";
+          hint.textContent = "当前有 " + ((d.items || []).length) + " 个插件按钮显示在主界面顶栏。";
+        } else {
+          hint.textContent = "当前账号不是管理员：可以用已启用的插件页面，但不能安装或启用插件。";
+        }
+      })
+      .catch(function () { hint.textContent = ""; });
+  })();
+  </script>
   <div class="sub-save">
     <button class="btn primary" id="btn-save-settings">保存设置</button>
     <span class="hint" id="save-msg"></span>

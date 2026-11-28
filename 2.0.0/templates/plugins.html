@@ -8,35 +8,74 @@
 <title>插件管理 · 班级叫号器</title>
 <link rel="stylesheet" href="/static/style.css?v=20261119f">
 <style>
-/* ---- 插件管理页专用样式（都以 pl- 开头，避免与主样式冲突） ---- */
+/* 插件管理页样式（pl- 前缀）。本页**不跟随主题**：固定中性浅色皮肤，
+   因为主题可能是深色/半透明/带背景图，管理页必须保证文字与表单可读。 */
+body { background: #eef2f8 !important; }
+body::before, body::after { content: none !important; display: none !important; }
+main.page-wrap > .panel, .modal { background: #ffffff !important; color: #16213a !important; }
+.panel-head h2, .modal-head h3 { color: #16213a; }
+.hint { color: #5b6b82; }
+/* 主题可能给 .hint / code 设了浅色（深色主题下），管理页统一压回深色 */
+main.page-wrap .hint, main.page-wrap .hint code,
+main.page-wrap p.hint, main.page-wrap li.hint { color: #5b6b82 !important; }
+main.page-wrap code, main.page-wrap .hint code {
+  background: #eef2f7 !important; color: #334155 !important;
+  padding: 1px 5px; border-radius: 6px; font-size: 12.5px;
+}
+main.page-wrap a { color: #2563eb; }
+
+/* 主题可能换掉了字体（自绘 webfont 缺 emoji），管理页固定回系统字体 */
+body, body * { font-family: "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI",
+               "Segoe UI Emoji", "Apple Color Emoji", sans-serif !important; }
+.pl-log, .pl-field textarea { font-family: Consolas, "Microsoft YaHei UI", monospace !important; }
+
+/* 按钮：主题的 ghost/primary 是给深色底做的，这里重新定义 */
+main.page-wrap .btn {
+  background: #ffffff !important; color: #1f2937 !important;
+  border: 1px solid #d7dee9 !important;
+}
+main.page-wrap .btn:hover { background: #f1f5f9 !important; }
+main.page-wrap .btn.primary {
+  background: #2563eb !important; color: #ffffff !important; border-color: #2563eb !important;
+}
+main.page-wrap .btn.primary:hover { background: #1d4ed8 !important; }
+main.page-wrap .btn.danger {
+  background: #dc2626 !important; color: #ffffff !important; border-color: #dc2626 !important;
+}
+main.page-wrap .btn[disabled] { opacity: .5 !important; }
+
 .pl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
 .pl-card {
-  border: 1px solid var(--line, #e4e9f1); border-radius: 14px; padding: 14px;
-  background: var(--panel, #fff); display: flex; flex-direction: column; gap: 8px;
+  border: 1px solid #e4e9f1; border-radius: 14px; padding: 14px;
+  background: #ffffff; color: #16213a;
+  display: flex; flex-direction: column; gap: 8px;
+  transition: box-shadow .16s ease;
 }
-.pl-card.is-off { opacity: .72; }
+.pl-card:hover { box-shadow: 0 6px 20px rgba(15, 23, 42, .08); }
+.pl-card.is-off { opacity: .74; }
 .pl-card.is-bad { border-color: #ef4444; }
 .pl-head { display: flex; align-items: flex-start; gap: 10px; }
 .pl-icon { font-size: 24px; line-height: 1.1; }
 .pl-title { flex: 1; min-width: 0; }
-.pl-title h3 { margin: 0; font-size: 16px; }
-.pl-title h3 small { font-weight: 400; opacity: .6; font-size: 12px; margin-left: 4px; }
-.pl-sub { font-size: 12px; opacity: .65; margin-top: 2px; }
-.pl-desc { margin: 0; font-size: 13px; line-height: 1.5; opacity: .85; }
+.pl-title h3 { margin: 0; font-size: 16px; color: #16213a; }
+.pl-title h3 small { font-weight: 400; color: #64748b; font-size: 12px; margin-left: 4px; }
+.pl-sub { font-size: 12px; color: #64748b; margin-top: 2px; }
+.pl-desc { margin: 0; font-size: 13px; line-height: 1.5; color: #334155; }
 .pl-perms { display: flex; flex-wrap: wrap; gap: 4px; }
 .pl-perm {
   font-size: 11px; padding: 2px 7px; border-radius: 999px;
-  background: var(--row, #f1f5f9); border: 1px solid var(--line, #e4e9f1);
+  background: #f1f5f9; border: 1px solid #e4e9f1; color: #475569;
 }
 .pl-perm.is-risk { background: #fff1f2; border-color: #fecdd3; color: #9f1239; }
 .pl-badges { display: flex; flex-wrap: wrap; gap: 5px; }
-.pl-badge { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: var(--row, #f1f5f9); }
+.pl-badge { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: #f1f5f9; color: #475569; }
 .pl-badge.ok { background: #dcfce7; color: #166534; }
 .pl-badge.off { background: #f1f5f9; color: #475569; }
 .pl-badge.warn { background: #fef3c7; color: #92400e; }
 .pl-badge.err { background: #fee2e2; color: #991b1b; }
 .pl-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 4px; }
-/* 启用开关：一个纯 CSS 小滑块 */
+
+/* 启用开关：纯 CSS 小滑块 */
 .pl-switch { position: relative; flex: 0 0 auto; width: 44px; height: 24px; cursor: pointer; }
 .pl-switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
 .pl-switch::before {
@@ -51,33 +90,34 @@
 .pl-switch:has(input:checked)::before { background: #2563eb; }
 .pl-switch:has(input:checked)::after { transform: translateX(20px); }
 .pl-switch:has(input:disabled) { opacity: .35; cursor: not-allowed; }
-.pl-card { transition: box-shadow .16s ease, transform .16s ease; }
-.pl-card:hover { box-shadow: 0 6px 20px rgba(15, 23, 42, .08); }
+
 .pl-msg { margin: 8px 0; font-size: 13px; }
 .pl-msg.ok { color: #15803d; }
 .pl-msg.err { color: #b91c1c; }
-.pl-empty { padding: 18px; text-align: center; opacity: .6; }
+.pl-empty { padding: 18px; text-align: center; color: #64748b; }
 .pl-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .hidden-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+/* 弹窗表单 */
 .pl-modal-body { max-height: 62vh; overflow: auto; }
 .pl-field { margin-bottom: 12px; }
-.pl-field > label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
-.pl-field .pl-hint { font-size: 12px; opacity: .65; margin-top: 4px; }
+.pl-field > label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: #16213a; }
+.pl-field .pl-hint { font-size: 12px; color: #64748b; margin-top: 4px; }
 .pl-field input[type=text], .pl-field input[type=number], .pl-field input[type=password],
 .pl-field select, .pl-field textarea {
   width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 9px;
-  border: 1px solid var(--line, #cbd5e1); background: #fff; font: inherit;
+  border: 1px solid #cbd5e1; background: #fff; color: #16213a; font: inherit;
 }
 .pl-field textarea { min-height: 84px; resize: vertical; font-family: Consolas, monospace; }
-.pl-field input[type=color] { width: 56px; height: 34px; padding: 0; border-radius: 8px; border: 1px solid var(--line, #cbd5e1); }
-.pl-check { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.pl-field input[type=color] { width: 56px; height: 34px; padding: 0; border-radius: 8px; border: 1px solid #cbd5e1; }
+.pl-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #334155; }
 .pl-log {
   font: 12px/1.5 Consolas, monospace; white-space: pre-wrap; word-break: break-all;
   background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 10px; margin: 0;
 }
-.pl-kv { width: 100%; border-collapse: collapse; font-size: 13px; }
-.pl-kv td { padding: 5px 8px; border-bottom: 1px solid var(--line, #eef2f7); vertical-align: top; }
-.pl-kv td:first-child { width: 120px; opacity: .65; }
+.pl-kv { width: 100%; border-collapse: collapse; font-size: 13px; color: #16213a; }
+.pl-kv td { padding: 5px 8px; border-bottom: 1px solid #eef2f7; vertical-align: top; }
+.pl-kv td:first-child { width: 120px; color: #64748b; }
 </style>
 </head>
 <body>

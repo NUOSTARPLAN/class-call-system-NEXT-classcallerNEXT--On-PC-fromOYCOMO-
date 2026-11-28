@@ -98,6 +98,31 @@
 | `/api/roster*` 与 `/api/csv/import` | 增/改/删/清空/导入后 `dispatch("roster.changed")` |
 | `/api/settings` | 保存后 `dispatch("config.changed")`；`main()` 的 `finally` 里 `plugin_system.shutdown()` |
 | 模块末尾 / 前端 | `plugin_system.bootstrap(app)`；`index.html` 加 `#plugin-widgets`；`app.js` 处理 `403 blocked` 时确认后 `force` 重试 |
+| `settings_personal.html` | 新增「功能插件」区块：管理员显示「🧩 打开插件管理」入口（非管理员只显示说明） |
+
+**实机验收（上游 2.0.36，端口 8100，启用 bloomcat 主题）**
+
+| 页面 | 结果 |
+|---|---|
+| `/plugins` | 5 个内置插件卡片（含权限徽章、启停开关、设置/日志/详情）、市场 2 个条目、导入区 |
+| `/` | 顶栏出现「随机点名 / 叫号统计 / 🧩 插件」；主界面底部三张卡片（倒计时 / 随机点名 / 今日叫号） |
+| `/x/random-picker/` | 抽选、记录列表、重置均正常 |
+| `/x/call-stats/` | 今日/累计计数、按小时柱状图、排行榜、CSV 导出 |
+| `/settings/personal` | 新增「功能插件」区块：管理员看到「🧩 打开插件管理」，老师看到说明文案 |
+
+**过程中修的一个上游差异**：上游的深色/背景图主题会把 `.panel`、`.hint`、`code`、`.btn` 设成
+半透明或浅色，插件管理页因此几乎不可读。已把 `/plugins` 固定成**不跟随主题的中性浅色皮肤**
+（显式背景/文字/按钮颜色 + 系统字体栈），主界面卡片仍然跟随主题。
+
+**老师权限矩阵（`theme_teacher` 账号，`local_auto_login=false` 下实测）**
+
+| 请求 | 结果 |
+|---|---|
+| `GET /plugins` | 403（中文 403 页） |
+| `GET /api/plugins/list` | 403 JSON |
+| `POST /api/plugins/toggle` | 403 JSON |
+| `GET /api/plugins/nav` | 200（`is_admin: false`，只返回非管理员按钮） |
+| `GET /x/random-picker/`、`/x/call-stats/` | 200（`access: "user"`，老师可用） |
 
 实测（`Flask.test_client` + 本机自动登录 + `wizard_done=true`）：
 
