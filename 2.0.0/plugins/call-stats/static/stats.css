@@ -6,7 +6,8 @@
   background: var(--row, #f8fafc); text-align: center;
 }
 .ccp-stat b { display: block; font-size: 24px; line-height: 1.15; color: var(--accent, #2563eb); }
-.ccp-stat span { font-size: 12px; opacity: .7; }
+.ccp-stat span { font-size: 12px; color: #475569; }
+/* 深色主题下 --row 可能是浅色块，标签必须写死深色 */
 .ccp-stats-last { margin: 0; }
 .ccp-stats-time { font: 12px Consolas, monospace; opacity: .6; margin-left: 6px; }
 .ccp-stats-more { font-size: 13px; text-decoration: none; color: var(--accent, #2563eb); }

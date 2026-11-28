@@ -25,3 +25,9 @@ body.fs .plugin-widgets { display: none; }
 @media (max-width: 900px) {
   .plugin-widgets { grid-template-columns: 1fr; }
 }
+
+/* 2.0.37 应用抽屉里的插件条目 */
+.pls-ico {
+  width: 22px; flex: none; text-align: center; font-size: 16px; line-height: 1;
+}
+.pls-app-item .pls-ico { font-family: "Segoe UI Emoji", "Apple Color Emoji", sans-serif; }

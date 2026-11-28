@@ -78,6 +78,17 @@ DEFAULT_CONFIG = {
     "mdns_enabled": True,
     "mdns_hostname": "",            # 空则使用电脑主机名
     "mdns_interface": "auto",       # mDNS 绑定网卡：auto=全部，或指定网卡名称（本机可在设置中选择）
+    "teacher": "",
+    "portal_enabled": False,
+    # 界面主题（插件 id，空 = 原生样式）；见 theme.py
+    "theme": "",
+    # 插件市场远程注册表（可选）：空 = 只用本地 catalog.json
+    "plugin_registry_url": "",
+    "portal_api": "https://signal2.xhzx.qzz.io",
+    "portal_ws": "wss://signal2.xhzx.qzz.io",
+    "portal_sn_manual": "",
+    "portal_name": "",
+    "github_proxy": "",
     "phrase": "请%number%号%name%到%teacher%办公室%note%",
     "play_count": 1,
     "prompt_enabled": True,
@@ -121,9 +132,6 @@ DEFAULT_CONFIG = {
     "trusted_proxies": ["127.0.0.1", "::1"],  # 唯一可信代理：本机回环（隧道入口）
     "api_rate_limit": 60,           # 通用接口限速：每 (IP,路径组) 每分钟次数，0=关闭
     "call_min_interval": 2.0,       # 叫号最小间隔（秒），0=不限制
-    "theme": "",                    # 界面主题（插件 id，空=原生）；见 theme.py
-    # 插件市场远程注册表（可选）：空 = 只用本地 catalog.json；填 https 地址则额外拉取
-    "plugin_registry_url": "",
 }
 
 try:
@@ -295,7 +303,7 @@ def _cc_public_gate():
     except Exception:
         return None
     path = request.path or "/"
-    allow = ("/login", "/static/", "/theme/", "/favicon.ico", "/api/auth/login",
+    allow = ("/login", "/static/", "/favicon.ico", "/api/auth/login",
              "/api/auth/session", "/api/auth/logout", "/api/health",
              "/api/auth/bootstrap",          # 放行到处理函数，由它返回明确的 403
              "/cert.crt", "/cert.mobileconfig")
@@ -329,8 +337,8 @@ def _no_cache(resp):
 def _apply_theme(resp):
     """主题插件：把当前主题的样式表（可选脚本）插进 HTML 的 <head>。
 
-    注册在 _no_cache 之后 ⇒ after_request 后进先出，它先改 body，
-    再由 _no_cache 统一补安全头与缓存头。
+    注册在 _no_cache 之后 ⇒ Flask 的 after_request 后进先出，所以它先跑，
+    改完 body 再由 _no_cache 统一补安全头与缓存头。
     """
     return theme.apply_to_response(resp)
 
@@ -377,7 +385,7 @@ def save_config(cfg):
         save_json(CONFIG_PATH, cfg)
 
 
-# 主题插件：把配置读写注进去（theme.py 不反向 import app，避免循环依赖）
+# 主题插件系统：把配置读写注进去（theme.py 不反向 import app，避免循环依赖）
 theme.init(get_config, save_config)
 
 
@@ -425,8 +433,12 @@ def log_call(number, name, note, teacher, phrase):
     except Exception:
         pass
 
+
 # ---------------------------------------------------------------------------
-# 功能插件系统（插件只通过这里注入的回调访问宿主能力，不反向 import app）
+# 功能插件系统（本地新增）
+#
+# 插件只通过这里注入的回调访问宿主能力（读配置/名单/叫号记录、播报、通知），
+# 所以 plugin_system.py 不需要反向 import app（否则循环依赖）。
 # ---------------------------------------------------------------------------
 def _plugin_notify(text, level="info"):
     """插件要弹的桌面通知：走托盘气泡，没有桌面组件就只打印。"""
@@ -452,7 +464,6 @@ plugin_system.init(
     notify=_plugin_notify,
     audit=accounts.audit,
 )
-
 
 
 # ---------------------------------------------------------------------------
@@ -2267,6 +2278,271 @@ def api_abr_stats():
                     "abr_enabled": bool(get_config().get("abr_enabled", True))})
 
 
+@app.errorhandler(Exception)
+def _cc_on_error(exc):
+    """把未处理异常的完整堆栈写进日志，方便排查（页面上只给一句提示）。"""
+    from werkzeug.exceptions import HTTPException
+    if isinstance(exc, HTTPException):
+        return exc
+    import traceback
+    tb = traceback.format_exc()
+    try:
+        print(tb)
+    except Exception:
+        pass
+    try:
+        path = os.path.join(LOG_DIR, "error.log")
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("\n===== %s =====\n%s" % (time.strftime("%Y-%m-%d %H:%M:%S"), tb))
+    except Exception:
+        pass
+    return ("<h3>服务器内部错误</h3><p>已记录到日志，请把 data/logs/error.log 发给开发者。</p>", 500,
+            {"Content-Type": "text/html; charset=utf-8"})
+
+
+@app.route("/logout")
+def page_logout():
+    """最朴素的退出登录：不需要任何 JS，直接把会话清掉再回登录页。"""
+    resp = redirect("/login")
+    try:
+        resp.delete_cookie("cqt_sid", path="/")
+        resp.delete_cookie("cqt_sid")
+            # 同时置"主动退出"标记，否则本机会立刻又被"本机免登录"登回管理员
+        resp.set_cookie("cqt_noauto", "1", max_age=3600, httponly=True,
+                        samesite="Lax", path="/")
+    except Exception:
+        pass
+    try:
+        import login as _lg
+        fn = getattr(_lg, "clear_session", None)
+        if callable(fn):
+            fn()
+    except Exception:
+        pass
+    return resp
+
+
+# ==========================================================================
+# 云端门户（WebRTC P2P）：电脑这一端
+# ==========================================================================
+_portal = None
+_portal_lock = threading.Lock()
+
+
+def _webrtc_ready():
+    """本机是否有 WebRTC 运行库（aiortc/av）。缺了就只有界面没法直连。"""
+    try:
+        import aiortc  # noqa: F401
+        import av  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+def _portal_status():
+    cfg = get_config()
+    sn, src = "", ""
+    try:
+        import portal_client as _pc
+        sn, src = _pc.device_sn(cfg)
+    except Exception as exc:
+        sn, src = "", "err:%r" % (exc,)
+    p = _portal
+    return {
+        "enabled": bool(cfg.get("portal_enabled")),
+        "api": cfg.get("portal_api", ""),
+        "ws": cfg.get("portal_ws", ""),
+        "sn": sn,
+        "sn_source": src,
+        "name": cfg.get("portal_name") or sn,
+        "registered": bool(p and p.secret),
+        "connected": bool(p and p.connected),
+        "webrtc_ready": _webrtc_ready(),
+    }
+
+
+def _portal_rpc(method, params, token):
+    """DataChannel 上的业务调用 → 转成本机 Flask 请求，复用现有全部逻辑。"""
+    from flask import testing as _testing
+    routes = {
+        "auth.login": ("/api/auth/login",
+                       lambda p: {"username": p.get("username"), "password": p.get("password")}),
+        "auth.session": ("/api/auth/session", None),
+        "call": ("/api/call", lambda p: {"number": p.get("number"),
+                                         "name": p.get("name") or "",
+                                         "note": p.get("note") or "",
+                                         "teacher": p.get("teacher") or "",
+                                         "force": bool(p.get("force"))}),
+        "roster.list": ("/api/roster", None),
+        "settings.get": ("/api/settings", None),
+        "status": ("/api/status", None),
+        "calls.recent": ("/api/calls", None),
+        "logs.tail": ("/api/logs?lines=200", None),
+        "files.list": ("/api/fs/list", None),
+        "remote.start": ("/api/remote/start", lambda p: {}),
+        "remote.stop": ("/api/remote/stop", lambda p: {}),
+        "remote.size": ("/api/remote/screen_size", None),
+        "remote.status": ("/api/remote/status", None),
+        "remote.input": ("/api/remote/input", lambda p: p),
+    }
+    if method in ("http.get", "http.post"):
+        # 通用 HTTP 代理：让门户直接复用原有的整站界面（HTML/接口都由电脑提供）
+        path = str((params or {}).get("path") or "")
+        if not path.startswith("/"):
+            raise RuntimeError("路径不合法")
+        client = app.test_client()
+        if token:
+            client.set_cookie("cqt_sid", token, domain="127.0.0.1")
+        if method == "http.get":
+            resp = client.get(path)
+        else:
+            resp = client.post(path, json=(params or {}).get("body") or {})
+        ctype = (resp.headers.get("Content-Type") or "").lower()
+        raw = resp.data or b""
+        # DataChannel 单条消息有大小上限（约 256KB），大响应要分块回传
+        try:
+            limit = int((params or {}).get("maxBytes") or 30000)
+        except Exception:
+            limit = 120000
+        offset = 0
+        try:
+            offset = int((params or {}).get("offset") or 0)
+        except Exception:
+            offset = 0
+        window = raw[offset:offset + limit]
+        out = {"status": resp.status_code, "type": ctype,
+               "total": len(raw), "offset": offset, "got": len(window),
+               "more": offset + len(window) < len(raw)}
+        # 只有明确的文本类响应才按文本回传，其余一律 base64（避免把二进制当文本搞坏）
+        texty = any(k in ctype for k in ("text/", "json", "javascript", "css", "xml", "html"))
+        binary = not texty
+        if binary:
+            out["b64"] = base64.b64encode(window).decode()
+        else:
+            out["text"] = window.decode("utf-8", "replace")
+        return out
+
+    if method == "auth.login":
+        # 登录：自己校验并签发会话，不经过 Flask（避免本机免登录干扰）
+        u = str((params or {}).get("username") or "").strip()
+        p = str((params or {}).get("password") or "")
+        result, err = accounts.verify_login(u, p)
+        if not result:
+            raise RuntimeError(err or "账号或密码不正确")
+        sid = accounts.create_session(result["id"], ua="portal", ip="webrtc")
+        return {"token": sid, "user": {"username": result["username"],
+                                       "display_name": result.get("display_name") or "",
+                                       "is_admin": bool(result.get("is_admin"))}}
+    if method not in routes:
+        raise RuntimeError("不支持的调用：%s" % method)
+    path, build = routes[method]
+    body = build(params or {}) if build else None
+    client = app.test_client()
+    if token:
+        client.set_cookie("cqt_sid", token, domain="127.0.0.1")
+    if body is None:
+        resp = client.get(path)
+    else:
+        resp = client.post(path, json=body)
+    try:
+        data = resp.get_json() or {}
+    except Exception:
+        data = {}
+    if resp.status_code >= 400 and not data.get("ok"):
+        raise RuntimeError(data.get("error") or ("HTTP %d" % resp.status_code))
+    if data.get("ok") is False:
+        raise RuntimeError(data.get("error") or "操作失败")
+    return data
+
+
+def _portal_start(log=None):
+    """按配置启动云端门户客户端（注册过才真的连）。"""
+    global _portal
+    cfg = get_config()
+    if not cfg.get("portal_enabled"):
+        return None
+    try:
+        import portal_client as _pc
+        sn, src = _pc.device_sn(cfg)
+        with _portal_lock:
+            if _portal is None:
+                _portal = _pc.PortalClient(
+                    api_base=cfg.get("portal_api"), ws_base=cfg.get("portal_ws"),
+                    sn=sn, sn_source=src,
+                    name=cfg.get("portal_name") or sn,
+                    log=(log or print), on_rpc=_portal_rpc)
+            _portal.start()
+        return _portal
+    except Exception as exc:
+        print("[门户] 启动失败：%r" % (exc,))
+        return None
+
+
+def _portal_stop():
+    global _portal
+    with _portal_lock:
+        if _portal:
+            try:
+                _portal.stop()
+            except Exception:
+                pass
+
+
+@app.route("/api/portal/status")
+def api_portal_status():
+    denied = _tunnel_local_only()
+    if denied:
+        return denied
+    return jsonify({"ok": True, "portal": _portal_status()})
+
+
+@app.route("/api/portal/register", methods=["POST"])
+def api_portal_register():
+    denied = _tunnel_local_only()
+    if denied:
+        return denied
+    data = request.get_json(silent=True) or {}
+    master = str(data.get("master") or "").strip()
+    name = str(data.get("name") or "").strip()
+    if not master:
+        return jsonify({"ok": False, "error": "请填叫号器总密码"}), 400
+    cfg = get_config()
+    try:
+        import portal_client as _pc
+        sn, src = _pc.device_sn(cfg)
+        cli = _pc.PortalClient(api_base=cfg.get("portal_api"), ws_base=cfg.get("portal_ws"),
+                               sn=sn, sn_source=src, name=name or cfg.get("portal_name") or sn,
+                               log=lambda m: print(m), on_rpc=_portal_rpc)
+        cli.register(master)
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)[:200]}), 400
+    cfg["portal_enabled"] = True
+    cfg["portal_name"] = cli.name
+    save_config(cfg)
+    global _portal
+    with _portal_lock:
+        _portal = cli
+    _portal.start()
+    return jsonify({"ok": True, "portal": _portal_status()})
+
+
+@app.route("/api/portal/toggle", methods=["POST"])
+def api_portal_toggle():
+    denied = _tunnel_local_only()
+    if denied:
+        return denied
+    data = request.get_json(silent=True) or {}
+    on = bool(data.get("on"))
+    cfg = get_config()
+    cfg["portal_enabled"] = on
+    save_config(cfg)
+    if on:
+        _portal_start()
+    else:
+        _portal_stop()
+    return jsonify({"ok": True, "portal": _portal_status()})
+
+
 @app.route("/api/health")
 def api_health():
     """启动自检 / 手机排障接口：告诉调用者"你到底连到了谁"。
@@ -2674,6 +2950,10 @@ def api_settings():
     if "autostart" in data:
         cfg["autostart"] = bool(data["autostart"])
         apply_autostart(cfg["autostart"])
+    if "github_proxy" in data:
+        cfg["github_proxy"] = str(data["github_proxy"] or "").strip()[:120]
+    if "teacher" in data:
+        cfg["teacher"] = str(data["teacher"] or "").strip()[:40]
     if "secure_enabled" in data:
         cfg["secure_enabled"] = bool(data["secure_enabled"])
     if "secure_port" in data:
@@ -3106,14 +3386,21 @@ def api_call():
                         "retry_after": round(wait, 1),
                         "error": "叫号太快了，请 %.1f 秒后再试" % wait}), 429
 
-    # 老师身份以登录会话为准，前端传值只作显示兜底（防伪造"某老师"）
+    # 老师名称：用户填的 > 配置里保存的 > 登录账号显示名 > "老师"
     try:
-        from login import current_user as _cur
-        _u = _cur()
-        if _u:
-            teacher = (_u.get("display_name") or _u.get("username") or teacher)
+        cfg_t = str(get_config().get("teacher", "") or "").strip()
     except Exception:
-        pass
+        cfg_t = ""
+    if teacher in ("", "老师"):
+        teacher = cfg_t or teacher
+    if teacher in ("", "老师"):
+        try:
+            from login import current_user as _cur
+            _u = _cur()
+            if _u:
+                teacher = (_u.get("display_name") or _u.get("username") or teacher)
+        except Exception:
+            pass
 
     # 以名条中的姓名为准
     roster = get_roster()
@@ -3520,8 +3807,9 @@ def _auto_run(log=None):
             if log:
                 log("[自动登录] %s %s" % (text, page))
 
+        _proxy = str(get_config().get("github_proxy", "") or "").strip()
         ok, msg = autologin.run(tunnel.EXE_PATH, tunnel._env, log=log or print,
-                                headless=not _headed, progress=_prog)
+                                headless=not _headed, progress=_prog, proxy=_proxy)
     except Exception as exc:
         ok, msg = False, repr(exc)
     with _AUTO_LOCK:
@@ -3598,6 +3886,43 @@ def api_tunnel_login_auto():
         return jsonify({"ok": True, "queued": True,
                         "message": "正在登录中，请稍候…", "auto": _auto_snapshot()})
     return jsonify({"ok": True, "auto": _auto_snapshot()})
+
+
+@app.route("/api/tunnel/preview")
+def api_tunnel_preview():
+    """自动登录过程中，返回当前无头浏览器画面的 JPEG（给网页内嵌预览用）。"""
+    denied = _tunnel_local_only()
+    if denied:
+        return denied
+    br = getattr(autologin, "CURRENT_BROWSER", None)
+    with _AUTO_LOCK:
+        snap = dict(_AUTO)
+    if br is None:
+        return jsonify({"ok": False, "state": snap.get("state"),
+                        "step": snap.get("step") or "", "page": snap.get("page") or "",
+                        "error": "当前没有正在进行的登录"}), 200
+    try:
+        lock = getattr(br, "_rpc_lock", None)
+        if lock is not None and not lock.acquire(timeout=0.8):
+            return jsonify({"ok": False, "state": snap.get("state"),
+                            "step": snap.get("step") or "", "page": snap.get("page") or "",
+                            "error": "浏览器正在忙（正在截图/导航），稍后再试"}), 200
+        try:
+            res = br.call("Page.captureScreenshot", {"format": "jpeg", "quality": 65},
+                          timeout=5) or {}
+        finally:
+            if lock is not None:
+                lock.release()
+        data = res.get("data") or ""
+    except Exception as exc:
+        data = ""
+        snap["error"] = "截图失败：%r" % (exc,)
+    if not data:
+        return jsonify({"ok": False, "state": snap.get("state"),
+                        "step": snap.get("step") or "", "page": snap.get("page") or "",
+                        "error": snap.get("error") or "截图失败"}), 200
+    return jsonify({"ok": True, "image": data, "state": snap.get("state"),
+                    "step": snap.get("step") or "", "page": snap.get("page") or ""})
 
 
 @app.route("/api/tunnel/auto_status")
@@ -4064,6 +4389,101 @@ def api_tunnel_enable_async():
 
 
 
+def _port_owner_pid(port):
+    """找出监听某端口的进程 pid（Windows，走 netstat 免依赖）。"""
+    try:
+        out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True,
+                             text=True, encoding="utf-8", errors="replace", timeout=20,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout or ""
+    except Exception:
+        return 0
+    want = ":%d" % int(port)
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) < 5:
+            continue
+        if parts[0].upper() != "TCP":
+            continue
+        local = parts[1]
+        if not local.endswith(want):
+            continue
+        if parts[3].upper() != "LISTENING":
+            continue
+        try:
+            return int(parts[4])
+        except Exception:
+            continue
+    return 0
+
+
+def _is_our_app(port, timeout=3):
+    """端口上的服务是不是我们自己的叫号器。"""
+    try:
+        req = urllib.request.Request("http://127.0.0.1:%d/api/health" % int(port),
+                                     headers={"Cache-Control": "no-cache"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            body = r.read(4096).decode("utf-8", "replace")
+        try:
+            data = json.loads(body)
+        except Exception:
+            return False
+        # 注意：jsonify 会把中文转成 \uXXXX，不能直接找"班级叫号器"字样
+        return bool(data.get("ok")) and (data.get("app") == "班级叫号器" or "version" in data)
+    except Exception:
+        return False
+
+
+def _take_over_port(port):
+    """如果端口被旧的叫号器实例占着，就把它结束掉，让新实例接管。"""
+    pid = _port_owner_pid(port)
+    if not pid:
+        return True, "端口空闲"
+    if pid == os.getpid():
+        return True, "自己占着"
+    if not _is_our_app(port):
+        return False, "端口 %d 被其它程序占用（pid=%d）" % (port, pid)
+    print("[启动] 端口 %d 被旧的叫号器实例占用（pid=%d），正在关闭它…" % (port, pid))
+    try:
+        status("正在关闭旧版本实例（pid=%d）" % pid)
+    except Exception:
+        pass
+    try:
+        subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True, timeout=20,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except Exception as exc:
+        return False, "结束旧实例失败：%r" % (exc,)
+    for _ in range(20):
+        time.sleep(0.3)
+        if not _port_owner_pid(port):
+            print("[启动] 旧实例已关闭，端口 %d 已接管" % port)
+            return True, "已关闭旧实例并接管端口"
+    return False, "旧实例关不掉（pid=%d）" % pid
+
+
+def _notify_already_running(text=None, seconds=8):
+    """非阻塞地提示"已经在运行"，避免后台进程卡在模态框上。"""
+    msg = text or ("班级叫号器已经在运行了。\n\n"
+                   "如果界面还是旧版本，请在托盘图标上右键退出后重新打开。")
+    try:
+        print("[启动] %s" % msg.replace("\n", " "))
+    except Exception:
+        pass
+
+    def _pop():
+        try:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(0, msg, "班级叫号器", 0x40)
+        except Exception:
+            pass
+
+    try:
+        t = threading.Thread(target=_pop, daemon=True)
+        t.start()
+        t.join(seconds)
+    except Exception:
+        pass
+
+
 def _main():
     global _running_port, _running_secure_port, _desktop
 
@@ -4078,16 +4498,22 @@ def _main():
     update_mod.set_config_getter(get_config)
     update_mod.set_restart_callback(_restart_app)
 
-    # 单实例保护：已有实例运行时直接提示并退出
+    # 单实例保护：已经有实例在跑时，先尝试接管（旧版本占着就把它关掉），
+    # 只有接管失败才提示退出——注意提示框必须非阻塞，否则会卡在后台等用户点确定。
     if not acquire_single_instance():
+        _port_now = 8000
         try:
-            import ctypes
-            ctypes.windll.user32.MessageBoxW(
-                0, "班级叫号器已经在运行了，请查看屏幕右下角的托盘图标。",
-                "班级叫号器", 0x40 | 0x0)
+            _port_now = int(get_config().get("port", 8000) or 8000)
         except Exception:
             pass
-        return
+        try:
+            _ok, _why = _take_over_port(_port_now)
+            print("[启动] 已有实例在运行，尝试接管：%s" % _why)
+        except Exception as exc:
+            print("[启动] 接管旧实例失败：%r" % (exc,))
+        if not acquire_single_instance():
+            _notify_already_running()
+            return
 
     # 桌面组件（启动动画 / 错误弹窗）
     SplashWindow = show_fatal_error = DesktopUI = None
@@ -4132,6 +4558,16 @@ def _main():
         excl = _excluded_tcp_ranges()
     except Exception:
         excl = []
+    # 先尝试接管：如果端口被旧版本自己占着，直接关掉它再启动（避免新旧代码混跑）
+    try:
+        ok_to, why = _take_over_port(port)
+        if ok_to:
+            print("[启动] %s" % why)
+        else:
+            print("[启动] %s，将改用其它端口" % why)
+    except Exception as exc:
+        print("[启动] 接管端口失败：%r" % (exc,))
+
     cands = [port]
     cands += [p for p in range(port + 1, port + 11)]
     for p in (8000, 8080, 8888, 9000, 10080):
@@ -4374,6 +4810,13 @@ def _main():
         remote_shutdown()
         monitor_shutdown()
         return
+
+    # 云端门户（P2P）：注册过的机器开机自动连上信令
+    try:
+        if _portal_start():
+            print("[门户] 已按配置启动（%s）" % (get_config().get("portal_name") or ""))
+    except Exception as _pe:
+        print("[门户] 自启失败：%r" % (_pe,))
 
     status("启动完成，正在打开面板…")
     if splash is not None:

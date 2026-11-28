@@ -184,7 +184,7 @@
     if (t.url) {
       if (link) { link.textContent = t.url; link.href = t.url; }
       if (box) box.style.display = "";
-      if (qrBox && typeof qrcode === "function") {
+      if (qrBox && false && typeof qrcode === "function") {
         try {
           const q = qrcode(0, "M"); q.addData(t.url); q.make();
           qrBox.innerHTML = q.createImgTag(4, 8);
@@ -277,7 +277,11 @@
       try { s = (await jget("/api/tunnel/auto_status")).auto || {}; } catch (e) { break; }
       showProgress(s.step || (s.state === "running" ? s.message : ""), s.page || "");
       const st = String(s.state || "");
-      if (st === "ok" || st === "fail" || st === "error") { showProgress(""); return s; }
+      if (st === "ok" || st === "fail" || st === "error") {
+        showProgress("");
+        if (window.cqtPreviewStop) setTimeout(window.cqtPreviewStop, 1500);
+        return s;
+      }
       await new Promise((r) => setTimeout(r, 1500));
     }
     return null;
@@ -288,6 +292,7 @@
     const p = ($("set-gh-pwd") || {}).value || "";
     if (!u || !p) { note("请先填 GitHub 账号和密码", "err"); return; }
     note("正在登录 GitHub，请不要关闭这个页面（通常 30~60 秒）…");
+    if (window.cqtPreviewStart) window.cqtPreviewStart();
     const r = await jpost("/api/tunnel/login_auto", { username: u, password: p });
     if (!r.ok) { note(r.error || "启动登录失败", "err"); return; }
     if (r.message === "已经是登录状态") { note("已经是登录状态", "ok"); refreshTunnel(); return; }
@@ -357,7 +362,6 @@
   refreshTunnel();
   refreshNames();
   setInterval(refreshTunnel, 8000);
-})();
 
   /* 左边缘 16px 内自动滑出；移到中间（>300px）自动收起 */
   document.addEventListener("mousemove", (e) => {
@@ -387,7 +391,114 @@
   }
   fillGhUser();
 
-  /* ---------- 界面主题（插件系统，见后端 theme.py） ---------- */
+  /* ---------- 登录实时画面 ---------- */
+  let previewTimer = null;
+
+  function previewStop() {
+    if (previewTimer) { clearInterval(previewTimer); previewTimer = null; }
+    const box = $("auto-preview-box");
+    if (box) box.style.display = "none";
+  }
+
+  async function previewTick() {
+    const img = $("auto-preview");
+    const pageEl = $("auto-preview-page");
+    const box = $("auto-preview-box");
+    if (!img || !box) return;
+    try {
+      const d = await jget("/api/tunnel/preview");
+      if (d && d.ok && d.image) {
+        box.style.display = "";
+        img.src = "data:image/jpeg;base64," + d.image;
+        if (pageEl) pageEl.textContent = (d.step ? ("当前步骤：" + d.step + "　") : "") +
+                                        (d.page ? ("页面：" + d.page) : "");
+      } else if (d && (d.step || d.page)) {
+        if (pageEl) pageEl.textContent = (d.step ? ("当前步骤：" + d.step + "　") : "") +
+                                        (d.page ? ("页面：" + d.page) : "") +
+                                        (d.error ? ("（" + d.error + "）") : "");
+      } else {
+        previewStop();
+      }
+    } catch (e) { /* 忽略 */ }
+  }
+
+  function previewStart() {
+    const box = $("auto-preview-box");
+    if (box) box.style.display = "";
+    if (!previewTimer) {
+      previewTick();
+      previewTimer = setInterval(previewTick, 1200);
+    }
+  }
+  window.cqtPreviewStart = previewStart;
+  window.cqtPreviewStop = previewStop;
+
+
+  /* 代理保存 */
+  (async function initProxy() {
+    const el = $("in-gh-proxy");
+    if (!el) return;
+    try {
+      const c = await jget("/api/settings");
+      el.value = (c.config && c.config.github_proxy) || "";
+    } catch (e) {}
+    el.addEventListener("change", async () => {
+      await jpost("/api/settings", { github_proxy: el.value.trim() });
+      note(el.value.trim() ? ("代理已保存：" + el.value.trim()) : "已改为直连", "ok");
+    });
+  })();
+
+  /* ---------- 云端门户（P2P） ---------- */
+  (async function initPortal() {
+    const snEl = $("portal-sn");
+    if (!snEl) return;
+    async function refresh() {
+      try {
+        const d = await jget("/api/portal/status");
+        const p = d.portal || {};
+        snEl.value = p.sn || "";
+        if ($("portal-name") && !$("portal-name").value) $("portal-name").value = p.name || "";
+        if ($("chk-portal-on")) $("chk-portal-on").checked = !!p.enabled;
+        const st = $("portal-state");
+        if (st) {
+          if (p.webrtc_ready === false) {
+            st.textContent = "缺少 WebRTC 组件（请安装完整版安装包）";
+            st.style.color = "#c0392b";
+          } else {
+            st.textContent = p.registered
+              ? (p.connected ? "已注册 · 云端在线" : "已注册 · 等待连接")
+              : "未注册";
+            st.style.color = p.registered ? (p.connected ? "#1a9d63" : "#b26a00") : "#7386a8";
+          }
+        }
+      } catch (e) { /* 忽略 */ }
+    }
+    refresh();
+    setInterval(refresh, 10000);
+
+    if ($("btn-portal-register")) $("btn-portal-register").addEventListener("click", async () => {
+      const master = ($("portal-master") || {}).value || "";
+      const name = ($("portal-name") || {}).value || "";
+      if (!master) { note("请填叫号器总密码", "err"); return; }
+      note("正在注册到云端…");
+      try {
+        const r = await jpost("/api/portal/register", { master, name });
+        if (!r.ok) { note(r.error || "注册失败", "err"); return; }
+        note("注册成功，老师打开 call.xhzx.qzz.io 就能看到这台电脑了", "ok");
+        refresh();
+      } catch (e) { note("注册失败：" + e.message, "err"); }
+    });
+
+    if ($("chk-portal-on")) $("chk-portal-on").addEventListener("change", async (ev) => {
+      await jpost("/api/portal/toggle", { on: !!ev.target.checked });
+      note(ev.target.checked ? "已启用云端门户" : "已关闭云端门户", "ok");
+      refresh();
+    });
+  })();
+})();
+})();
+
+/* ---------- 界面主题（插件系统，见后端 theme.py） ---------- */
   (function themePanel() {
     const grid = $("theme-grid");
     if (!grid) return;
@@ -506,4 +617,3 @@
     if (fileInput) fileInput.addEventListener("change", (e) => importZip(e.target.files[0]));
     load();
   })();
-})();

@@ -29,23 +29,55 @@
   }
 
   function addNav() {
-    var box = bar();
-    if (!box || !boot.logged_in) { return; }
-    // 监控/远程控制是全屏任务页，别往顶栏塞插件按钮（手机上会挤掉主操作）
+    if (!boot.logged_in) { return; }
     var path = (location.pathname || "").replace(/\/+$/, "") || "/";
+    var items = (boot.nav || []).filter(function (item) {
+      if (!item || !item.url) { return false; }
+      if (item.admin_only && !boot.is_admin) { return false; }
+      return true;
+    });
+    var showAdmin = boot.is_admin && path !== "/plugins";
+
+    // 2.0.37 起主界面改成"左侧应用抽屉"，插件按钮跟着走这里（顶栏会挤爆）
+    var list = document.querySelector("#app-drawer .drawer-list");
+    if (list) {
+      var sep = list.querySelector(".drawer-sep");
+      function addApp(href, icon, label, cls) {
+        var a = document.createElement("a");
+        a.className = "app-item pls-app-item" + (cls ? " " + cls : "");
+        a.href = href;
+        var ic = document.createElement("span");
+        ic.className = "pls-ico";
+        ic.textContent = icon || "🧩";
+        var tx = document.createElement("span");
+        tx.textContent = label;
+        a.appendChild(ic);
+        a.appendChild(tx);
+        if (cls) { a.title = "插件管理（管理员）"; }
+        list.insertBefore(a, sep || null);
+        return a;
+      }
+      items.forEach(function (item) {
+        addApp(item.url, item.icon, item.label).setAttribute("data-plugin-nav", item.plugin || "");
+      });
+      if (showAdmin) { addApp("/plugins", "🧩", "插件", "pls-admin"); }
+      return;
+    }
+
+    // 老布局（2.0.29 时代）：还是插顶栏按钮
     if (path === "/monitor" || path === "/remote") { return; }
-    var items = boot.nav || [];
+    var box = document.querySelector(".topbar-actions") ||
+      document.querySelector(".topbar-right");
+    if (!box) { return; }
     items.forEach(function (item) {
-      if (!item || !item.url) { return; }
       var btn = makeButton(item.url,
         (item.icon ? item.icon + " " : "") + item.label,
         "插件：" + (item.plugin || ""), item.target);
       btn.setAttribute("data-plugin-nav", item.plugin || "");
-      if (item.admin_only && !boot.is_admin) { return; }
       box.appendChild(btn);
     });
     if (boot.is_admin) {
-      var onPluginsPage = (location.pathname || "").replace(/\/+$/, "") === "/plugins";
+      var onPluginsPage = path === "/plugins";
       if (!onPluginsPage) {
         box.appendChild(makeButton("/plugins", "🧩 插件", "插件管理（管理员）"));
       }

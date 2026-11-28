@@ -1,6 +1,6 @@
-# 功能插件系统（`2.0.36` 版说明书）
+# 功能插件系统（`2.0.37` 版说明书）
 
-> 从 `.000`（2.0.29 时代的分支）搬到上游 **2.0.36** 后的插件说明。代码完全同源
+> 从 `.000`（2.0.29 时代的分支）搬到上游 **2.0.37** 后的插件说明。代码完全同源
 > （`2.0.0/plugin_system.py` 2606 行），差异只在"接到主程序哪几行"和"主题更花哨时
 > 管理页怎么保证可读"。安装/使用细节见 [PLUGINS.md](PLUGINS.md)，开发 API 见
 > [PLUGIN-API.md](PLUGIN-API.md)，目录与打包标准见 [2.0.0/plugins/README.md](2.0.0/plugins/README.md)。
@@ -31,7 +31,9 @@
 - 每张卡片：[设置]（按清单 schema 自动生成表单）、[日志]（最近 400 行）、[详情]（目录/权限/钩子/依赖）、[卸载]（内置插件不可卸）；
 - 导入区：上传 `.zip` + "覆盖同名插件"；
 - **插件市场**：本地 `2.0.0/plugins/catalog.json` + **可选远程注册表**（下方输入框，管理员保存后立刻合并拉取，条目带 `sha256` 校验）；
-- 有插件"改了代码/运行中新装"时，顶部出现「🔄 重启软件（有 N 个插件待生效）」。
+- 有插件"改了代码/运行中新装"时，顶部出现「🔄 重启软件（有 N 个插件待生效）」；
+- 插件自己的导航按钮：2.0.37 起主界面是左侧「应用抽屉」，插件按钮**排在抽屉里**（随机点名 / 叫号统计 / 作息 / 🧩 插件），
+  不再往顶栏塞（顶栏已被上游的账号/全屏按钮占满，塞进去会被裁掉）。
 
 > 与 `.000` 的一个差异：上游主题可能是深色/半透明/带背景图，`/plugins` 会变得不可读。
 > 所以这一页**固定成中性浅色皮肤**（显式背景、文字、按钮色 + 系统字体栈），不跟随主题；
@@ -49,13 +51,15 @@
 | `bell-schedule` 作息时间表 | 市场 | 一行配置出整张作息表 + "第 N 节 · 距下课 xx 分钟"卡片 | ui:inject |
 | `daily-quote` 每日一句 | 市场 | 按日期确定性取一句语录 | ui:inject |
 
-## 四、接到 2.0.36 的哪几处（10 处）
+## 四、接到 2.0.37 的哪几处（12 处）
 
 | 位置 | 改了什么 |
 |---|---|
 | 导入区 | `import plugin_system` |
 | 蓝图 | `app.register_blueprint(plugin_system.plugin_bp)` |
 | `_SECURE_PAGES` | 加入 `/plugins`（远程访问强制 HTTPS，与 `/admin` 同级） |
+| `_PUBLIC_PREFIXES` / `WIZARD_EXEMPT` | 加入 `/theme/`（登录页/向导页也要能加载主题皮肤） |
+| `after_request` | `_apply_theme`：把主题 CSS/JS 注入 HTML（2.0.37 合并时最容易漏的一处） |
 | `DEFAULT_CONFIG` | 新增 `"plugin_registry_url": ""`（可选远程市场注册表） |
 | `log_call()` 之后 | `_plugin_notify()` + `plugin_system.init(...)`（配置/名单/记录/TTS/通知/审计） |
 | `/api/call` | 叫号前 `dispatch("call.before")`（可拦截 403），成功后 `dispatch("call.after")` |
@@ -90,6 +94,8 @@
 | 2. `version.json` 改成 `2.0.37-sim`，并复制一份 `2.0.37-sim/` 作为"新版本目录" | `start.bat check` → `app.py : ...\2.0.37-sim\app.py` ✅ |
 | 3. 用新版本目录启动（同一个 `data/`） | 6 个插件全部加载 ✅ 内置插件来源变成 `2.0.37-sim/plugins/*` ✅ 市场插件仍在 `data/plugins/bell-schedule` ✅ 设置/开关状态全部保留 ✅ `/x/bell-schedule/`、`/x/random-picker/` 均 200 ✅ |
 | 4. 切回 `version.json=2.0.36`、删模拟目录 | `start.bat check` → 回到 `2.0.0\app.py` ✅ |
+
+> 2.0.37 合并后同样的演练在 `2.0.37` 上复测通过（见 `0-Deepseek-PORT.md` §3.4）。
 
 **结论**："内置插件随版本目录走、用户插件与插件数据留在 `data/`"这条 OTA 路径成立；
 升级不会丢 `data/plugins/<id>/`、`data/plugin_data/<id>/`、`data/plugins_state.json`。

@@ -147,6 +147,10 @@
           登录失效、或你改了上面的账号密码，程序会自己重登。
         </p>
         <div class="form-grid">
+          <label for="in-gh-proxy" style="font-size:13px">GitHub 代理（可选，国内常需要，例：http://127.0.0.1:7890）</label>
+          <input id="in-gh-proxy" placeholder="留空 = 直连" />
+        </div>
+        <div class="form-grid">
           <label style="display:flex;align-items:center;gap:8px">
             <input type="checkbox" id="chk-gh-headed" /> 登录时显示浏览器窗口（看得见过程，兼容性更好）
           </label>
@@ -155,6 +159,14 @@
              background:#f6f9ff;border:1px solid #e3ecfb;border-radius:9px">
           <div class="hint" id="auto-step" style="margin:0;color:#1d2437"></div>
           <div class="hint" id="auto-page" style="margin:2px 0 0;color:#8b96ad;word-break:break-all"></div>
+        </div>
+        <div id="auto-preview-box" style="display:none;margin:6px 0 8px">
+          <div class="hint" id="auto-preview-page" style="margin:0 0 6px"></div>
+          <div style="border:1px solid #dbe4f3;border-radius:10px;overflow:hidden;background:#0b1220;
+               max-width:520px">
+            <img id="auto-preview" alt="登录画面"
+                 style="display:block;width:100%;height:auto" />
+          </div>
         </div>
         <p class="hint" id="auto-msg" style="min-height:18px"></p>
         <details style="margin:2px 0 0">
@@ -200,8 +212,6 @@
         </div>
         <div id="tunnel-url-box" class="hint" style="display:none">
           公网地址：<a id="tunnel-url" href="#" target="_blank" rel="noreferrer"></a>
-          <div style="margin-top:6px">手机扫这个二维码直接打开：</div>
-          <div id="tunnel-qr" style="background:#fff;padding:8px;display:inline-block;border-radius:8px"></div>
           <div style="margin-top:6px;color:#b45309">
             <svg class="ic-inline"><use href="#ic-warn"/></svg>这个网址等于管理员入口，只有拿到它的人才能看到登录页；请勿发到群里。
           </div>
@@ -214,11 +224,39 @@
       
   </div>
 </div>
-<script src="/static/settings.js?v=20261126a"></script>
+
+      <!-- 云端门户（WebRTC P2P） -->
+      <section class="card" style="margin-top:16px">
+        <h3 style="margin:0 0 4px">云端门户（P2P 直连）</h3>
+        <p class="hint" style="margin:0 0 10px">
+          注册后，老师打开 <b>call.xhzx.qzz.io</b> 就能看到这台电脑，
+          点一下即可直连（屏幕、远控、叫号全部走 P2P，不经过服务器）。
+        </p>
+        <div class="form-grid">
+          <label>本机 SN（唯一定位这台电脑）</label>
+          <input id="portal-sn" readonly />
+        </div>
+        <div class="form-grid">
+          <label>显示名称（老师看到的名字）</label>
+          <input id="portal-name" placeholder="例如：高一(3)班 讲台电脑" maxlength="40" />
+        </div>
+        <div class="form-grid">
+          <label>叫号器总密码（注册用，只用于开通，不上传密码本身）</label>
+          <input id="portal-master" type="password" placeholder="向管理员索取" />
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;margin:10px 0">
+          <button id="btn-portal-register" class="btn primary">注册到云端</button>
+          <label style="display:flex;align-items:center;gap:6px;margin:0">
+            <input type="checkbox" id="chk-portal-on" /> 开机自动启用
+          </label>
+          <span class="hint" id="portal-state" style="margin:0"></span>
+        </div>
+        <p class="hint" id="portal-msg" style="min-height:18px"></p>
+      </section>
 </body>
 </html>
   </div>
 </div>
-<script src="/static/settings.js?v=20261126a"></script>
+<script src="/static/settings.js?v=20261127a"></script>
 </body>
 </html>

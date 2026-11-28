@@ -152,6 +152,42 @@
 | 新目录启动（共享 `data/`） | 6 插件全加载；内置来自新目录、市场插件仍来自 `data/plugins`；设置/开关保留；插件页面 200 |
 | 切回 `2.0.36`、删模拟目录 | `start.bat check` 回到 `2.0.0\app.py` |
 
+### 3.4 合并上游 2.0.37（2026-11-28）
+
+| 项 | 内容 |
+|---|---|
+| 基点 | `7f02fe1`（2.0.36 初版，11-26）→ `origin/main = e1be16a`（2.0.37 + 门户迭代，11-28） |
+| 差距 | 10 个提交 / 40 个文件 / +4294 −617 |
+| 上游新东西 | `portal/`（Cloudflare Worker + D1 + Pages PWA）、`webrtc.py` 同级的 `webrpc.py`、`portal_client.py`；云端 P2P 门户、机器管理、多老师并发/信令保活、旧实例接管、`/logout`、全局 error.log |
+| 冲突 | 6 个：`app.py`、`static/app.js`、`static/settings.js`、`templates/index.html`、`templates/settings_personal.html`、`version.json` |
+| 解法 | **以上游为底**（`git checkout --theirs`），再用脚本把我们的改动逐块贴回去（27 处），全部用 LF 写出（之前我们的文件是 CRLF，才导致整文件冲突） |
+| 回滚点 | 分支 `local-port-before-2.0.37` / tag `backup-before-2.0.37`（= `dd53048`） |
+
+**合并时被测试抓出来的两个漏点**（重要，说明"接线清单"要跟着主线走）：
+
+1. `_apply_theme` 这个 `after_request` 钩子忘了贴 → 主题 CSS 完全不注入；
+   测试 `test_page_is_themed_when_active` 立刻失败。
+2. `/theme/` 没加进 `_PUBLIC_PREFIXES` 与 `WIZARD_EXEMPT` → 未登录时 `/theme/xxx.css` 被 302 到登录页；
+   测试 `test_theme_css_is_public_without_login` 抓出来。
+
+**为新 UI 做的两处适配**：
+
+- 2.0.37 把主界面导航改成了**左侧应用抽屉**（`#app-drawer .drawer-list`），顶栏只剩账号/全屏。
+  插件按钮改为插进抽屉（`plugsys.js`）：抽屉存在就用抽屉，老版本（`.000`）自动回退到顶栏按钮。
+  之前插顶栏时"作息"按钮会被右边裁掉。
+- 上游深色/背景图主题下，统计卡片的浅色块 + 白色标签看不见 → `call-stats` 的标签颜色写死。
+
+**验收**
+
+| 项 | 结果 |
+|---|---|
+| 测试 | `test_theme + test_coursetable + test_plugins` → **166 例 OK** |
+| 页面 | `/`、`/plugins`、`/settings/personal`、`/settings/tunnel`、`/x/random-picker/`、`/x/call-stats/`、`/api/portal/status` 全部 200 |
+| 主题 | 首页注入 `data-theme="poolside"` ✅ |
+| 插件 | `app_version=2.0.37`，6 个插件（4 启用）全部加载，0 错误 |
+| 抽屉 | 无头浏览器 dump-dom 确认 4 个插件条目（随机点名 / 叫号统计 / 作息 / 🧩 插件）已插入 |
+| 截图 | `screenshots/plugin-admin.png`、`plugin-widgets.png`、`plugin-settings-entry.png`、`plugin-random-picker.png` 已更新为 2.0.37 |
+
 ---
 
 ## 四、验证

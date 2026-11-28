@@ -40,24 +40,6 @@
   .btn svg.ic-btn{width:16px;height:16px;vertical-align:-3px;margin-right:5px;fill:none;
     stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
   .checkbox{flex-direction:row !important;align-items:center;gap:7px}
-  /* ---- 界面主题（插件） ---- */
-  .theme-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:10px;margin:10px 0 4px}
-  .theme-card{position:relative;display:flex;flex-direction:column;gap:7px;align-items:flex-start;
-    padding:11px 12px;border:1px solid #e3e8f2;border-radius:12px;background:#fff;cursor:pointer;
-    font:inherit;text-align:left;color:#1d2437;transition:border-color .15s,box-shadow .15s,transform .1s}
-  .theme-card:hover{border-color:#2a5bd7;transform:translateY(-1px)}
-  .theme-card.active{border-color:#2a5bd7;box-shadow:0 0 0 2px rgba(42,91,215,.16)}
-  .theme-swatches{display:flex;gap:5px}
-  .theme-swatches i{width:20px;height:20px;border-radius:6px;box-shadow:inset 0 0 0 1px rgba(15,23,42,.1)}
-  .theme-name{font-size:13.5px;font-weight:700}
-  .theme-desc{font-size:12px;color:#6b7590;line-height:1.5}
-  .theme-tag{position:absolute;top:8px;left:9px;background:#2a5bd7;color:#fff;font-size:11px;
-    padding:1px 8px;border-radius:999px}
-  .theme-del{position:absolute;top:6px;right:6px;width:20px;height:20px;line-height:18px;text-align:center;
-    border:0;border-radius:6px;background:rgba(229,72,77,.12);color:#e5484d;cursor:pointer;font-size:12px}
-  .theme-del:hover{background:rgba(229,72,77,.22)}
-  .theme-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
-  .theme-actions .btn{cursor:pointer}
   .sub-save{position:sticky;bottom:0;background:linear-gradient(#fff0,#fff 40%);
     padding:14px 0 4px;display:flex;gap:10px}
   .badge{padding:2px 9px;border-radius:999px;font-size:12px;background:#eef2f9;color:#4a5673}
@@ -177,17 +159,6 @@
       <div class="form-grid">
   </div>
   <hr />
-  <h4 class="set-group">界面主题</h4>
-  <p class="hint">主题是独立插件（CSS + 可选 JS），切换即时生效。导入 / 删除对所有登录用户开放；
-    非管理员导入会剥离脚本，只保留样式。主题包标准见 <code>2.0.0/plugins/README.md</code>。</p>
-  <div id="theme-grid" class="theme-grid"><div class="hint">正在读取主题…</div></div>
-  <div class="theme-actions">
-    <label class="btn" for="theme-file">📦 导入主题包 (.zip)</label>
-    <input id="theme-file" type="file" accept=".zip" style="display:none" />
-    <label class="checkbox"><input id="theme-overwrite" type="checkbox" /> 覆盖同名主题</label>
-    <span class="hint" id="theme-msg"></span>
-  </div>
-  <hr />
   <h4 class="set-group">功能插件</h4>
   <p class="hint">功能插件能给程序加页面、主页卡片、顶栏按钮和定时任务（例如随机点名、叫号统计、静默时段）。
     安装、启用、改设置需要管理员权限；普通老师可以直接使用已启用的插件。</p>
@@ -218,6 +189,6 @@
     <span class="hint" id="save-msg"></span>
   </div>
 </div>
-<script src="/static/settings.js?v=20261126a"></script>
+<script src="/static/settings.js?v=20261127a"></script>
 </body>
 </html>
