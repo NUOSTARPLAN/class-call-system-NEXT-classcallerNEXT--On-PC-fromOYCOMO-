@@ -777,6 +777,11 @@ PluginPermissionError: 插件 <id> 没有声明权限 <perm>（在 plugin.json �
 | 禁用 | `enabled=False` 并写状态；钩子不跑、按钮/卡片不出现、`/x/<id>/...` 一律 404（包括静态资源）。**代码仍在内存里**，`register()` 不会重跑 | 管理页开关；`disable(pid)`；连续出错 20 次自动禁用 |
 | 卸载 | 先 disable，再 `unload()`（如果 `main.py` 导出了 `unregister(ctx)` 会调用它），从 `sys.modules` 移除，删插件目录，清 `plugins_state.json` 里的条目；`plugin_data/` 默认保留 | 管理页「🗑 卸载」；`uninstall(pid, purge_data=False)` |
 
+> **启动即导入**：`bootstrap()` 会把**所有**发现到的功能插件都 `import` 一遍（不管启用与否），
+> 因为 Flask 3 不允许在第一个请求之后 `register_blueprint`。所以「禁用」只保证不会调用它的
+> 钩子/卡片/按钮/定时任务、它的 `/x/<id>/` 返回 404，**不保证 import 期的顶层代码没执行**。
+> 想彻底不执行，只能卸载。
+
 状态文件 `data/plugins_state.json` 每个插件一条：
 
 ```json
@@ -814,7 +819,7 @@ PluginPermissionError: 插件 <id> 没有声明权限 <perm>（在 plugin.json �
 
 ## 9. 测试
 
-仓库里已经有一套完整测试：`tests/test_plugins.py`（76 个用例，7 组：清单校验 / 发现 / 设置 /
+仓库里已经有一套完整测试：`tests/test_plugins.py`（77 个用例，7 组：清单校验 / 发现 / 设置 /
 生命周期 / 界面 / 安装 / 市场，全部在临时目录里跑，不碰真实 `data/`）。跑法：
 
 ```
