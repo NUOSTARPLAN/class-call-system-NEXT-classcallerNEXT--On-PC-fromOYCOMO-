@@ -18,3 +18,6 @@
 打开Filemap失败: Local\sgime_skin.v9.filemap.sogouime6125daf7787
 [27352:26124:1128/194758.777:WARNING:t_skinfilemap.cpp(70)] SGRenderLog:CheckUpdate finish: old version:1
 [27352:26124:1128/194758.777:WARNING:t_skinfilemap.cpp(72)] SGRenderLog:CheckUpdate finish: new version:9
+[17812:9000:1128/195506.889:WARNING:t_skinfilemap.cpp(68)] SGRenderLog:CheckUpdate newMem.OpenMem Suc, szNewMem:Local\sgime_skin.v9.filemap.sogouime
+[17812:9000:1128/195506.889:WARNING:t_skinfilemap.cpp(70)] SGRenderLog:CheckUpdate finish: old version:1
+[17812:9000:1128/195506.889:WARNING:t_skinfilemap.cpp(72)] SGRenderLog:CheckUpdate finish: new version:9
