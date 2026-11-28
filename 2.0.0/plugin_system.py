@@ -1823,6 +1823,7 @@ def _boot_payload(logged_in, is_admin, page=""):
         "is_admin": bool(is_admin),
         "nav": nav_items(is_admin) if logged_in else [],
         "page": page,
+        "app_version": app_version(),
     }
     has_widgets = bool(logged_in and widget_items(page or "index", is_admin))
     payload["has_widgets"] = has_widgets

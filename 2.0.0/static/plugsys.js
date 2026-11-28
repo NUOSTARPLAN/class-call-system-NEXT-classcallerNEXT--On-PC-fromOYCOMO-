@@ -120,8 +120,17 @@
     }).catch(function () { /* 插件卡片失败不影响主页面 */ });
   }
 
+  // 上游把抽屉底部的版本号写死在模板里，升级后会过期；这里用真实版本覆盖
+  function fixDrawerFooter() {
+    var foot = document.querySelector("#app-drawer .drawer-foot");
+    if (foot && boot.app_version) {
+      foot.textContent = "版本 " + boot.app_version;
+    }
+  }
+
   function start() {
     addNav();
+    fixDrawerFooter();
     loadWidgets();
   }
 

@@ -496,8 +496,6 @@
     });
   })();
 })();
-})();
-
 /* ---------- 界面主题（插件系统，见后端 theme.py） ---------- */
   (function themePanel() {
     const grid = $("theme-grid");
@@ -617,3 +615,4 @@
     if (fileInput) fileInput.addEventListener("change", (e) => importZip(e.target.files[0]));
     load();
   })();
+})();
