@@ -31,6 +31,9 @@
   function addNav() {
     var box = bar();
     if (!box || !boot.logged_in) { return; }
+    // 监控/远程控制是全屏任务页，别往顶栏塞插件按钮（手机上会挤掉主操作）
+    var path = (location.pathname || "").replace(/\/+$/, "") || "/";
+    if (path === "/monitor" || path === "/remote") { return; }
     var items = boot.nav || [];
     items.forEach(function (item) {
       if (!item || !item.url) { return; }
