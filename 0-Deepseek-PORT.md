@@ -78,7 +78,7 @@
 | **设置页 UI** | `templates/settings_personal.html` + `static/settings.js` | 「界面主题」区块：卡片式选择 + 导入 zip + 删除自定义主题（内联 CSS 与页面风格一致） |
 | **课程表悬浮窗** | `2.0.0/coursetable.py`（v1.1.0）+ `.bat` + `COURSETABLE.md` + `screenshots/` | 独立模块，零改动可用（配色会自动跟随 `theme`） |
 | **start.bat 修复** | 根目录 `start.bat` | 三级查找 `<版本>/app.py` → 根 `app.py` → 任意 `*\app.py`；Python 优先级 `python\` → `.venv\` → PATH |
-| **功能插件系统** | `2.0.0/plugin_system.py` + `plugins/`（5 内置 + `catalog/` 市场） + `templates/plugins*.html` + `static/plugsys.*` + `static/plugins-page.js` | 与 `.000` 同一份实现；`app.py` 只做 9 处接线（见下） |
+| **功能插件系统** | `2.0.0/plugin_system.py` + `plugins/`（5 内置 + `catalog/` 市场） + `templates/plugins*.html` + `static/plugsys.*` + `static/plugins-page.js` | 与 `.000` 同一份实现；`app.py` 只做 10 处接线（见下） |
 | **测试** | `tests/test_theme.py`（41 例）、`tests/test_coursetable.py`（43 例）、`tests/test_plugins.py`（77 例） | 适配了上游"无内置管理员"：测试自己建 `theme_admin` / `first_admin()` |
 
 **没有移植**：旧 fork 里 `index.html` 的设置弹窗（上游已改子页）、其余 9 个测试文件（针对旧结构，上游用 `build/qa_*.py` 覆盖同类行为）。
@@ -134,6 +134,23 @@
 | `GET /x/random-picker/` | 200 |
 | `GET /x/random-picker/state` | 200 |
 | `GET /` | 200，顶栏出现「随机点名 / 叫号统计」 |
+
+---
+
+### 3.2 图标（v1 鲸 + 信号弧）
+
+`2.0.0/static/icon.svg` / `icon.png`（192）/ `icon-512.png` / `favicon.ico`（16–256 多尺寸）
+已替换为 `icon-proposals/v1-whale-signal-arc`（在 `.000` 里设计方案，两边同步应用）；
+并删掉 `data/icon.ico` 让 `desktop.py` 从新 `icon.png` 重新生成托盘图标。
+安装器与桌面快捷方式引用的是 `data/icon.ico`，因此首次启动后自动跟着换。
+
+### 3.3 OTA 升级演练（版本目录切换，不联网）
+
+| 步骤 | 结果 |
+|---|---|
+| `version.json` 改 `2.0.37-sim` + 复制一份 `2.0.37-sim/` | `start.bat check` 指向新目录 |
+| 新目录启动（共享 `data/`） | 6 插件全加载；内置来自新目录、市场插件仍来自 `data/plugins`；设置/开关保留；插件页面 200 |
+| 切回 `2.0.36`、删模拟目录 | `start.bat check` 回到 `2.0.0\app.py` |
 
 ---
 

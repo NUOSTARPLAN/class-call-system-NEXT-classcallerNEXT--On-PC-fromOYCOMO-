@@ -1140,3 +1140,7 @@ python -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()
 | `校验失败：文件 SHA-256 与市场记录不一致` | `sha256` 不对 | 重新算并更新 |
 | `内置插件不能卸载（可以禁用）` | 卸载的是 `2.0.0/plugins/` 里的插件 | 用禁用代替 |
 | `只能卸载 data/plugins 下的插件` | 同上（路径保护） | 同上 |
+
+
+> 市场注册表：`GET/POST /api/plugins/registry`（管理员）读写配置项 `plugin_registry_url`，
+> 只接受 `http(s)://`，保存后清空市场缓存并按需重新拉取。

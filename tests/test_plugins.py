@@ -809,6 +809,48 @@ class InstallTest(Base):
 # ---------------------------------------------------------------------------
 # 7) 市场
 # ---------------------------------------------------------------------------
+class RegistryTest(Base):
+    """远程注册表地址（/api/plugins/registry）——只存配置，不联网。"""
+
+    def test_default_empty(self):
+        app = self.box.build_app()
+        data = app.test_client().get("/api/plugins/registry").get_json()
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["url"], "")
+
+    def test_save_and_read(self):
+        app = self.box.build_app()
+        c = app.test_client()
+        r = c.post("/api/plugins/registry",
+                   json={"url": "https://example.com/plugins.json"})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(self.box.config.get("plugin_registry_url"),
+                         "https://example.com/plugins.json")
+        self.assertEqual(c.get("/api/plugins/registry").get_json()["url"],
+                         "https://example.com/plugins.json")
+
+    def test_reject_bad_url(self):
+        app = self.box.build_app()
+        c = app.test_client()
+        for bad in ("ftp://x/y.json", "example.com/list.json", "javascript:alert(1)"):
+            r = c.post("/api/plugins/registry", json={"url": bad})
+            self.assertEqual(r.status_code, 400, bad)
+        self.assertEqual(self.box.config.get("plugin_registry_url", ""), "")
+
+    def test_clear(self):
+        app = self.box.build_app()
+        c = app.test_client()
+        c.post("/api/plugins/registry", json={"url": "https://a.example/x.json"})
+        c.post("/api/plugins/registry", json={"url": ""})
+        self.assertEqual(self.box.config.get("plugin_registry_url", "x"), "")
+
+    def test_requires_admin(self):
+        app = self.box.build_app(admin=False)
+        r = app.test_client().post("/api/plugins/registry",
+                                   json={"url": "https://a.example/x.json"})
+        self.assertEqual(r.status_code, 403)
+
+
 class CatalogTest(Base):
 
     def setUp(self):

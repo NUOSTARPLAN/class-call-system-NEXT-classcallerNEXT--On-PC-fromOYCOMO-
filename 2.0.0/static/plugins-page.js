@@ -453,6 +453,30 @@
   }
 
   // ---------------------------------------------------------------- 市场
+  function loadRegistry() {
+    return api("/api/plugins/registry").then(function (data) {
+      var input = $("#pl-registry");
+      if (input && data && data.ok) { input.value = data.url || ""; }
+    });
+  }
+
+  function saveRegistry() {
+    var input = $("#pl-registry");
+    if (!input) { return; }
+    var btn = $("#pl-registry-save");
+    if (btn) { btn.disabled = true; }
+    api("/api/plugins/registry", { json: { url: input.value.trim() } })
+      .then(function (data) {
+        if (btn) { btn.disabled = false; }
+        if (!data || !data.ok) {
+          toast((data && data.error) || "保存注册表失败", false);
+          return;
+        }
+        toast(data.url ? "已启用远程注册表" : "已清空注册表（只用本地市场）", true);
+        loadCatalog(false);
+      });
+  }
+
   function loadCatalog(refresh) {
     var url = "/api/plugins/catalog" + (refresh ? "?refresh=1" : "");
     api(url).then(function (data) {
@@ -565,6 +589,14 @@
     if (catRefresh) {
       catRefresh.addEventListener("click", function () { loadCatalog(true); });
     }
+    var regSave = $("#pl-registry-save");
+    if (regSave) { regSave.addEventListener("click", saveRegistry); }
+    var regInput = $("#pl-registry");
+    if (regInput) {
+      regInput.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter") { ev.preventDefault(); saveRegistry(); }
+      });
+    }
     var restart = $("#pl-restart");
     if (restart) {
       restart.addEventListener("click", function () {
@@ -587,6 +619,7 @@
       }
     } catch (e) { /* 忽略 */ }
     loadList();
+    loadRegistry();
     loadCatalog();
   });
 })();

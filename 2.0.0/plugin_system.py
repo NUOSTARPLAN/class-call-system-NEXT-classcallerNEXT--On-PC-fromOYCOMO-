@@ -2499,6 +2499,34 @@ def api_plugins_install():
     return jsonify({"ok": True, "result": result, "plugin": plugin_info(result["id"])})
 
 
+@plugin_bp.route("/api/plugins/registry", methods=["GET", "POST"])
+def api_plugins_registry():
+    """插件市场远程注册表地址（管理员）。
+
+    为空时只用随程序发布的 `2.0.0/plugins/catalog.json`；填了 http(s) 地址会额外拉取，
+    与本地条目合并（同 id 以本地为准）。注册表属于出站请求，只在管理员显式操作时发生。
+    """
+    user, err = _admin_json()
+    if err:
+        return err
+    cfg = dict(_host_call("get_config") or {})
+    if request.method == "GET":
+        return jsonify({"ok": True, "url": str(cfg.get("plugin_registry_url") or "")})
+    data = request.get_json(silent=True) or {}
+    url = str(data.get("url") or "").strip()
+    if url and not re.match(r"^https?://", url, re.I):
+        return jsonify({"ok": False,
+                        "error": "注册表地址必须以 http:// 或 https:// 开头"}), 400
+    if len(url) > 300:
+        return jsonify({"ok": False, "error": "地址太长（最多 300 字符）"}), 400
+    cfg["plugin_registry_url"] = url
+    _host_call("save_config", cfg)
+    _catalog_cache.update(at=0.0, items=None)
+    _audit(user, "plugin_registry",
+           "设置插件市场注册表：%s" % (url or "(清空)"), "registry")
+    return jsonify({"ok": True, "url": url, "items": catalog(refresh=True)})
+
+
 @plugin_bp.route("/x/<pid>/_assets/<path:rel>")
 def api_plugin_asset(pid, rel):
     """插件自带的静态资源（css/js/图片）。"""

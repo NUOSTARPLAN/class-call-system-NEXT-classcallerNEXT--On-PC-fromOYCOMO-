@@ -122,6 +122,8 @@ DEFAULT_CONFIG = {
     "api_rate_limit": 60,           # 通用接口限速：每 (IP,路径组) 每分钟次数，0=关闭
     "call_min_interval": 2.0,       # 叫号最小间隔（秒），0=不限制
     "theme": "",                    # 界面主题（插件 id，空=原生）；见 theme.py
+    # 插件市场远程注册表（可选）：空 = 只用本地 catalog.json；填 https 地址则额外拉取
+    "plugin_registry_url": "",
 }
 
 try:

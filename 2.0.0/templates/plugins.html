@@ -97,6 +97,11 @@ main.page-wrap .btn[disabled] { opacity: .5 !important; }
 .pl-empty { padding: 18px; text-align: center; color: #64748b; }
 .pl-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .hidden-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.pl-reg-input {
+  flex: 1 1 240px; min-width: 180px; max-width: 420px; padding: 6px 10px;
+  border-radius: 9px; border: 1px solid #d7dee9; background: #fff;
+  color: #16213a; font-size: 12.5px;
+}
 
 /* 弹窗表单 */
 .pl-modal-body { max-height: 62vh; overflow: auto; }
@@ -154,6 +159,9 @@ main.page-wrap .btn[disabled] { opacity: .5 !important; }
     <div class="panel-head">
       <h2>插件市场</h2>
       <div class="pl-tools">
+        <input id="pl-registry" class="pl-reg-input" maxlength="300"
+               placeholder="远程注册表 URL（可选，留空只用本地 catalog.json）">
+        <button id="pl-registry-save" class="btn small">保存</button>
         <button id="pl-cat-refresh" class="btn ghost small">🔄 刷新市场</button>
       </div>
     </div>
