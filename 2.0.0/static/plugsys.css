@@ -31,3 +31,22 @@ body.fs .plugin-widgets { display: none; }
   width: 22px; flex: none; text-align: center; font-size: 16px; line-height: 1;
 }
 .pls-app-item .pls-ico { font-family: "Segoe UI Emoji", "Apple Color Emoji", sans-serif; }
+
+/* ---- 2.0.37 应用抽屉：修正"浅底白字" ----
+   上游的 .app-item.active / :hover 用浅色背景（#e8f0ff / #f2f6ff），
+   但深色主题会把 .app-item 的文字设成白色，高亮项就成了白底白字。
+   这里只改这两个状态的前景色，正常项仍跟随主题。 */
+.app-item.active,
+.app-item.active .pls-label,
+.app-item.active .ic,
+.app-item.active .pls-ico {
+  color: #1b47b8 !important;
+  stroke: #1b47b8;
+}
+.app-item:hover,
+.app-item:hover .pls-label,
+.app-item:hover .ic {
+  color: #1d2437 !important;
+  stroke: #2a5bd7;
+}
+.app-item:active { color: #1d2437 !important; }

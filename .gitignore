@@ -11,3 +11,7 @@ __pycache__/
 # 本地杂项
 Thumbs.db
 Desktop.ini
+
+# 运行期日志（app.py 全局 error.log 等）
+*.log
+2.0.0/debug.log

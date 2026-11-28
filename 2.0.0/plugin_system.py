@@ -1829,11 +1829,20 @@ def _boot_payload(logged_in, is_admin, page=""):
     return payload
 
 
+def _static_ver(name):
+    """给 /static/plugsys.* 加 mtime 版本号，改完 CSS/JS 用户刷新就能拿到。"""
+    try:
+        return str(int(os.path.getmtime(os.path.join(BASE_DIR, "static", name))))
+    except Exception:
+        return "0"
+
+
 def inject_assets(html, logged_in=False, is_admin=False, page="", nonce=""):
     """把插件系统的前端资源与启动配置插进 <head>；幂等。"""
     if not html or _MARK in html:
         return html
-    parts = ['<link rel="stylesheet" href="%s" %s>' % (_PLUGSYS_CSS, _MARK)]
+    parts = ['<link rel="stylesheet" href="%s?v=%s" %s>'
+             % (_PLUGSYS_CSS, _static_ver("plugsys.css"), _MARK)]
     if logged_in:
         for rt in list(_runtimes.values()):
             if not rt.enabled or not rt.loaded:
@@ -1844,7 +1853,8 @@ def inject_assets(html, logged_in=False, is_admin=False, page="", nonce=""):
                          ensure_ascii=False).replace("</", "<\\/")
     parts.append('<script type="application/json" id="plugsys-boot">%s</script>'
                  % payload)
-    parts.append('<script src="%s" defer></script>' % _PLUGSYS_JS)
+    parts.append('<script src="%s?v=%s" defer></script>'
+                 % (_PLUGSYS_JS, _static_ver("plugsys.js")))
     if logged_in:
         for rt in list(_runtimes.values()):
             if not rt.enabled or not rt.loaded:
