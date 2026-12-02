@@ -496,6 +496,219 @@
     });
   })();
 })();
+
+/* ---------- 版本与回退 + 数据备份（设置 · 监控和远控页） ---------- */
+(function () {
+  const el = (id) => document.getElementById(id);
+  if (!el("rb-current")) return;          // 只在「监控和远控」设置页初始化
+
+  const jget = (u) => fetch(u, { credentials: "same-origin" }).then((r) => r.json());
+  const jpost = (u, b) => fetch(u, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    credentials: "same-origin", body: JSON.stringify(b || {}),
+  }).then((r) => r.json());
+
+  function msg(text, kind) {
+    const box = el("rb-msg");
+    if (!box) return;
+    box.textContent = text || "";
+    box.style.color = kind === "err" ? "#b3261e" : (kind === "ok" ? "#12805c" : "#6b7590");
+  }
+
+  function bmsg(text, kind) {
+    const box = el("backup-msg");
+    if (!box) return;
+    box.textContent = text || "";
+    box.style.color = kind === "err" ? "#b3261e" : (kind === "ok" ? "#12805c" : "#6b7590");
+  }
+
+  function fmtSize(n) {
+    n = Number(n || 0);
+    if (n >= 1048576) return (n / 1048576).toFixed(1) + " MB";
+    if (n >= 1024) return Math.round(n / 1024) + " KB";
+    return n + " B";
+  }
+
+  function fmtTime(ts) {
+    if (!ts) return "";
+    const d = new Date(ts * 1000);
+    const p = (x) => (x < 10 ? "0" + x : "" + x);
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " +
+      p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+  }
+
+  /* ---------- 版本与回退 ---------- */
+  async function refreshRollback() {
+    let d;
+    try { d = await jget("/api/update/rollback/status"); } catch (e) {
+      msg("读取版本信息失败：" + e.message, "err");
+      return;
+    }
+    if (d && d.ok === false) { msg(d.error || "读取版本信息失败", "err"); return; }
+    const cur = (d && d.current) || "—";
+    const prev = (d && d.previous) || "";
+    const curEl = el("rb-current"), prevEl = el("rb-previous");
+    if (curEl) curEl.textContent = cur;
+    if (prevEl) prevEl.textContent = prev || "无";
+
+    const last = d && d.last_rollback;
+    const lastEl = el("rb-last");
+    if (lastEl && last && last.to) {
+      lastEl.style.display = "";
+      lastEl.style.color = last.auto === false ? "#6b7590" : "#b45309";
+      lastEl.textContent = (last.auto === false ? "上次手动回退：" : "上次自动回退：") +
+        (last.from || "?") + " → " + (last.to || "?") +
+        (last.time ? "（" + last.time + "）" : "") +
+        (last.reason ? "，" + last.reason : "");
+    } else if (lastEl) {
+      lastEl.style.display = "none";
+    }
+
+    const box = el("rb-versions");
+    if (!box) return;
+    const list = (d && d.versions) || [];
+    const others = list.filter((v) => !v.current);
+    if (!others.length) {
+      box.textContent = "暂无可回退的其它版本。";
+      return;
+    }
+    box.textContent = "";
+    others.forEach((v) => {
+      const row = document.createElement("div");
+      row.style.cssText = "display:flex;align-items:center;gap:10px;margin:6px 0";
+      const name = document.createElement("span");
+      name.textContent = v.version;
+      name.style.cssText = "font-family:Consolas,monospace";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn";
+      btn.textContent = "回退到 " + v.version;
+      btn.style.cssText = "padding:5px 11px;font-size:12.5px";
+      btn.addEventListener("click", async () => {
+        if (!confirm("确定回退到版本 " + v.version + " 吗？\n\n切换后需要重启程序才生效，data/ 里的数据不受影响。")) return;
+        btn.disabled = true;
+        try {
+          const r = await jpost("/api/update/rollback", { to: v.version });
+          if (!r.ok) { msg(r.error || "回退失败", "err"); return; }
+          msg("已切换，请重启程序", "ok");
+          refreshRollback();
+        } catch (e) {
+          msg("回退失败：" + e.message, "err");
+        } finally {
+          btn.disabled = false;
+        }
+      });
+      row.appendChild(name);
+      row.appendChild(btn);
+      box.appendChild(row);
+    });
+  }
+
+  /* ---------- 数据备份 ---------- */
+  async function refreshBackups() {
+    const box = el("backup-list");
+    if (!box) return;
+    let d;
+    try { d = await jget("/api/backup/list"); } catch (e) {
+      box.textContent = "读取备份列表失败：" + e.message;
+      return;
+    }
+    if (!d || d.ok === false) {
+      box.textContent = (d && d.error) || "读取备份列表失败";
+      return;
+    }
+    const list = d.backups || [];
+    if (!list.length) {
+      box.textContent = "还没有备份，点「立即备份」生成第一份。";
+      return;
+    }
+    box.textContent = "";
+    list.forEach((it) => {
+      const row = document.createElement("div");
+      row.style.cssText = "display:flex;align-items:center;gap:10px;margin:6px 0;" +
+        "padding:6px 8px;border:1px solid #eef2f9;border-radius:9px";
+      const name = document.createElement("span");
+      name.textContent = it.name;
+      name.style.cssText = "font-family:Consolas,monospace;font-size:12.5px;flex:1;min-width:0;" +
+        "overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
+      const meta = document.createElement("span");
+      meta.style.cssText = "color:#6b7590;font-size:12px;white-space:nowrap";
+      meta.textContent = fmtSize(it.size) + " · " + fmtTime(it.mtime);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn";
+      btn.textContent = "恢复";
+      btn.style.cssText = "padding:5px 11px;font-size:12.5px";
+      btn.addEventListener("click", async () => {
+        if (!confirm("确定用备份 " + it.name + " 恢复数据吗？\n\n" +
+                     "当前数据会先自动备份一份，恢复将在下次启动程序时执行。")) return;
+        btn.disabled = true;
+        try {
+          const r = await jpost("/api/backup/restore", { name: it.name });
+          if (!r.ok) { bmsg(r.error || "恢复失败", "err"); return; }
+          bmsg("已安排恢复，请重启程序（当前数据已备份为 " + (r.pre || "pre-restore") + "）", "ok");
+          refreshBackups();
+        } catch (e) {
+          bmsg("恢复失败：" + e.message, "err");
+        } finally {
+          btn.disabled = false;
+        }
+      });
+      row.appendChild(name);
+      row.appendChild(meta);
+      row.appendChild(btn);
+      box.appendChild(row);
+    });
+  }
+
+  if (el("btn-backup-now")) el("btn-backup-now").addEventListener("click", async () => {
+    const btn = el("btn-backup-now");
+    btn.disabled = true;
+    bmsg("正在备份…");
+    try {
+      const r = await jpost("/api/backup/create", {});
+      if (!r.ok) { bmsg(r.error || "备份失败", "err"); return; }
+      bmsg("已创建备份：" + r.name, "ok");
+      refreshBackups();
+    } catch (e) {
+      bmsg("备份失败：" + e.message, "err");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  if (el("btn-backup-export")) el("btn-backup-export").addEventListener("click", async () => {
+    const btn = el("btn-backup-export");
+    btn.disabled = true;
+    bmsg("正在生成整包，请稍候…");
+    try {
+      const res = await fetch("/api/backup/export", { credentials: "same-origin" });
+      if (!res.ok) {
+        let e = {};
+        try { e = await res.json(); } catch (x) { /* 忽略 */ }
+        bmsg(e.error || ("导出失败 " + res.status), "err");
+        return;
+      }
+      const blob = await res.blob();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "班级叫号器-数据-" + fmtTime(Date.now() / 1000).replace(/[-: ]/g, "") + ".zip";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      bmsg("已生成整包，浏览器开始下载", "ok");
+    } catch (e) {
+      bmsg("导出失败：" + e.message, "err");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  refreshRollback();
+  refreshBackups();
+})();
+
 /* ---------- 界面主题（插件系统，见后端 theme.py） ---------- */
   (function themePanel() {
     const grid = $("theme-grid");

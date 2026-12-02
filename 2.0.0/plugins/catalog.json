@@ -19,7 +19,8 @@
       "file": "plugins/catalog/bell-schedule-1.0.0.zip",
       "sha256": "47a71a398640ee428b35c5c229d671f8014287dc0886d7abeab991d89a536660",
       "size": 7174,
-      "homepage": ""
+      "homepage": "",
+      "notes": "首个版本：今日节次、上课/课间状态、距下课倒计时，主页卡片同步显示。"
     },
     {
       "id": "daily-quote",
@@ -38,7 +39,8 @@
       "file": "plugins/catalog/daily-quote-1.0.0.zip",
       "sha256": "c68684cd1441e9cc7dfdf88ff1dba25fb50c7b06293c2cff7ca6229b8c7f8973",
       "size": 3546,
-      "homepage": ""
+      "homepage": "",
+      "notes": "首个版本：按日期选一句语录，可显示日期与「第 N 周」。"
     }
   ]
 }

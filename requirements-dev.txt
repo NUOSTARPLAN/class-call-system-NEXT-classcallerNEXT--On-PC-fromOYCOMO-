@@ -1,0 +1,5 @@
+# 开发/CI 工具依赖（运行期依赖见 2.0.0/requirements.txt，两者不要混用）
+# 安装：pip install -r requirements-dev.txt
+
+ruff>=0.6,<1.0        # 静态检查 / 格式化：ruff check .（配置文件 ruff.toml）
+pre-commit>=3.0       # 提交前钩子：pre-commit install（配置见 .pre-commit-config.yaml）

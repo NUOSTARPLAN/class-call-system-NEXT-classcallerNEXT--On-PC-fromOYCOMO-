@@ -182,6 +182,7 @@ body.fs .plugin-widgets { display: none; }
     <button class="app-item" data-target="btn-files"><svg class="ic"><use href="#ic-files"/></svg><span>文件传输</span></button>
     <button class="app-item" data-target="btn-remote"><svg class="ic"><use href="#ic-remote"/></svg><span>手机远控</span></button>
     <button class="app-item" data-target="btn-admin"><svg class="ic"><use href="#ic-admin"/></svg><span>管理员后台</span></button>
+    <a class="app-item" href="/help"><svg class="ic"><use href="#ic-spark"/></svg><span>使用说明</span></a>
     <button id="btn-update" class="app-item"><svg class="ic"><use href="#ic-upload"/></svg><span>软件更新</span></button>
     <div class="drawer-sep"></div>
     <a class="app-item" href="/settings/personal"><svg class="ic"><use href="#ic-personal"/></svg><span>个性化</span></a>
@@ -189,7 +190,7 @@ body.fs .plugin-widgets { display: none; }
     <a class="app-item" href="/settings/control"><svg class="ic"><use href="#ic-control"/></svg><span>监控和远控</span></a>
     <a class="app-item" href="/settings/tunnel"><svg class="ic"><use href="#ic-tunnel"/></svg><span>内网穿透</span></a>
   </div>
-  <div class="drawer-foot">版本 2.0.36 · 构建 2026-11-26 19:21</div>
+  <div class="drawer-foot">版本 {{ app_version }} · 构建 {{ app_build }}</div>
 </aside>
 <header class="topbar">
   <button id="btn-apps" class="btn ghost icon-only" title="应用列表" aria-label="应用列表">

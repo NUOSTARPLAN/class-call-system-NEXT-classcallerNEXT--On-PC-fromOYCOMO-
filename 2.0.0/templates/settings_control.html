@@ -152,14 +152,37 @@
       <p class="hint">「自动」会用 Windows 多点触摸 API 注入真实触点（支持双指手势），
         注入失败时自动退回鼠标，保证一定能点。</p>
 
-      <!-- ---------------- 内网穿透 ---------------- -->
+      <!-- ---------------- 版本与回退 ---------------- -->
       <hr style="margin:18px 0;border:none;border-top:1px solid #e5e7eb" />
+      <h4 class="set-group">版本与回退</h4>
+      <div class="form-grid">
+        <label>当前版本 <span id="rb-current" class="badge">—</span></label>
+        <label>上一版本 <span id="rb-previous" class="badge">—</span></label>
+      </div>
+      <p class="hint" id="rb-last" style="display:none"></p>
+      <div id="rb-versions" class="hint" style="margin:6px 0">正在读取版本信息…</div>
+      <p class="hint">回退只切换版本目录，不会动 data/ 里的数据；切换后需要重启程序才生效。</p>
+      <p class="hint" id="rb-msg" style="min-height:18px"></p>
+
+      <!-- ---------------- 数据备份 ---------------- -->
+      <hr style="margin:18px 0;border:none;border-top:1px solid #e5e7eb" />
+      <h4 class="set-group">数据备份</h4>
+      <div class="form-grid">
+        <label>自动备份 <span class="badge ok">每天一次 · 保留最近 3 份</span></label>
+        <div style="display:flex;gap:8px;align-items:flex-end">
+          <button type="button" id="btn-backup-now" class="btn primary">立即备份</button>
+          <button type="button" id="btn-backup-export" class="btn">导出整包</button>
+        </div>
+      </div>
+      <div id="backup-list" class="hint" style="margin:6px 0">正在读取备份列表…</div>
+      <p class="hint">恢复前会自动备份当前数据；恢复操作在下次启动程序时执行，完成后会提示。</p>
+      <p class="hint" id="backup-msg" style="min-height:18px"></p>
   </div>
   <div class="sub-save">
     <button class="btn primary" id="btn-save-settings">保存设置</button>
     <span class="hint" id="save-msg"></span>
   </div>
 </div>
-<script src="/static/settings.js?v=20261127a"></script>
+<script src="/static/settings.js?v=20261202a"></script>
 </body>
 </html>

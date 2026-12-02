@@ -691,6 +691,10 @@ def _do_prepare(info=None, zip_path=None, channel=None):
             _close_desktop_window()
             return False
 
+        # 更新开始前先写回滚点：万一下载完装到一半断电，启动时也能知道要回哪去
+        if new_version:
+            _record_rollback(new_version, prepared=True)
+
         _toast("正在后台下载 %s 更新包，下载完需要你确认安装（点这里看进度）"
                % (new_version or ""))
         _set(running=True, stage="start", percent=0,
@@ -923,10 +927,16 @@ def _do_install():
             _close_desktop_window()
             return False
 
-        # 3) 切换版本
+        # 3) 切换版本：先记录回滚点，再改 version.json
         _set(running=True, stage="final", percent=99, version=version,
              detail="正在安装 %s…" % version)
-        _update_version_file(version)
+        _record_rollback(version, prepared=True)
+        try:
+            _update_version_file(version)
+        except Exception:
+            _drop_rollback_record()
+            raise
+        _confirm_rollback_record()
         _clear_prepared()
 
         _set(stage="done", percent=100, running=False,
@@ -1192,3 +1202,387 @@ def maybe_auto_update():
             print("[OTA] 自动检查失败:", exc)
 
     threading.Thread(target=work, daemon=True, name="ota-auto").start()
+
+
+# ---------------------------------------------------------------------------
+# OTA 回滚与启动健康检查
+#
+# 流程：
+#   1) 安装新版本前 -> 写 data/update/rollback.json（from/to/旧目录/时间）
+#   2) 新版本启动成功 -> 主程序调用 mark_boot_ok() 写 boot_ok.json
+#   3) 每次启动 -> 主程序调用 check_boot_health()：有 rollback.json 但没有
+#      boot_ok.json 就累加 boot_fail.count；连续 3 次失败则把 version.json
+#      改回旧版本，并写 last_rollback.json 供界面提示
+# ---------------------------------------------------------------------------
+BOOT_FAIL_LIMIT = 3          # 连续启动失败达到这个次数就自动回退
+
+
+def _update_dir():
+    """更新状态目录（data/update）：与代码目录分离，OTA 更新时不会被覆盖。"""
+    path = os.path.join(DATA_DIR, "update")
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def _read_json_file(path, default=None):
+    """安全读取 JSON 文件；不存在或格式错误时返回默认值。"""
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            return data
+    except Exception:
+        pass
+    return default if default is not None else {}
+
+
+def _write_json_file(path, data):
+    """原子写 JSON（UTF-8 + LF）：先写临时文件再替换，避免断电写坏。"""
+    folder = os.path.dirname(path)
+    if folder:
+        os.makedirs(folder, exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    os.replace(tmp, path)
+
+
+def _now_text():
+    return time.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _update_log(text):
+    """把回滚相关动作写到 data/update/rollback.log，方便排查问题。"""
+    line = "[%s] %s" % (_now_text(), text)
+    print("[更新] " + str(text))
+    try:
+        with open(os.path.join(_update_dir(), "rollback.log"), "a",
+                  encoding="utf-8", newline="\n") as f:
+            f.write(line + "\n")
+    except Exception:
+        pass
+
+
+def _boot_fail_count():
+    try:
+        with open(os.path.join(_update_dir(), "boot_fail.count"), "r",
+                  encoding="utf-8") as f:
+            return max(0, int((f.read() or "0").strip()))
+    except Exception:
+        return 0
+
+
+def _clear_boot_fail():
+    try:
+        os.remove(os.path.join(_update_dir(), "boot_fail.count"))
+    except Exception:
+        pass
+
+
+def _write_boot_fail(count):
+    try:
+        with open(os.path.join(_update_dir(), "boot_fail.count"), "w",
+                  encoding="utf-8", newline="\n") as f:
+            f.write(str(int(count)))
+    except Exception:
+        pass
+
+
+def _write_version_value(version):
+    """只改 version.json 里的 version 字段，保留其它字段。"""
+    path = os.path.join(ROOT_DIR, "version.json")
+    data = _read_json_file(path, {})
+    data["version"] = str(version or "")
+    _write_json_file(path, data)
+
+
+def _version_dir(version):
+    """校验并返回版本目录：必须是 ROOT 下直接子目录且包含 app.py。"""
+    name = str(version or "").strip()
+    if not re.match(r"^\d+(?:\.\d+)*$", name):
+        return None
+    root = os.path.abspath(ROOT_DIR)
+    path = os.path.abspath(os.path.join(root, name))
+    if os.path.dirname(path) != root:
+        return None
+    if not os.path.isdir(path) or not os.path.isfile(os.path.join(path, "app.py")):
+        return None
+    return path
+
+
+def _record_rollback(new_version, prepared=False):
+    """安装新版本前记录回滚点（from 旧版本 / to 新版本 / 旧目录 / 时间）。
+
+    prepared=True 表示只是开始下载/解压、还没真正切版本：启动检查时若发现
+    版本号仍是旧版本，就当作过期记录清掉，不能算一次启动失败。
+    同时清掉上一次的 boot_ok：否则新版本起不来时会被旧标记误判成“启动成功”。
+    """
+    old_version = _current_version()
+    old_dir = _version_dir(old_version) or os.path.abspath(BASE_DIR)
+    record = {
+        "from": old_version,
+        "to": str(new_version or ""),
+        "dir": old_dir,
+        "ts": time.time(),
+    }
+    if prepared:
+        record["prepared"] = True
+    upd = _update_dir()
+    for name in ("boot_ok.json", "boot_fail.count"):
+        try:
+            os.remove(os.path.join(upd, name))
+        except Exception:
+            pass
+    _write_json_file(os.path.join(upd, "rollback.json"), record)
+    _update_log("记录回滚点：%s -> %s（旧目录 %s）"
+                % (old_version, record["to"], old_dir))
+    return record
+
+
+def _drop_rollback_record():
+    """安装中途失败时清掉回滚点，避免下次启动误判为更新失败。"""
+    try:
+        os.remove(os.path.join(_update_dir(), "rollback.json"))
+    except Exception:
+        pass
+
+
+def _confirm_rollback_record():
+    """版本文件已切换成功：把回滚点标记为“已安装、待启动验证”。"""
+    path = os.path.join(_update_dir(), "rollback.json")
+    record = _read_json_file(path, {})
+    if not record:
+        return
+    record.pop("prepared", None)
+    _write_json_file(path, record)
+
+
+def mark_boot_ok():
+    """程序启动成功后在 data/update/boot_ok.json 写下标记。
+
+    由主程序（app.py）在启动自检全部通过后调用；同时清零启动失败计数。
+    """
+    data = {"version": _current_version(), "ts": time.time(),
+            "time": _now_text()}
+    _write_json_file(os.path.join(_update_dir(), "boot_ok.json"), data)
+    _clear_boot_fail()
+    return data
+
+
+def check_boot_health():
+    """启动时检查上次更新是否成功；连续失败 3 次则自动回退到旧版本。
+
+    返回状态字典供主程序/界面提示：
+    {"checked": True, "rolled_back": bool, "boot_fail": n, "version": ...,
+     "last_rollback": {...} 或 None}
+    """
+    upd = _update_dir()
+    rollback_path = os.path.join(upd, "rollback.json")
+    boot_ok_path = os.path.join(upd, "boot_ok.json")
+    result = {"checked": True, "rolled_back": False,
+              "boot_fail": _boot_fail_count(), "version": _current_version(),
+              "last_rollback": _read_json_file(
+                  os.path.join(upd, "last_rollback.json"), None) or None}
+    record = _read_json_file(rollback_path, {})
+    if not record:
+        _clear_boot_fail()          # 没有待验证的更新：正常启动，清零
+        result["boot_fail"] = 0
+        return result
+    if os.path.isfile(boot_ok_path):
+        _clear_boot_fail()          # 上次更新已经成功启动过
+        result["boot_fail"] = 0
+        return result
+
+    # 版本号对不上且记录标注了 prepared：说明只下载/解压，更新没真正装上，
+    # 不能算启动失败，清掉过期回滚点即可。
+    if record.get("prepared") and str(record.get("to") or "") != result["version"]:
+        _update_log("版本未变化（当前 %s，记录目标 %s），清除过期回滚点"
+                    % (result["version"], record.get("to") or ""))
+        _drop_rollback_record()
+        _clear_boot_fail()
+        result["boot_fail"] = 0
+        return result
+
+    count = _boot_fail_count() + 1
+    _write_boot_fail(count)
+    result["boot_fail"] = count
+    if count < BOOT_FAIL_LIMIT:
+        _update_log("检测到上次更新尚未成功启动（%d/%d）"
+                    % (count, BOOT_FAIL_LIMIT))
+        return result
+
+    old_version, old_dir = _rollback_target(record)
+    if not old_dir:
+        # 回滚点本身不可用：清掉记录，避免每次启动都反复计数
+        _update_log("自动回退失败：旧版本 %s 的目录无效，已清除回滚记录"
+                    % (str(record.get("from") or "") or "(空)"))
+        _drop_rollback_record()
+        _clear_boot_fail()
+        result["error"] = "回滚目录无效，无法自动回退"
+        return result
+
+    _write_version_value(old_version)
+    last = {
+        "from": str(record.get("to") or ""),
+        "to": old_version,
+        "dir": old_dir,
+        "ts": time.time(),
+        "time": _now_text(),
+        "auto": True,
+        "reason": "连续 %d 次启动失败，已自动回退" % count,
+    }
+    _write_json_file(os.path.join(upd, "last_rollback.json"), last)
+    _update_log("连续 %d 次启动失败，已自动回退：%s -> %s"
+                % (count, last["from"], last["to"]))
+    _drop_rollback_record()
+    _clear_boot_fail()
+    result.update({"rolled_back": True, "version": old_version,
+                   "boot_fail": 0, "last_rollback": last})
+    return result
+
+
+def _rollback_target(record):
+    """解析回滚目标，返回 (版本号, 目录)；不可用返回 (None, None)。
+
+    优先用 rollback.json 的 from（必须对应 ROOT 下含 app.py 的目录）；
+    开发环境下 version.json 的版本号可能还没有同名目录（直接跑 2.0.0/app.py），
+    这时退回记录里的 dir 字段，用它的目录名作为回退版本。
+    """
+    from_version = str(record.get("from") or "").strip()
+    path = _version_dir(from_version)
+    if path:
+        return from_version, path
+    raw_dir = str(record.get("dir") or "").strip()
+    if not raw_dir:
+        return None, None
+    root = os.path.abspath(ROOT_DIR)
+    path = os.path.abspath(raw_dir)
+    if os.path.dirname(path) != root:
+        return None, None
+    name = os.path.basename(path)
+    if not re.match(r"^\d+(?:\.\d+)*$", name):
+        return None, None
+    if not os.path.isdir(path) or not os.path.isfile(os.path.join(path, "app.py")):
+        return None, None
+    return name, path
+
+
+def _version_list():
+    """列出 ROOT 下所有带 app.py 的版本目录，按版本号从新到旧。"""
+    items = []
+    try:
+        names = os.listdir(ROOT_DIR)
+    except Exception:
+        names = []
+    for name in names:
+        if not re.match(r"^\d+(?:\.\d+)*$", name):
+            continue
+        path = os.path.join(ROOT_DIR, name)
+        if os.path.isdir(path) and os.path.isfile(os.path.join(path, "app.py")):
+            items.append({"version": name})
+    items.sort(key=lambda x: _parse_ver(x["version"]), reverse=True)
+    return items
+
+
+def get_rollback_status():
+    """当前版本 / 可回退版本 / 上次回退信息（供设置页和状态接口使用）。"""
+    current = _current_version()
+    upd = _update_dir()
+    record = _read_json_file(os.path.join(upd, "rollback.json"), {})
+    last = _read_json_file(os.path.join(upd, "last_rollback.json"), None)
+    # rollback.json 里的 from 只有在新版本正在运行时才算「上一版本」
+    previous = ""
+    if record and str(record.get("to") or "") == current:
+        previous = str(record.get("from") or "")
+    if not previous and last:
+        previous = str(last.get("from") or "")
+    versions = []
+    for item in _version_list():
+        item = dict(item)
+        item["current"] = item["version"] == current
+        versions.append(item)
+    # 不回传本机绝对路径：状态接口普通登录用户也能看
+    last_info = None
+    if last:
+        last_info = dict((k, v) for k, v in last.items() if k != "dir")
+    return {
+        "current": current,
+        "previous": previous or "",
+        "versions": versions,
+        "last_rollback": last_info,
+        "boot_fail": _boot_fail_count(),
+    }
+
+
+def _need_admin():
+    """管理员校验；非管理员返回可直接 return 的 403 响应。"""
+    try:
+        import login
+        user = login.current_user()
+    except Exception:
+        user = None
+    if user and user.get("is_admin"):
+        return None
+    return jsonify({"ok": False, "error": "需要管理员权限"}), 403
+
+
+def _audit_update(action, detail, target=""):
+    """写审计日志；审计失败绝不能影响回退流程。"""
+    try:
+        import accounts
+        import login
+        user = login.current_user() or {}
+        accounts.audit(action, user_id=user.get("id", ""),
+                       username=user.get("username", ""),
+                       target=target, ip=request.remote_addr or "",
+                       detail=detail)
+    except Exception:
+        pass
+
+
+@update_bp.route("/api/update/rollback/status", methods=["GET"])
+def api_update_rollback_status():
+    err = _need_auth()
+    if err:
+        return err
+    data = get_rollback_status()
+    data["ok"] = True
+    return jsonify(data)
+
+
+@update_bp.route("/api/update/rollback", methods=["POST"])
+def api_update_rollback():
+    """手动回退：只允许切到现存且含 app.py 的版本目录，重启后生效。"""
+    err = _need_auth()
+    if err:
+        return err
+    err = _need_admin()
+    if err:
+        return err
+    data = _json_body()
+    target = str(data.get("to") or "").strip()
+    path = _version_dir(target)
+    if not path:
+        return jsonify({"ok": False,
+                        "error": "只能回退到现存且包含 app.py 的版本目录"}), 400
+    current = _current_version()
+    if _parse_ver(target) == _parse_ver(current):
+        return jsonify({"ok": False, "error": "当前已经是该版本"}), 400
+
+    upd = _update_dir()
+    last = {"from": current, "to": target, "dir": path,
+            "ts": time.time(), "time": _now_text(),
+            "auto": False, "reason": "管理员手动回退"}
+    _write_version_value(target)
+    for name in ("rollback.json", "boot_ok.json", "boot_fail.count"):
+        try:
+            os.remove(os.path.join(upd, name))
+        except Exception:
+            pass
+    _write_json_file(os.path.join(upd, "last_rollback.json"), last)
+    _update_log("管理员手动回退：%s -> %s，重启后生效" % (current, target))
+    _audit_update("update_rollback", "手动回退版本：%s -> %s" % (current, target),
+                  target=target)
+    return jsonify({"ok": True, "message": "已切换，请重启程序",
+                    "current": current, "to": target, "need_restart": True})

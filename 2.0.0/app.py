@@ -55,7 +55,9 @@ import tunnel                 # 微软 Dev Tunnels（公网访问）
 import creds                  # 教室端凭据（定时拉取，免登录）
 import autologin              # 自动登录（GitHub 账号密码 → 设备码授权）
 from login import login_bp, validate_password
+import login                 # 管理员校验装饰器（/api/app/restart 等）
 import update as update_mod
+import backup                 # 数据备份/恢复（每日备份、恢复、整包导出）
 import theme                  # 主题插件（本地新增）
 import plugin_system          # 功能插件系统（本地新增）
 
@@ -182,6 +184,7 @@ app.register_blueprint(monitor_bp)
 app.register_blueprint(remote_bp)
 app.register_blueprint(fs_bp)
 app.register_blueprint(update_mod.update_bp)
+app.register_blueprint(backup.backup_bp)     # 备份/恢复/导出（仅管理员）
 app.register_blueprint(theme.theme_bp)
 app.register_blueprint(plugin_system.plugin_bp)
 
@@ -194,6 +197,23 @@ sock.route("/ws/remote/input")(ws_remote_input)   # 触控/键盘独立通道（
 
 # 生成令牌签名密钥（首次运行自动写入 config.json）
 ensure_auth_secret()
+
+# 上次「从备份恢复」若还没落地，先覆盖回去（必须在打开数据库之前）
+try:
+    _restore_r = backup.apply_pending_restore()
+    if _restore_r.get("applied"):
+        print("[备份] 已按计划恢复数据：%s" % _restore_r.get("name"))
+except Exception as _re:
+    print("[备份] 应用待恢复数据失败:", _re)
+
+# OTA 启动自检：上次更新后是否连续启动失败，达到阈值就自动回退旧版本
+try:
+    _boot_h = update_mod.check_boot_health()
+    if _boot_h.get("rolled_back"):
+        print("[更新] 启动失败 %s 次，已自动回退到 %s"
+              % (_boot_h.get("boot_fail"), _boot_h.get("version")))
+except Exception as _be:
+    print("[更新] 启动健康检查失败:", _be)
 
 # 账号与会话库（SQLite，data/app.db）；不创建任何默认账号
 accounts.init_db()
@@ -230,6 +250,15 @@ def _cc_template_nonce():
     「加载中…」永远转圈、按钮点了没反应、登录失败还一句提示都没有。
     """
     return {"csp_nonce": getattr(g, "csp_nonce", "")}
+
+
+@app.context_processor
+def _cc_app_meta():
+    """模板里统一可用的版本号（抽屉底部、帮助页脚都用它，别再写死）。"""
+    try:
+        return {"app_version": _app_version(), "app_build": _app_build()}
+    except Exception:
+        return {"app_version": "", "app_build": ""}
 
 
 @app.before_request
@@ -1704,6 +1733,15 @@ def page_settings():
     return render_template("settings.html")
 
 
+@app.route("/help")
+def page_help():
+    """教师使用手册（图文）。模板由 docs/教师使用手册 同步而来，没有就 404。"""
+    tpl = os.path.join(BASE_DIR, "templates", "help.html")
+    if not os.path.isfile(tpl):
+        return "使用手册还没打包进这个版本，请查看安装目录里的 使用说明-教师版.pdf", 404
+    return render_template("help.html")
+
+
 @app.route("/monitor")
 def page_monitor():
     return render_template("monitor.html")
@@ -2247,6 +2285,16 @@ def _app_version():
             return str(json.load(f).get("version", "2.0.0"))
     except Exception:
         return "2.0.0"
+
+
+def _app_build():
+    """构建时间：取 version.json 的修改时间（OTA 换版本时它会被改写）。"""
+    try:
+        import datetime
+        ts = os.path.getmtime(os.path.join(ROOT_DIR, "version.json"))
+        return datetime.datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M")
+    except Exception:
+        return ""
 
 
 def app_edition():
@@ -3024,6 +3072,38 @@ def api_restart():
 
     threading.Thread(target=do_restart, daemon=True, name="restart").start()
     return jsonify({"ok": True, "message": "软件正在重启，网页即将断开"})
+
+
+@app.route("/api/app/restart", methods=["POST"])
+@login.admin_required
+def api_app_restart():
+    """管理员手动重启程序（插件页“需重启生效”、版本回退后重启都用它）。
+
+    可选参数：{"version": "2.0.0"} —— 重启后运行 ROOT_DIR/<version>/app.py，
+    主要用于 OTA 回退到旧版本；不传则重启当前版本。
+    """
+    data = request.get_json(silent=True) or {}
+    version = str(data.get("version") or "").strip()
+    if version:
+        target = os.path.join(ROOT_DIR, version, "app.py")
+        if not os.path.isfile(target):
+            return jsonify({"ok": False, "error": "找不到版本目录：%s" % version}), 400
+    try:
+        user = login.current_user() or {}
+        accounts.audit("app_restart", user_id=user.get("id", ""),
+                       username=user.get("username", ""),
+                       target=version or "current",
+                       ip=request.remote_addr or "")
+    except Exception:
+        pass
+
+    def do_restart():
+        time.sleep(1.0)          # 先让响应回到浏览器，再断开重拉
+        _restart_app(version or None)
+
+    threading.Thread(target=do_restart, daemon=True, name="admin-restart").start()
+    return jsonify({"ok": True, "version": version,
+                    "message": "正在重启，约 5 秒后自动恢复"})
 
 
 @app.route("/api/calls")
@@ -4824,6 +4904,17 @@ def _main():
             splash.close()
         except Exception:
             pass
+
+    # 服务已经起来了：写“启动成功”标记（OTA 回滚靠它判断这次更新是否正常）
+    try:
+        update_mod.mark_boot_ok()
+    except Exception as _mk:
+        print("[更新] 写启动成功标记失败:", _mk)
+    # 每日数据备份（保留 3 份）
+    try:
+        backup.start_scheduler()
+    except Exception as _bs:
+        print("[备份] 定时任务启动失败:", _bs)
 
     print("=" * 46)
     print("班级叫号器已启动")

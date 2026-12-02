@@ -53,8 +53,17 @@
       "priority": 100,                    // 钩子顺序，小的先跑
       "access": "user",                   // 插件路由：user=登录即可 / admin=仅管理员
       "default_enabled": false,           // 首次发现时是否启用
-      "requires": {"app": ">=2.0.20"}     // 版本约束，不满足则拒装
+      "requires": {                       // 版本/依赖约束（可选），不满足则不启用
+        "app": ">=2.0.30",                // 主程序版本
+        "python": ">=3.10",               // Python 版本
+        "plugins": ["call-stats>=1.0.0", "quiet-hours"]   // 依赖的其他插件
+      },
+      "sha256": "…"                       // 可选：发布包 zip 或"排除自身的目录树"哈希
     }
+
+    版本约束写法见 _ver_satisfies()：>= <= > < ==（缺省 ==），可逗号组合，留空=任意。
+    已安装插件的目录树哈希用 plugins/trusted.json（build_tools/gen_plugin_trusted.py
+    生成），因为“放在目录里、又用来校验该目录”的哈希无法自洽。
 
 三、main.py
 
@@ -82,7 +91,18 @@
     连续出错超过阈值会自动禁用并在管理页标红。
   * 禁用 = 停止调用（钩子/卡片/按钮/定时任务/路由 404），代码仍在内存里；
     要彻底移除请卸载（删目录）。改代码后需要"重启软件"才对 `main.py` 生效。
+
+五、依赖、更新与重启（2.0.31 起）
+
+  * 依赖不满足的插件**不会被 import/启用**：/api/plugins/list 与 /plugins 页会
+    给出中文原因（“需要先安装 call-stats ≥1.0.0”“需要程序 ≥2.0.31，当前 2.0.30”）。
+    启动时按拓扑序加载，保证被依赖的插件先 register。
+  * GET  /api/plugins/updates    检查 catalog.json（+远程 registry）里的新版本
+    POST /api/plugins/update/<id> 校验 → 备份 → 原子替换 → 保留设置；失败回滚
+  * 已 import 的插件代码无法热替换：升级/覆盖安装后 plugin 标记 restart_required，
+    由 /api/app/restart（app.py 实现）一键重启；前端显示黄色“需重启生效”徽标。
 """
+import hashlib
 import io
 import json
 import os
@@ -189,6 +209,10 @@ def reset_caches():
             _catalog_cache.update(at=0.0, items=None)
         except NameError:
             pass
+        try:
+            _restart_flags.clear()
+        except NameError:
+            pass
 
 
 # ---------------------------------------------------------------------------
@@ -218,6 +242,7 @@ _host = {}                    # app.py 注入的回调
 _app = None                   # Flask app，bootstrap() 里赋值
 _scheduler = None             # 定时任务线程
 _stop_event = threading.Event()
+_restart_flags = {}           # id -> 中文原因：插件目录换了但内存里没有 runtime 时用它
 
 NAV_ORDER_STEP = 10
 
@@ -341,6 +366,149 @@ def _check_version(spec, current):
 
 
 # ---------------------------------------------------------------------------
+# 依赖声明里的版本约束
+#
+# 移植自 update.py 的 _parse_ver，但**不 import update.py**：那个模块有自己的
+# DATA_DIR / 全局状态，被测试或嵌入方 patch 之后会牵连插件系统；版本比较是纯
+# 函数，放在本模块更稳，也不会造成循环依赖。
+# ---------------------------------------------------------------------------
+_VER_SPEC_RE = re.compile(r"^\s*(>=|<=|==|!=|>|<|=)?\s*v?(\d+(?:\.\d+)*)\s*$")
+
+
+def _ver_nums(text):
+    """把 "2.0.31" / "v1.2" / "3.12.1rc1" 抠成数字元组；读不出来返回 ()。"""
+    nums = re.findall(r"\d+", str(text or ""))
+    return tuple(int(n) for n in nums[:4]) if nums else ()
+
+
+def _ver_cmp(a, b):
+    """比较两个版本号，返回 -1 / 0 / 1（短的一方补 0）。"""
+    left, right = _ver_nums(a), _ver_nums(b)
+    size = max(len(left), len(right), 1)
+    left = left + (0,) * (size - len(left))
+    right = right + (0,) * (size - len(right))
+    return (left > right) - (left < right)
+
+
+def _ver_gt(a, b):
+    """a 是否严格高于 b（更新检查用）。"""
+    return _ver_cmp(a, b) > 0
+
+
+def _ver_satisfies(spec, ver):
+    """判断版本 ver 是否满足约束 spec。
+
+    支持 `>=` `<=` `>` `<` `==`；不写运算符按 `==` 处理；逗号分隔多个约束时
+    必须全部满足；spec 为空（或只有逗号/空格）表示"任意版本都满足"。
+    写法不认识、版本号读不出来时一律按"不满足"处理（宁可拒绝，别放行）。
+    """
+    spec = str(spec or "").strip()
+    if not spec:
+        return True
+    if not _ver_nums(ver):
+        return False
+    for piece in re.split(r"[,，]", spec):
+        piece = piece.strip()
+        if not piece:
+            continue
+        m = _VER_SPEC_RE.match(piece)
+        if not m:
+            return False
+        op = m.group(1) or "=="
+        cmp = _ver_cmp(ver, m.group(2))
+        ok = {">=": cmp >= 0, "<=": cmp <= 0, ">": cmp > 0,
+              "<": cmp < 0, "==": cmp == 0, "!=": cmp != 0, "=": cmp == 0}[op]
+        if not ok:
+            return False
+    return True
+
+
+def _pretty_spec(spec):
+    """把 ">=1.0.0" 写成给人看的 "≥1.0.0"（提示文案用）。"""
+    text = str(spec or "").strip()
+    return (text.replace(">=", "≥").replace("<=", "≤")
+            .replace("==", "=").replace("!=", "≠"))
+
+
+def _python_version():
+    return "%d.%d.%d" % sys.version_info[:3]
+
+
+def _app_req_issue(app_req):
+    """主程序版本不满足时的中文原因：需要程序 ≥2.0.31，当前 2.0.30。"""
+    return "需要程序 %s，当前 %s" % (_pretty_spec(app_req), app_version() or "未知")
+
+
+def _py_req_issue(py_req):
+    return "需要 Python %s，当前 %s" % (_pretty_spec(py_req), _python_version())
+
+
+def _split_requirement(text):
+    """把 "call-stats>=1.0.0" 拆成 ("call-stats", ">=1.0.0")；写法不对返回 ("", "")。"""
+    m = re.match(r"^([a-z0-9][a-z0-9_-]*)\s*(.*)$", str(text or "").strip())
+    if not m:
+        return "", ""
+    return m.group(1), m.group(2).strip()
+
+
+def _spec_suffix(spec):
+    return (" " + _pretty_spec(spec)) if spec else ""
+
+
+def _dependency_issues_for(manifest, found, stack=None):
+    """算出某个清单的依赖问题（中文列表，空列表=都满足）。
+
+    * 程序版本 / Python 版本；
+    * 依赖插件未安装、清单损坏、版本不满足；
+    * 依赖插件自己也有依赖问题时算"未就绪"（递归，栈里出现过就是循环依赖）。
+    """
+    stack = list(stack or [])
+    issues = []
+    requires = (manifest or {}).get("requires") or {}
+    app_req = str(requires.get("app") or "").strip()
+    if app_req and not _ver_satisfies(app_req, app_version() or "0"):
+        issues.append(_app_req_issue(app_req))
+    py_req = str(requires.get("python") or "").strip()
+    if py_req and not _ver_satisfies(py_req, _python_version()):
+        issues.append(_py_req_issue(py_req))
+    for text in requires.get("plugins") or []:
+        dep, spec = _split_requirement(text)
+        if not dep:
+            issues.append("依赖写法不对：%r" % (text,))
+            continue
+        entry = found.get(dep)
+        if not entry:
+            issues.append("需要先安装 %s%s" % (dep, _spec_suffix(spec)))
+            continue
+        if entry.get("broken"):
+            issues.append("依赖 %s 不可用（清单有问题）" % dep)
+            continue
+        dep_version = entry["manifest"]["version"]
+        if not _ver_satisfies(spec, dep_version):
+            issues.append("需要 %s %s，当前 %s"
+                          % (dep, _pretty_spec(spec) or "任意版本", dep_version))
+            continue
+        if dep in stack:
+            issues.append("插件依赖出现循环：%s" % " → ".join(stack + [dep]))
+            continue
+        sub = _dependency_issues_for(entry["manifest"], found, stack + [dep])
+        if sub:
+            issues.append("依赖 %s 未就绪（%s）" % (dep, sub[0]))
+    return issues
+
+
+def _dependency_reports(found):
+    """id -> 依赖问题列表（发现阶段一次性算好，供 /api/plugins/list 使用）。"""
+    reports = {}
+    for pid, entry in (found or {}).items():
+        if entry.get("broken") or not entry.get("manifest"):
+            reports[pid] = []
+        else:
+            reports[pid] = _dependency_issues_for(entry["manifest"], found, [pid])
+    return reports
+
+
+# ---------------------------------------------------------------------------
 # 启用状态
 # ---------------------------------------------------------------------------
 def load_state():
@@ -379,8 +547,8 @@ def _patch_state(pid, **kw):
 
 def is_enabled(pid):
     entry = discover().get(pid)
-    if not entry or entry.get("broken"):
-        return False
+    if not entry or entry.get("broken") or entry.get("dep_issues"):
+        return False          # 依赖不满足的插件一律视为未启用
     st = state_of(pid)
     if "enabled" in st:
         return bool(st["enabled"])
@@ -424,8 +592,14 @@ def _type_of(folder, raw):
     return ptype
 
 
-def parse_manifest(folder, pid, raw=None):
-    """读并规范化 plugin.json。不合格抛 PluginError（消息可直接给用户看）。"""
+def parse_manifest(folder, pid, raw=None, strict=True):
+    """读并规范化 plugin.json。不合格抛 PluginError（消息可直接给用户看）。
+
+    strict=False（发现阶段用）：程序/Python 版本不满足时**不**抛错，只在清单里
+    留下 requires，由 discover() 算成 dep_issues，让插件"可见但不可启用"，
+    这样管理页能显示"依赖未满足：…"而不是把插件当成坏插件。安装/升级
+    （strict=True）仍然直接拒收。
+    """
     if raw is None:
         raw = _load_manifest_json(folder)
 
@@ -513,16 +687,29 @@ def parse_manifest(folder, pid, raw=None):
 
     requires = raw.get("requires") or {}
     if not isinstance(requires, dict):
-        requires = {}
+        requires = {}                 # 老清单写错类型时按"没有依赖"处理，保持兼容
     app_req = str(requires.get("app") or "").strip()
+    py_req = str(requires.get("python") or "").strip()
     plugins_req = requires.get("plugins") or []
     if isinstance(plugins_req, str):
         plugins_req = [plugins_req]
     if not isinstance(plugins_req, list):
         raise PluginError("requires.plugins 必须是数组")
-    if app_req and not _check_version(app_req, app_version() or "0"):
-        raise PluginError("需要主程序版本 %s，当前 %s"
-                          % (app_req, app_version() or "未知"))
+    dep_ids = []
+    for item in plugins_req:
+        dep, _spec = _split_requirement(item)
+        if not dep:
+            raise PluginError("requires.plugins 写法不对：%r（示例：call-stats>=1.0.0）"
+                              % (item,))
+        dep_ids.append(str(item).strip())
+    if strict:
+        if app_req and not _ver_satisfies(app_req, app_version() or "0"):
+            raise PluginError("主程序版本不满足：%s" % _app_req_issue(app_req))
+        if py_req and not _ver_satisfies(py_req, _python_version()):
+            raise PluginError("Python 版本不满足：%s" % _py_req_issue(py_req))
+    declared_sha = str(raw.get("sha256") or "").strip().lower()
+    if declared_sha and not re.match(r"^[0-9a-f]{64}$", declared_sha):
+        raise PluginError("sha256 必须是 64 位十六进制字符串")
 
     icon = _text(raw, "icon", 64, "🧩")
     return {
@@ -544,7 +731,8 @@ def parse_manifest(folder, pid, raw=None):
         "access": access,
         "priority": priority,
         "default_enabled": bool(raw.get("default_enabled", False)),
-        "requires": {"app": app_req, "plugins": [str(x) for x in plugins_req]},
+        "requires": {"app": app_req, "python": py_req, "plugins": dep_ids},
+        "sha256": declared_sha,
         "folder": os.path.abspath(folder),
         "builtin": os.path.abspath(folder).startswith(os.path.abspath(BASE_DIR) + os.sep),
     }
@@ -699,7 +887,8 @@ def discover(refresh=False):
                     raw = _load_manifest_json(folder)
                     if _type_of(folder, raw) != "feature":
                         continue          # 主题交给 theme.py，别当成坏插件
-                    manifest = parse_manifest(folder, name, raw)
+                    # 发现阶段用宽松模式：版本约束不满足不算"坏插件"，只记 dep_issues
+                    manifest = parse_manifest(folder, name, raw, strict=False)
                 except PluginError as exc:
                     found[name] = {"id": name, "folder": os.path.abspath(folder),
                                    "broken": True, "error": str(exc),
@@ -714,7 +903,13 @@ def discover(refresh=False):
                     continue                  # 主题交给 theme.py
                 found[name] = {"id": name, "folder": manifest["folder"],
                                "manifest": manifest, "broken": False,
-                               "error": "", "builtin": manifest["builtin"]}
+                               "error": "", "builtin": manifest["builtin"],
+                               "dep_issues": []}
+
+        # 依赖检查：放在整个发现结果上做，才能判断"依赖插件是否存在/版本够不够"
+        reports = _dependency_reports(found)
+        for pid, entry in found.items():
+            entry["dep_issues"] = reports.get(pid) or []
 
         _discovered = found
         # 同步 runtime：清单变了就地更新；目录被换掉/删除则丢弃
@@ -877,6 +1072,8 @@ class PluginRuntime(object):
         self.loaded = False
         self.enabled = False
         self.needs_restart = False
+        self.restart_reason = ""
+        self.loaded_version = ""      # 真正 import 进内存的那一版（磁盘可能已更新）
         self.errors = 0
         self.streak = 0
         self.last_error = ""
@@ -916,6 +1113,41 @@ def _runtime_for(pid):
         rt.enabled = is_enabled(pid)
         _runtimes[pid] = rt
     return rt
+
+
+def _mark_restart(pid, reason):
+    """标记"要重启才生效"。
+
+    插件代码已经 import 进内存时记在 runtime 上；目录被换成用户版后 runtime
+    会被 discover() 丢弃（内置→用户覆盖），这种情况退化成模块级标记。
+    """
+    reason = str(reason or "插件代码已更新，重启程序后生效")[:200]
+    rt = _runtimes.get(pid)
+    if rt is not None and rt.loaded:
+        rt.needs_restart = True
+        rt.restart_reason = reason
+        return
+    # 没加载过就不需要重启；走到这里说明调用方确认过"之前是加载过的"
+    # （例如内置插件被用户版覆盖，runtime 已经被 discover() 丢掉）。
+    with _LOCK:
+        _restart_flags[pid] = reason
+
+
+def restart_info(pid):
+    """返回 (restart_required, 中文原因)，供 /api/plugins/list 使用。"""
+    rt = _runtimes.get(pid)
+    manifest = get_manifest(pid)
+    if rt is not None:
+        if rt.needs_restart:
+            return True, rt.restart_reason or "插件代码已更新，重启程序后生效"
+        if rt.loaded and rt.loaded_version and manifest and \
+                rt.loaded_version != manifest["version"]:
+            return True, ("插件目录已更新到 v%s（当前运行的是 v%s），重启程序后生效"
+                          % (manifest["version"], rt.loaded_version))
+    reason = _restart_flags.get(pid)
+    if reason:
+        return True, reason
+    return False, ""
 
 
 # ---------------------------------------------------------------------------
@@ -1130,6 +1362,7 @@ class PluginAPI(object):
             text = str(exc)
             if "first request" in text or "setup method" in text:
                 self._rt.needs_restart = True
+                self._rt.restart_reason = "插件页面由新加入的代码提供，重启程序后才能访问"
                 self._rt.log("程序已在运行，路由无法热注册，重启后生效：%s"
                              % bp.name, level="warn")
                 return bp
@@ -1538,6 +1771,11 @@ def load(pid):
         raise PluginError("插件不存在：%s" % pid)
     if rt.loaded:
         return rt
+    entry = entry_of(pid) or {}
+    dep_issues = list(entry.get("dep_issues") or [])
+    if dep_issues:
+        # 依赖不满足的插件不 import：register() 里很可能直接用到依赖插件的能力
+        raise PluginError("依赖未满足：%s" % "；".join(dep_issues))
 
     import importlib.util
     folder = rt.folder
@@ -1546,6 +1784,8 @@ def load(pid):
         raise PluginError("入口文件不存在：%s" % rt.manifest["entry"])
     mod_name = "ccplugin_%s" % rt.id.replace("-", "_")
     started = time.time()
+    rt.needs_restart = False        # 重新加载前先清掉旧标记（register 里可能再打上）
+    rt.restart_reason = ""
     try:
         spec = importlib.util.spec_from_file_location(mod_name, entry_file)
         if spec is None or spec.loader is None:
@@ -1562,6 +1802,8 @@ def load(pid):
         register(ctx)
         rt.loaded = True
         rt.loaded_at = time.time()
+        rt.loaded_version = rt.manifest["version"]
+        _restart_flags.pop(rt.id, None)      # 新代码已经进来了，重启标记作废
         # 加载 ≠ 启用：禁用状态的插件也在启动时 import（Flask 3 不允许请求开始后
         # 再加路由），但钩子/卡片/按钮/定时任务都会被跳过，/x/<id>/ 一律 404。
         rt.enabled = is_enabled(rt.id)
@@ -1620,6 +1862,9 @@ def enable(pid, persist=True):
         raise PluginError("插件不存在：%s" % pid)
     if entry.get("broken"):
         raise PluginError(entry["error"])
+    dep_issues = list(entry.get("dep_issues") or [])
+    if dep_issues:
+        raise PluginError("依赖未满足：%s" % "；".join(dep_issues))
     rt = _runtime_for(pid)
     if rt is None:
         raise PluginError("插件无法初始化：%s" % pid)
@@ -1651,14 +1896,17 @@ def set_enabled(pid, enabled, actor=""):
         enable(pid)
     else:
         disable(pid, reason=actor and ("由 %s 禁用" % actor) or "")
+    required, reason = restart_info(pid)
     return {"id": pid, "enabled": bool(enabled),
-            "needs_restart": bool(_runtimes.get(pid) and
-                                  _runtimes[pid].needs_restart)}
+            "needs_restart": required,
+            "restart_required": required,
+            "restart_reason": reason}
 
 
 def status_of(pid):
     entry = entry_of(pid)
     rt = _runtimes.get(pid)
+    required, reason = restart_info(pid)
     return {
         "id": pid,
         "exists": bool(entry),
@@ -1666,7 +1914,10 @@ def status_of(pid):
         "error": (entry or {}).get("error", ""),
         "enabled": is_enabled(pid),
         "loaded": bool(rt and rt.loaded),
-        "needs_restart": bool(rt and rt.needs_restart),
+        "needs_restart": required,
+        "restart_required": required,
+        "restart_reason": reason,
+        "dep_issues": list((entry or {}).get("dep_issues") or []),
         "errors": int(rt.errors) if rt else 0,
         "last_error": (rt.last_error if rt else ""),
     }
@@ -1695,6 +1946,8 @@ def plugin_info(pid, include_settings=True):
             "description": "", "author": "", "icon": "⚠️", "builtin": False,
             "broken": True, "error": entry.get("error", ""),
             "enabled": False, "loaded": False, "needs_restart": False,
+            "restart_required": False, "restart_reason": "",
+            "dependency_ok": True, "dep_issues": [],
             "errors": 0, "last_error": "",
             "permissions": [], "hooks": [], "access": "user", "priority": 100,
             "nav": None, "default_enabled": False, "requires": {},
@@ -1704,6 +1957,8 @@ def plugin_info(pid, include_settings=True):
             "settings_schema": [], "settings": {},
         }
     manifest = entry["manifest"]
+    dep_issues = list(entry.get("dep_issues") or [])
+    restart_required, restart_reason = restart_info(pid)
     info = {
         "id": pid,
         "name": manifest["name"],
@@ -1720,7 +1975,11 @@ def plugin_info(pid, include_settings=True):
         "error": "",
         "enabled": is_enabled(pid),
         "loaded": bool(rt and rt.loaded),
-        "needs_restart": bool(rt and rt.needs_restart),
+        "needs_restart": restart_required,
+        "restart_required": restart_required,
+        "restart_reason": restart_reason,
+        "dependency_ok": not dep_issues,
+        "dep_issues": dep_issues,
         "errors": int(rt.errors) if rt else 0,
         "last_error": rt.last_error if rt else "",
         "permissions": [{"key": k, "label": PERMISSIONS.get(k, k)}
@@ -2005,34 +2264,46 @@ def _package_root(entries):
 
 
 def _check_requires(manifest):
-    for req in manifest["requires"].get("plugins") or []:
-        text = str(req).strip()
-        if not text:
-            continue
-        m = re.match(r"^([a-z0-9][a-z0-9_-]*)\s*(.*)$", text)
-        if not m:
-            raise PluginError("requires.plugins 写法不对：%r" % text)
-        dep, spec = m.group(1), m.group(2).strip()
-        dep_manifest = get_manifest(dep)
-        if not dep_manifest:
-            raise PluginError("缺少依赖插件：%s（先安装它）" % dep)
-        if spec and not _check_version(spec, dep_manifest["version"]):
-            raise PluginError("依赖插件 %s 需要版本 %s，当前 %s"
-                              % (dep, spec, dep_manifest["version"]))
+    """安装/升级前检查依赖（插件 + Python + 程序版本）；不满足抛 PluginError。"""
+    issues = _dependency_issues_for(manifest, discover())
+    if issues:
+        raise PluginError("依赖未满足：%s" % "；".join(issues))
     return True
 
 
-def install_package(raw, overwrite=False, source="upload"):
-    """校验收到的 zip 并安装到 data/plugins/<id>/。返回安装结果 dict。"""
-    if not raw:
-        raise PluginError("空文件")
-    if len(raw) > MAX_PACKAGE_BYTES:
-        raise PluginError("插件包超过 %d MB" % (MAX_PACKAGE_BYTES // 1024 // 1024))
+def _sha256_bytes(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _check_package_sha256(raw, manifest, folder=None):
+    """比对 plugin.json 里声明的 sha256，返回实际命中的哈希（没写就是 ""）。
+
+    plugin.json 自己也在插件目录里，所以"对本目录的哈希"必须排除 plugin.json
+    自身（_tree_sha256(..., exclude=("plugin.json",))）。为了兼容"发布包 zip
+    哈希"的写法，zip 文件的 SHA-256 也对：任一匹配即通过。
+    """
+    declared = str((manifest or {}).get("sha256") or "").strip().lower()
+    if not declared:
+        return ""
+    zip_hash = _sha256_bytes(raw)
+    tree_hash = _tree_sha256(folder, exclude=("plugin.json",)) if folder else ""
+    if declared in (zip_hash, tree_hash):
+        return declared
+    raise PluginError("校验失败：plugin.json 记录的 sha256 与插件包不一致"
+                      "（记录 %s…，zip %s…，目录树 %s…）"
+                      % (declared[:12], zip_hash[:12], (tree_hash or "—")[:12]))
+
+
+def _extract_package(raw):
+    """把插件包解到临时目录并解析清单，返回 (临时目录, 清单)。
+
+    临时目录开在 data/plugins 下（与目标同一分区，后面 os.replace 才原子）；
+    调用方负责清理，失败时这里已经清干净。
+    """
     try:
         zf = zipfile.ZipFile(io.BytesIO(raw))
     except Exception:
         raise PluginError("不是有效的 zip 文件")
-
     _ensure_dir(user_root())
     tmp = tempfile.mkdtemp(prefix=".install-", dir=user_root())
     try:
@@ -2048,11 +2319,26 @@ def install_package(raw, overwrite=False, source="upload"):
                     os.makedirs(parent, exist_ok=True)
                 with open(dest, "wb") as out:
                     out.write(zf.read(info))
-        manifest = parse_manifest(tmp, None)
-        pid = manifest["id"]
+        return tmp, parse_manifest(tmp, None)
+    except Exception:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+
+
+def install_package(raw, overwrite=False, source="upload"):
+    """校验收到的 zip 并安装到 data/plugins/<id>/。返回安装结果 dict。"""
+    if not raw:
+        raise PluginError("空文件")
+    if len(raw) > MAX_PACKAGE_BYTES:
+        raise PluginError("插件包超过 %d MB" % (MAX_PACKAGE_BYTES // 1024 // 1024))
+
+    tmp, manifest = _extract_package(raw)
+    pid = manifest["id"]
+    try:
         if manifest["type"] != "feature":
             raise PluginError("这是主题包（type=theme），"
                               "请到「设置 → 界面主题」里导入")
+        _check_package_sha256(raw, manifest, tmp)
         _check_requires(manifest)
 
         target = os.path.join(user_root(), pid)
@@ -2061,7 +2347,9 @@ def install_package(raw, overwrite=False, source="upload"):
             raise PluginError("已存在同名插件 %s；如果要升级请勾选“覆盖同名插件”"
                               % pid)
         previous = _runtimes.get(pid)
-        if os.path.isdir(target):
+        prev_loaded = bool(previous is not None and previous.loaded)
+        prev_enabled = bool(previous is not None and previous.enabled)
+        if replaced:
             backup = target + ".old-%d" % int(time.time())
             os.replace(target, backup)
             try:
@@ -2084,13 +2372,15 @@ def install_package(raw, overwrite=False, source="upload"):
     result = {"id": pid, "name": manifest["name"], "version": manifest["version"],
               "replaced": replaced, "enabled": False, "needs_restart": False,
               "warning": ""}
-    if replaced and previous is not None and previous.loaded:
-        # 代码已经 import 进内存，替换文件不会热更新
-        previous.needs_restart = True
-        previous.log("已更新到 v%s，需重启程序生效" % manifest["version"],
-                     level="warn")
+    if prev_loaded:
+        # 代码已经 import 进内存，替换文件不会热更新；内置插件被用户版覆盖时
+        # runtime 还会被 discover() 丢掉，所以这里统一用 _mark_restart 记标记。
+        _mark_restart(pid, "插件代码已更新到 v%s，重启程序后生效" % manifest["version"])
+        if previous is not None:
+            previous.log("已更新到 v%s，需重启程序生效" % manifest["version"],
+                         level="warn")
         result["needs_restart"] = True
-        result["enabled"] = previous.enabled
+        result["enabled"] = prev_enabled
         result["warning"] = "插件代码已更新，重启软件后生效"
         return result
 
@@ -2139,6 +2429,119 @@ def uninstall(pid, purge_data=False):
 
 
 # ---------------------------------------------------------------------------
+# 完整性校验
+#
+# 目录树哈希算法固定（改算法 = 改可信清单，两边必须同步）：
+#   1. 递归遍历插件目录，跳过 __pycache__、点号开头的隐藏文件/目录、
+#      .pyc/.pyo（这些是运行期产物，和插件内容无关）；
+#   2. 每个文件取相对路径，统一用 "/" 分隔；
+#   3. 全部相对路径按字符串排序（保证跨机器、跨遍历顺序一致）；
+#   4. 逐文件算 SHA-256（小写十六进制）；
+#   5. 依次拼接 "相对路径\0文件哈希\n" 成一段 UTF-8 字节串，再整体算 SHA-256。
+#
+# 为什么不把树哈希写进 plugin.json：plugin.json 自己也在目录里，写进去就
+# 变成"哈希包含自己的哈希"，永远对不上。所以：
+#   * 已安装插件的树哈希（含 plugin.json）统一放 plugins/trusted.json，
+#     由 build_tools/gen_plugin_trusted.py 生成；
+#   * plugin.json 里的可选 sha256 用"排除自身"的树哈希（或发布包 zip 哈希），
+#     安装/升级时校验，见 _check_package_sha256()。
+# ---------------------------------------------------------------------------
+def _tree_sha256(folder, exclude=()):
+    """目录树整体 SHA-256（算法见上）。目录不存在/读不了返回空串。
+
+    exclude：要从哈希里排除的相对路径（如 ("plugin.json",)）。plugin.json 里
+    写自己的树哈希时必须排除自己，否则"哈希包含自己的哈希"，永远对不上。
+    """
+    folder = os.path.abspath(folder or "")
+    if not os.path.isdir(folder):
+        return ""
+    skip = set(str(x).replace("\\", "/") for x in (exclude or ()))
+    files = []
+    for dirpath, dirnames, filenames in os.walk(folder):
+        dirnames[:] = sorted(d for d in dirnames
+                             if d != "__pycache__" and not d.startswith("."))
+        for name in sorted(filenames):
+            if name.startswith(".") or name.endswith((".pyc", ".pyo")):
+                continue
+            full = os.path.join(dirpath, name)
+            if not os.path.isfile(full):
+                continue
+            rel = os.path.relpath(full, folder).replace(os.sep, "/")
+            if rel in skip:
+                continue
+            files.append((rel, full))
+    files.sort(key=lambda item: item[0])
+    digest = hashlib.sha256()
+    for rel, full in files:
+        file_hash = hashlib.sha256()
+        try:
+            with open(full, "rb") as f:
+                for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                    file_hash.update(chunk)
+        except OSError:
+            continue
+        digest.update(rel.encode("utf-8") + b"\x00" +
+                      file_hash.hexdigest().encode("ascii") + b"\n")
+    return digest.hexdigest()
+
+
+def trusted_path():
+    """内置插件的可信清单（树哈希）。"""
+    return os.path.join(builtin_root(), "trusted.json")
+
+
+def load_trusted():
+    """读 plugins/trusted.json，返回 {id: {version, tree_sha256, ...}}。"""
+    data = _read_json_file(trusted_path(), {})
+    if not isinstance(data, dict):
+        return {}
+    out = {}
+    for key, val in data.items():
+        if isinstance(val, dict):
+            out[str(key)] = val
+    return out
+
+
+def verify_installed(pid):
+    """自检：把已安装插件的目录树哈希与 trusted.json 比对。
+
+    返回 {id, expected, actual, match, version, source, message}；
+    trusted.json 里没有该插件时 match=None（"无法校验"，不是失败）。
+    """
+    entry = entry_of(pid)
+    if not entry:
+        # 手动拷进目录、还没刷新到发现缓存里的插件，这里补一次全量发现
+        entry = discover(refresh=True).get(str(pid or ""))
+    if not entry:
+        raise PluginError("插件不存在：%s" % pid)
+    if entry.get("broken"):
+        raise PluginError(entry.get("error") or "插件损坏")
+    actual = _tree_sha256(entry["folder"])
+    info = load_trusted().get(str(pid)) or {}
+    expected = str(info.get("tree_sha256") or "").strip().lower()
+    result = {
+        "id": pid,
+        "version": entry["manifest"]["version"],
+        "expected": expected,
+        "actual": actual,
+        "source": "trusted.json",
+        "match": None,
+        "message": "",
+    }
+    if not expected:
+        result["message"] = ("没有可信哈希记录，无法校验"
+                             "（运行 build_tools/gen_plugin_trusted.py 生成）")
+        return result
+    result["match"] = (actual == expected)
+    if result["match"]:
+        result["message"] = "完整性校验通过"
+    else:
+        result["message"] = ("完整性校验失败：目录树哈希与 trusted.json 不一致，"
+                             "插件文件可能被改动过")
+    return result
+
+
+# ---------------------------------------------------------------------------
 # 插件市场（本地 catalog.json + 可选远程 registry）
 # ---------------------------------------------------------------------------
 _catalog_cache = {"at": 0.0, "items": None}
@@ -2170,6 +2573,7 @@ def _normalise_catalog_item(raw):
         "sha256": str(raw.get("sha256") or "").strip().lower()[:64],
         "size": int(raw.get("size") or 0),
         "homepage": str(raw.get("homepage") or "")[:200],
+        "notes": str(raw.get("notes") or raw.get("changelog") or "")[:600],
     }
     if not item["file"] and not item["url"]:
         return None
@@ -2229,15 +2633,17 @@ def catalog(refresh=False):
     return out
 
 
-def install_from_catalog(cid, overwrite=False):
-    item = None
+def _catalog_item(pid):
+    """市场里某个 id 的最新条目（本地优先，其次远程）。"""
+    pid = str(pid or "").strip()
     for candidate in catalog():
-        if candidate["id"] == str(cid):
-            item = candidate
-            break
-    if item is None:
-        raise PluginError("市场里没有这个插件：%s" % cid)
-    raw = None
+        if candidate["id"] == pid:
+            return candidate
+    return None
+
+
+def _fetch_catalog_package(item):
+    """读取/下载市场条目对应的 zip 字节（本地 file 或远程 url）。"""
     if item.get("file"):
         path = item["file"]
         if not os.path.isabs(path):
@@ -2248,24 +2654,227 @@ def install_from_catalog(cid, overwrite=False):
         if not os.path.isfile(path):
             raise PluginError("市场文件缺失：%s" % item["file"])
         with open(path, "rb") as f:
-            raw = f.read()
-    else:
-        import urllib.request
-        url = item["url"]
-        if not re.match(r"^https?://", url, re.I):
-            raise PluginError("市场条目地址不合法")
-        req = urllib.request.Request(url)
-        req.add_header("User-Agent", "ClassCaller-Registry/1")
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            raw = resp.read(MAX_PACKAGE_BYTES + 1)
-        if len(raw) > MAX_PACKAGE_BYTES:
-            raise PluginError("插件包过大")
-    if item.get("sha256"):
-        import hashlib
-        digest = hashlib.sha256(raw).hexdigest()
-        if digest != item["sha256"]:
-            raise PluginError("校验失败：文件 SHA-256 与市场记录不一致")
+            return f.read()
+    import urllib.request
+    url = item.get("url") or ""
+    if not re.match(r"^https?://", url, re.I):
+        raise PluginError("市场条目地址不合法")
+    req = urllib.request.Request(url)
+    req.add_header("User-Agent", "ClassCaller-Registry/1")
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        raw = resp.read(MAX_PACKAGE_BYTES + 1)
+    if len(raw) > MAX_PACKAGE_BYTES:
+        raise PluginError("插件包过大")
+    return raw
+
+
+def _check_catalog_sha256(raw, item):
+    """比对 catalog.json 里记的 zip SHA-256；返回实际哈希。"""
+    expected = str((item or {}).get("sha256") or "").strip().lower()
+    actual = _sha256_bytes(raw)
+    if expected and actual != expected:
+        raise PluginError("校验失败：文件 SHA-256 与市场记录不一致"
+                          "（期望 %s…，实际 %s…）" % (expected[:12], actual[:12]))
+    return actual
+
+
+def install_from_catalog(cid, overwrite=False):
+    item = _catalog_item(cid)
+    if item is None:
+        raise PluginError("市场里没有这个插件：%s" % cid)
+    raw = _fetch_catalog_package(item)
+    _check_catalog_sha256(raw, item)
     return install_package(raw, overwrite=overwrite, source="market")
+
+
+# ---------------------------------------------------------------------------
+# 更新检查与升级
+# ---------------------------------------------------------------------------
+def check_updates():
+    """检查已装插件有没有新版本（catalog.json + 远程 registry）。
+
+    返回 [{id, name, current, latest, notes, size, source, builtin}]，没有更新返回 []。
+    """
+    found = discover()
+    latest = {}
+    for item in catalog():
+        latest[item["id"]] = item
+    out = []
+    for pid, entry in found.items():
+        if entry.get("broken"):
+            continue
+        item = latest.get(pid)
+        if not item:
+            continue
+        current = entry["manifest"]["version"]
+        if not _ver_gt(item["version"], current):
+            continue
+        out.append({
+            "id": pid,
+            "name": entry["manifest"]["name"],
+            "current": current,
+            "latest": item["version"],
+            "notes": item.get("notes", ""),
+            "size": int(item.get("size") or 0),
+            "source": item.get("source", "local"),
+            "builtin": bool(entry["manifest"]["builtin"]),
+        })
+    out.sort(key=lambda it: it["id"])
+    return out
+
+
+def _plugin_data_backup_root():
+    return os.path.join(DATA_DIR, "plugin_backups")
+
+
+def _backup_plugin_data(pid):
+    """备份 data/plugin_data/<id>/（settings.json、store.json、日志）。
+
+    返回备份目录；没东西可备份时返回 ""。升级只动插件目录，数据目录本来
+    就不删；这里备份是为了"替换失败时连同数据一起还原"。
+    """
+    src = data_dir_for(pid)
+    if not os.path.isdir(src):
+        return ""
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    dest = os.path.join(_plugin_data_backup_root(), "%s-%s" % (pid, stamp))
+    try:
+        _ensure_dir(os.path.dirname(dest))
+        shutil.copytree(src, dest)
+        return dest
+    except Exception:
+        return ""
+
+
+def _restore_plugin_data(pid, backup):
+    if not backup or not os.path.isdir(backup):
+        return False
+    target = data_dir_for(pid)
+    try:
+        shutil.rmtree(target, ignore_errors=True)
+        shutil.copytree(backup, target)
+        return True
+    except Exception:
+        return False
+
+
+def _drop_plugin_data_backup(backup):
+    """升级成功后删掉临时备份（失败回滚时才需要它）。"""
+    if backup and os.path.isdir(backup):
+        shutil.rmtree(backup, ignore_errors=True)
+
+
+def update_plugin(pid):
+    """把已装插件升级到市场里的最新版本，失败回滚到原目录。
+
+    流程：定位/下载 zip → 校验 sha256 → 备份 data/plugin_data/<id> →
+          原子替换插件目录（先解压到临时目录再 os.replace）→ 保留用户设置。
+    注意：已经 import 进内存的代码无法热替换，升级后标 restart_required，
+    由管理员点"立即重启程序"（POST /api/app/restart，app.py 里实现）。
+    """
+    pid = str(pid or "").strip()
+    entry = entry_of(pid)
+    if not entry:
+        raise PluginError("插件不存在：%s" % pid)
+    if entry.get("broken"):
+        raise PluginError(entry.get("error") or "插件损坏，不能升级")
+    current = entry["manifest"]["version"]
+    item = _catalog_item(pid)
+    if item is None:
+        raise PluginError("市场里没有 %s 的更新信息" % pid)
+    latest = item["version"]
+    if not _ver_gt(latest, current):
+        raise PluginError("已是最新版本（%s）" % current)
+
+    raw = _fetch_catalog_package(item)
+    _check_catalog_sha256(raw, item)
+    tmp, manifest = _extract_package(raw)
+    target = os.path.join(user_root(), pid)
+    old_dir = ""
+    data_backup = ""
+    try:
+        if manifest["id"] != pid:
+            raise PluginError("更新包里的插件 id（%s）与要升级的 %s 不一致"
+                              % (manifest["id"], pid))
+        if manifest["type"] != "feature":
+            raise PluginError("更新包不是功能插件（type=%s）" % manifest["type"])
+        _check_package_sha256(raw, manifest, tmp)
+        _check_requires(manifest)
+        if not _ver_gt(manifest["version"], current):
+            raise PluginError("更新包版本 %s 不高于当前版本 %s"
+                              % (manifest["version"], current))
+
+        previous = _runtimes.get(pid)
+        prev_loaded = bool(previous is not None and previous.loaded)
+        prev_enabled = (bool(previous.enabled) if previous is not None
+                        else is_enabled(pid))
+
+        # 1) 备份插件私有数据（settings.json 等）
+        data_backup = _backup_plugin_data(pid)
+        # 2) 原子替换目录：旧目录先挪开，临时目录再换上去；任一步失败都还原
+        if os.path.isdir(target):
+            old_dir = target + ".old-%d" % int(time.time())
+            os.replace(target, old_dir)
+        try:
+            os.replace(tmp, target)
+            tmp = ""
+        except Exception as exc:
+            if old_dir and os.path.isdir(old_dir):
+                shutil.rmtree(target, ignore_errors=True)
+                os.replace(old_dir, target)
+                old_dir = ""
+            raise PluginError("替换插件目录失败：%s" % exc)
+    except Exception:
+        # 回滚：插件目录 + 私有数据都恢复原状
+        if tmp and os.path.isdir(tmp):
+            shutil.rmtree(tmp, ignore_errors=True)
+        if old_dir and os.path.isdir(old_dir):
+            if os.path.isdir(target):
+                shutil.rmtree(target, ignore_errors=True)
+            try:
+                os.replace(old_dir, target)
+            except Exception:
+                pass
+        _restore_plugin_data(pid, data_backup)
+        discover(refresh=True)
+        raise
+
+    # 3) 成功：清掉旧目录与临时备份，数据目录不动（settings 天然保留）
+    if old_dir and os.path.isdir(old_dir):
+        shutil.rmtree(old_dir, ignore_errors=True)
+    _drop_plugin_data_backup(data_backup)
+    discover(refresh=True)
+    _patch_state(pid, source="market",
+                 installed_at=time.strftime("%Y-%m-%d %H:%M:%S"),
+                 installed_version=manifest["version"])
+
+    result = {
+        "id": pid,
+        "name": manifest["name"],
+        "version": manifest["version"],
+        "previous": current,
+        "replaced": True,
+        "enabled": bool(prev_enabled),
+        "needs_restart": False,
+        "warning": "",
+    }
+    if prev_loaded:
+        _mark_restart(pid, "插件已升级到 v%s，重启程序后生效" % manifest["version"])
+        result["needs_restart"] = True
+        result["warning"] = "已升级到 v%s，重启软件后生效" % manifest["version"]
+    else:
+        # 之前没加载过（例如加载失败/被跳过）：尽力把新代码装进内存
+        try:
+            load(pid)
+            rt = _runtimes.get(pid)
+            if rt is not None and rt.needs_restart:
+                result["needs_restart"] = True
+                result["warning"] = "已升级到 v%s；插件页面要重启软件后才能访问" \
+                    % manifest["version"]
+        except Exception as exc:
+            result["warning"] = "已升级到 v%s，但加载失败：%s" % (
+                manifest["version"], exc)
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -2449,6 +3058,55 @@ def api_plugins_uninstall():
     return jsonify({"ok": True, "id": pid})
 
 
+@plugin_bp.route("/api/plugins/updates")
+def api_plugins_updates():
+    """检查更新（管理员）：已装插件 vs catalog.json / 远程 registry。"""
+    _user, err = _admin_json()
+    if err:
+        return err
+    items = check_updates()
+    cfg = dict(_host_call("get_config") or {})
+    return jsonify({"ok": True, "count": len(items), "items": items,
+                    "registry_url": str(cfg.get("plugin_registry_url") or "")})
+
+
+@plugin_bp.route("/api/plugins/update/<pid>", methods=["POST"])
+def api_plugins_update(pid):
+    """升级单个插件到市场最新版（管理员）。失败回滚并返回中文原因。"""
+    user, err = _admin_json()
+    if err:
+        return err
+    try:
+        result = update_plugin(pid)
+    except PluginError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    except Exception as exc:
+        return jsonify({"ok": False, "error": "升级失败：%s" % exc}), 500
+    _audit(user, "plugin_update",
+           "升级插件 %s %s→%s" % (result["id"], result.get("previous", ""),
+                                  result["version"]), result["id"])
+    return jsonify({"ok": True, "result": result,
+                    "plugin": plugin_info(result["id"])})
+
+
+@plugin_bp.route("/api/plugins/integrity")
+def api_plugins_integrity():
+    """完整性自检（管理员）：目录树哈希 vs plugins/trusted.json。"""
+    _user, err = _admin_json()
+    if err:
+        return err
+    pid = str(request.args.get("id") or "").strip()
+    if not pid:
+        return jsonify({"ok": False, "error": "缺少 id 参数"}), 400
+    try:
+        result = verify_installed(pid)
+    except PluginError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 404
+    payload = {"ok": True}
+    payload.update(result)
+    return jsonify(payload)
+
+
 @plugin_bp.route("/api/plugins/logs")
 def api_plugins_logs():
     _user, err = _admin_json()
@@ -2553,6 +3211,29 @@ def api_plugin_asset(pid, rel):
 # ---------------------------------------------------------------------------
 # 启动 / 关闭
 # ---------------------------------------------------------------------------
+def _load_order(found):
+    """拓扑序：被依赖的插件排在前面（环已经由依赖报告拦下，这里只防死循环）。"""
+    order = []
+    seen = set()
+
+    def visit(pid):
+        if pid in seen:
+            return
+        seen.add(pid)
+        entry = found.get(pid) or {}
+        if entry.get("broken"):
+            return
+        for text in (entry.get("manifest") or {}).get("requires", {}).get("plugins") or []:
+            dep, _spec = _split_requirement(text)
+            if dep and dep in found:
+                visit(dep)
+        order.append(pid)
+
+    for pid in found:
+        visit(pid)
+    return order
+
+
 def bootstrap(flask_app, load_enabled=True):
     """在 app.py 里调用一次：接管钩子、导入全部插件、按状态决定启用哪些。
 
@@ -2562,6 +3243,9 @@ def bootstrap(flask_app, load_enabled=True):
       * 禁用：钩子不调用、卡片/按钮不显示、定时任务不跑、/x/<id>/ 返回 404；
       * 启用/禁用随时切换，不用重启；
       * 卸载才能真正让代码消失（卸载后路由变 404，重启后彻底移除）。
+
+    依赖不满足的插件**不 import**（register 里可能直接调用依赖插件），
+    加载顺序按拓扑序，保证被依赖的先 register。
     """
     global _app
     _app = flask_app
@@ -2573,11 +3257,19 @@ def bootstrap(flask_app, load_enabled=True):
         flask_app.after_request(apply_to_response)
     except Exception:
         pass
-    discover(refresh=True)
+    found = discover(refresh=True)
     loaded = 0
+    blocked = 0
     if load_enabled:
-        for pid, entry in list(discover().items()):
+        for pid in _load_order(found):
+            entry = found.get(pid) or {}
             if entry.get("broken"):
+                continue
+            dep_issues = list(entry.get("dep_issues") or [])
+            if dep_issues:
+                blocked += 1
+                print("[插件] %s 依赖未满足，暂不加载：%s"
+                      % (pid, "；".join(dep_issues)))
                 continue
             try:
                 load(pid)
@@ -2593,6 +3285,7 @@ def bootstrap(flask_app, load_enabled=True):
         pass
     result = status()
     result["imported"] = loaded
+    result["blocked"] = blocked
     return result
 
 
@@ -2613,5 +3306,9 @@ def status():
         "enabled": len([pid for pid in entries if is_enabled(pid)]),
         "loaded": len([rt for rt in _runtimes.values() if rt.loaded]),
         "broken": len([e for e in entries.values() if e.get("broken")]),
+        "blocked": len([e for e in entries.values()
+                        if e.get("dep_issues") and not e.get("broken")]),
+        "restart_required": len([pid for pid in entries
+                                 if restart_info(pid)[0]]),
         "app_version": app_version(),
     }

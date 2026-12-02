@@ -312,7 +312,8 @@ def register(ctx):
 ```
 
 装好后主页顶栏会出现「👋 打招呼」，点进去就是 `/x/hello/`。
-（内置的 `random-picker`、`call-stats`、`quiet-hours`、`webhook-notify` 都是完整范例，直接抄结构最省事。）
+（内置的 `random-picker`、`call-stats`、`quiet-hours`、`webhook-notify` 都是完整范例，直接抄结构最省事。
+要在插件里"开个桌面窗口/外部程序"可以看 `coursetable/`：`main.py` 只负责 `subprocess.Popen`，窗口代码单独放在 `window.py`。）
 
 ### 4.4 plugin.json 字段表
 
@@ -424,6 +425,51 @@ random-picker-1.0.0.zip
 
 条目的具体字段见 `PLUGIN-API.md` 的"发布到市场"。
 
+### 5.5 依赖声明、更新、完整性与重启（2.0.31 起）
+
+**依赖声明**（`plugin.json` 的可选字段）：
+
+```json
+"requires": {
+  "app": ">=2.0.30",
+  "python": ">=3.10",
+  "plugins": ["call-stats>=1.0.0", "quiet-hours"]
+}
+```
+
+- 版本约束支持 `>=` `<=` `>` `<` `==`（不写按 `==`），可用逗号组合（同时满足）；留空 = 任意版本。
+- 依赖不满足的插件**不会被 import、也不会启用**：`/api/plugins/list` 与 `/plugins`
+  页会显示中文原因，例如"需要先安装 call-stats ≥1.0.0""需要程序 ≥2.0.31，当前 2.0.30"。
+- 启动时按拓扑序加载，被依赖的插件先 `register()`；没写 `requires` 的老插件行为不变。
+- 依赖版本装够了、但插件已在运行：重新启用即可（路由仍要重启才能注册，见下）。
+
+**更新检查**：
+
+- `GET /api/plugins/updates` 比对已装版本与 `catalog.json`（+ 远程 registry）里的最新版，
+  返回 `[{id, name, current, latest, notes}]`；`notes` 就是 catalog 条目的 `notes` / `changelog`。
+- `POST /api/plugins/update/<id>`：定位/下载 zip → 校验 `sha256` → 备份
+  `data/plugin_data/<id>/` → 原子替换插件目录 → 保留用户设置；任一步失败回滚到原目录并返回中文错误。
+
+**完整性校验**：
+
+- `catalog.json` 条目的 `sha256` 是 **zip 文件**的哈希，市场安装/升级时比对。
+- `plugin.json` 也可以写 `sha256`：发布包 zip 的哈希，或者"排除 plugin.json 自身"的
+  目录树哈希（自己哈希自己不可能，所以必须排除），安装/导入时任一匹配即通过：
+  `ps._tree_sha256(folder, exclude=("plugin.json",))`。
+- 已安装插件的**目录树哈希**（含 plugin.json，能发现清单被改）放在 `plugins/trusted.json`，
+  不在插件目录里，由 `build_tools/gen_plugin_trusted.py` 生成；
+  `GET /api/plugins/integrity?id=<id>` 自检。
+- 目录树哈希算法：相对路径统一 `/` 并排序 → 逐文件 SHA-256 → 把
+  `"路径\0文件哈希\n"` 拼起来再整体 SHA-256；**跳过 `__pycache__`、隐藏文件、`.pyc/.pyo`**。
+- 改了内置插件文件后要重跑 `python build_tools/gen_plugin_trusted.py`，否则自检会报"哈希不一致"。
+
+**重启提示**：
+
+- `GET /api/plugins/list` 每项带 `restart_required` + `restart_reason`（中文）；插件页显示黄色
+  "需重启生效"徽标和"立即重启程序"按钮，按钮调用 `POST /api/app/restart`（由 `app.py` 提供）。
+- 只有"代码已 import 进内存"的插件才需要重启：新装（运行中才装的）插件、覆盖升级、
+  改过 `main.py` 都会提示；纯设置改动/启停不需要重启。
+
 ---
 
 ## 6. 安全边界（重要）
@@ -458,9 +504,10 @@ random-picker-1.0.0.zip
 | `call-stats/` | 功能 | 📊 叫号统计：今日/累计次数、按小时分布、学生排行、导出 CSV；主页卡片（用 `call.after` / `message.after` 钩子被动收集） |
 | `quiet-hours/` | 功能 | 🤫 静默时段：在设定时间段里拦截叫号，支持跨天；`force=true` 时可按设置放行；`GET /x/quiet-hours/status` 查状态（`call.before` 否决的完整示例） |
 | `countdown-card/` | 功能 | ⏳ 倒计时：主页大字卡片，显示距目标时间还有多久 |
+| `coursetable/` | 功能 | 📅 课程表悬浮窗：主页卡片显示「本节剩余 / 课间倒计时」，插件页面看今日课表，一键拉起桌面悬浮窗（tkinter 子进程，不阻塞 Flask）；农历节气可关（`ui:inject` + 子进程的例子） |
 | `webhook-notify/` | 功能 | 📮 叫号推送：把叫号结果 POST 到企业微信/钉钉/飞书机器人或任意 HTTP JSON 接口（`net` 权限示例） |
 
-共 **6 个主题 + 5 个功能插件**。
+共 **6 个主题 + 6 个功能插件**。
 
 另有 `catalog/` 目录，放**插件市场里的示例包**：既有源码目录
 （`catalog/bell-schedule/` 作息时间表、`catalog/daily-quote/` 每日一句），也有打好的

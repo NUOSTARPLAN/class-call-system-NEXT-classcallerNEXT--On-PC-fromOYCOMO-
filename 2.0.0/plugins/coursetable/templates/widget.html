@@ -1,0 +1,24 @@
+{# 课程表卡片：服务端渲染，不含任何内联脚本（CSP 只放行外部 JS）
+   snapshot 是 register() 里通过 ctx.widget(snapshot=...) 传进来的无参函数：
+   每次取卡片都现算一次，所以「本节剩余」不会冻在插件加载的那一刻。 #}
+{% set s = snapshot() %}
+<div class="ccp-ct ccp-ct--{{ s.state }}" data-ccp-ct-card>
+  <div class="ccp-ct-top">
+    <span class="ccp-ct-state">{{ s.state_label }}</span>
+    {% if s.week_text %}<span class="ccp-ct-week">{{ s.week_text }}</span>{% endif %}
+  </div>
+  <div class="ccp-ct-title">{{ s.headline }}</div>
+  {% if s.subline %}<p class="hint ccp-ct-sub">{{ s.subline }}</p>{% endif %}
+  {% if s.remain_text %}
+  <div class="ccp-ct-remain">
+    <strong>{{ s.remain_text }}</strong>
+    {% if s.right_text %}<span class="ccp-ct-right">{{ s.right_text }}</span>{% endif %}
+  </div>
+  {% endif %}
+  {% if s.progress_pct is not none %}
+  <div class="ccp-ct-bar"><span style="width: {{ s.progress_pct }}%"></span></div>
+  {% endif %}
+  {% if s.lunar_text %}<p class="hint ccp-ct-lunar">{{ s.lunar_text }}</p>{% endif %}
+  {% if s.footer_text %}<p class="hint ccp-ct-foot">{{ s.footer_text }}</p>{% endif %}
+  <a class="btn small ccp-ct-link" href="/x/coursetable/">打开课程表 →</a>
+</div>

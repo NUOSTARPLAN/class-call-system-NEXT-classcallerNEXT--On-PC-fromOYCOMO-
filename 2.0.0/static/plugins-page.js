@@ -6,6 +6,7 @@
 
   var state = {
     plugins: [],
+    updates: [],
     permissions: {},
     hooks: {},
     appVersion: "",
@@ -75,11 +76,132 @@
     });
   }
 
+  // ---------------------------------------------------------------- 更新
+  function updateFor(id) {
+    for (var i = 0; i < state.updates.length; i++) {
+      if (state.updates[i].id === id) { return state.updates[i]; }
+    }
+    return null;
+  }
+
+  function loadUpdates() {
+    return api("/api/plugins/updates").then(function (data) {
+      state.updates = (data && data.ok && data.items) || [];
+      renderUpdateBar();
+      renderPlugins();
+    }).catch(function () { /* 更新检查失败不影响插件列表 */ });
+  }
+
+  function renderUpdateBar() {
+    var bar = $("#pl-updates");
+    if (!bar) { return; }
+    var items = state.updates || [];
+    if (!items.length) {
+      bar.classList.add("hidden");
+      bar.innerHTML = "";
+      return;
+    }
+    bar.classList.remove("hidden");
+    bar.innerHTML = "";
+    bar.appendChild(el("span", null, "有 " + items.length + " 个可用更新："));
+    bar.appendChild(el("span", null, items.map(function (u) {
+      return (u.name || u.id) + " v" + u.current + " → v" + u.latest;
+    }).join("；")));
+    var all = el("button", "btn primary small", "全部升级");
+    all.addEventListener("click", upgradeAll);
+    bar.appendChild(all);
+  }
+
+  function upgradePlugin(id, btn) {
+    var up = updateFor(id);
+    var p = findPlugin(id) || {};
+    var name = p.name || id;
+    if (!window.confirm("升级「" + name + "」" + (up ? " 到 v" + up.latest : "") +
+        "？\n\n升级会替换插件文件，用户设置保留；升级后需要重启程序才生效。")) {
+      return Promise.resolve(false);
+    }
+    var label = btn ? btn.textContent : "";
+    if (btn) { btn.disabled = true; btn.textContent = "升级中…"; }
+    return api("/api/plugins/update/" + encodeURIComponent(id), { json: {} })
+      .then(function (data) {
+        if (!data || !data.ok) {
+          toast((data && data.error) || "升级失败", false);
+          if (btn) { btn.disabled = false; btn.textContent = label; }
+          return false;
+        }
+        var r = data.result || {};
+        toast("已升级 " + id + " 到 v" + (r.version || "?") +
+          (r.warning ? "；" + r.warning : ""), true);
+        return true;
+      });
+  }
+
+  function upgradeAll() {
+    var items = (state.updates || []).slice();
+    if (!items.length) { return; }
+    if (!window.confirm("依次升级 " + items.length + " 个插件？\n\n升级后需要重启程序才生效。")) {
+      return;
+    }
+    var chain = Promise.resolve();
+    items.forEach(function (u) {
+      chain = chain.then(function () { return upgradePlugin(u.id, null); });
+    });
+    chain.then(function () { refreshAll(); });
+  }
+
+  // 重启程序：路由由 app.py 提供（POST /api/app/restart）。
+  // 200 → 提示“正在重启…”；非 200 → 把后端给的中文 error 原样弹出来。
+  function restartApp(btn) {
+    if (!window.confirm("重启程序？\n\n网页会断开几秒，重启后请刷新本页。已启用/禁用的状态不会丢。")) {
+      return;
+    }
+    if (btn) { btn.disabled = true; btn.textContent = "正在重启…"; }
+    fetch("/api/app/restart", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Accept": "application/json", "Content-Type": "application/json" },
+      body: "{}"
+    }).then(function (r) {
+      if (r.ok) {
+        toast("正在重启…", true);
+        setTimeout(function () { location.reload(); }, 6000);
+        return null;
+      }
+      return r.json().catch(function () { return {}; }).then(function (data) {
+        toast((data && (data.error || data.message)) || ("重启失败：HTTP " + r.status), false);
+        if (btn) { btn.disabled = false; btn.textContent = "立即重启程序"; }
+        return null;
+      });
+    }).catch(function (err) {
+      toast("重启请求失败：" + err, false);
+      if (btn) { btn.disabled = false; btn.textContent = "立即重启程序"; }
+    });
+  }
+
+  function refreshAll() {
+    return loadList().then(function () { return loadUpdates(); });
+  }
+
+  function prettySpec(text) {
+    return String(text || "").replace(/>=\s*/g, "≥").replace(/<=\s*/g, "≤");
+  }
+
+  // 把 requires 的 app / python / plugins 拼成一行说明
+  function dependencyText(p) {
+    var req = p.requires || {};
+    var bits = [];
+    if (req.app) { bits.push("程序 " + prettySpec(req.app)); }
+    if (req.python) { bits.push("Python " + prettySpec(req.python)); }
+    (req.plugins || []).forEach(function (x) { bits.push(String(x)); });
+    return bits.join("、");
+  }
+
   function badge(text, kind) {
     return el("span", "pl-badge " + (kind || ""), text);
   }
 
   function card(p) {
+    var up = updateFor(p.id);
     var box = el("article", "pl-card" + (p.enabled ? "" : " is-off") + (p.broken ? " is-bad" : ""));
     box.setAttribute("data-id", p.id);
 
@@ -97,7 +219,9 @@
     var cb = document.createElement("input");
     cb.type = "checkbox";
     cb.checked = !!p.enabled;
-    cb.disabled = !!p.broken;
+    // 依赖没满足的插件不给开：开了也会被 is_enabled 拒绝
+    cb.disabled = !!p.broken || p.dependency_ok === false;
+    if (p.dependency_ok === false) { cb.title = "依赖未满足，先装好依赖再启用"; }
     cb.setAttribute("data-act", "toggle");
     cb.setAttribute("data-id", p.id);
     toggle.appendChild(cb);
@@ -111,13 +235,28 @@
 
     box.appendChild(el("p", "pl-desc", p.description || "（没有写说明）"));
 
+    var depIssues = p.dep_issues || [];
+    if (p.dependency_ok === false && depIssues.length) {
+      box.appendChild(el("p", "pl-dep", "依赖未满足：" + depIssues.join("；")));
+    }
+
     var badges = el("div", "pl-badges");
     badges.appendChild(p.enabled ? badge("已启用", "ok") : badge("已禁用", "off"));
     if (p.loaded) { badges.appendChild(badge("已加载", "ok")); }
-    if (p.needs_restart) { badges.appendChild(badge("需重启生效", "warn")); }
+    if (p.restart_required || p.needs_restart) {
+      var restartBadge = badge("需重启生效", "warn");
+      restartBadge.title = p.restart_reason || "插件代码已更新，重启程序后生效";
+      badges.appendChild(restartBadge);
+      var restartBtn = el("button", "btn ghost small", "立即重启程序");
+      restartBtn.setAttribute("data-act", "restart");
+      restartBtn.setAttribute("data-id", p.id);
+      restartBtn.title = p.restart_reason || "重启程序后生效";
+      badges.appendChild(restartBtn);
+    }
     if (p.errors) { badges.appendChild(badge("错误 " + p.errors, "err")); }
     if (p.source === "market") { badges.appendChild(badge("来自市场")); }
     if (p.access === "admin") { badges.appendChild(badge("仅管理员")); }
+    if (up) { badges.appendChild(badge("可升级 v" + up.latest, "warn")); }
     box.appendChild(badges);
 
     if ((p.permissions || []).length) {
@@ -133,18 +272,28 @@
       box.appendChild(el("p", "pl-sub", "不需要任何权限"));
     }
 
+    var depText = dependencyText(p);
+    if (depText) {
+      box.appendChild(el("p", "pl-sub", "要求：" + depText));
+    }
+
     if (p.last_error) {
       box.appendChild(el("p", "pl-sub", "最近错误：" + p.last_error.slice(0, 160)));
     }
 
     var actions = el("div", "pl-actions");
-    function act(label, name, extra) {
-      var btn = el("button", "btn ghost small", label);
+    function act(label, name, extra, cls) {
+      var btn = el("button", cls || "btn ghost small", label);
       btn.setAttribute("data-act", name);
       btn.setAttribute("data-id", p.id);
       if (extra) { btn.disabled = true; btn.title = extra; }
       actions.appendChild(btn);
       return btn;
+    }
+    if (up) {
+      var upgradeBtn = act("升级到 v" + up.latest, "upgrade",
+        "", "btn primary small");
+      if (up.notes) { upgradeBtn.title = up.notes; }
     }
     var schemaCount = (p.settings_schema || []).length;
     act(schemaCount ? "⚙ 设置 (" + schemaCount + ")" : "⚙ 设置", "settings",
@@ -164,12 +313,13 @@
     $("#pl-empty").classList.toggle("hidden", items.length > 0);
     items.forEach(function (p) { box.appendChild(card(p)); });
     // 有插件需要重启才生效时，给一个明显的重启入口
-    var needRestart = items.some(function (p) { return p.needs_restart; });
+    var pending = items.filter(function (p) {
+      return p.restart_required || p.needs_restart;
+    }).length;
     var restartBtn = $("#pl-restart");
     if (restartBtn) {
-      restartBtn.classList.toggle("hidden", !needRestart);
-      restartBtn.textContent = needRestart ? "🔄 重启软件（有 " +
-        items.filter(function (p) { return p.needs_restart; }).length +
+      restartBtn.classList.toggle("hidden", pending === 0);
+      restartBtn.textContent = pending ? "🔄 重启软件（有 " + pending +
         " 个插件待生效）" : "🔄 重启软件";
     }
   }
@@ -179,11 +329,11 @@
     api("/api/plugins/toggle", { json: { id: id, enabled: enabled } }).then(function (data) {
       if (!data || !data.ok) {
         toast((data && data.error) || "操作失败", false);
-        loadList();
+        refreshAll();
         return;
       }
       toast((enabled ? "已启用 " : "已禁用 ") + id, true);
-      loadList();
+      refreshAll();
     });
   }
 
@@ -340,7 +490,7 @@
             }
             toast("设置已保存", true);
             closeModal();
-            loadList();
+            refreshAll();
           });
       });
       openModal("设置 · " + (p.name || id), nodes, [save]);
@@ -393,7 +543,12 @@
     row("访问级别", p.access === "admin" ? "仅管理员" : "登录用户");
     row("钩子优先级", String(p.priority));
     row("声明的钩子", (p.hooks || []).join("、") || "—");
-    row("依赖", (p.requires && p.requires.app) || "—");
+    row("依赖", dependencyText(p) || "—");
+    if (p.dependency_ok === false && (p.dep_issues || []).length) {
+      row("依赖问题", (p.dep_issues || []).join("；"));
+    }
+    row("需重启生效", p.restart_required || p.needs_restart
+      ? (p.restart_reason || "是") : "否");
     row("安装时间", p.installed_at || "—");
     var perms = (p.permissions || []).map(function (x) {
       return x.key + "（" + x.label + "）";
@@ -409,7 +564,21 @@
       nodes.push(el("p", "pl-hint", "主页："));
       nodes.push(link);
     }
-    openModal("详情 · " + (p.name || id), nodes, []);
+    // 完整性自检：目录树哈希 vs plugins/trusted.json
+    var check = el("button", "btn ghost", "🔐 校验完整性");
+    check.addEventListener("click", function () {
+      check.disabled = true;
+      api("/api/plugins/integrity?id=" + encodeURIComponent(id)).then(function (res) {
+        check.disabled = false;
+        if (!res || !res.ok) {
+          toast((res && res.error) || "校验失败", false);
+          return;
+        }
+        toast(res.message || (res.match === true ? "完整性校验通过" : "无法校验"),
+          res.match === true ? true : false);
+      });
+    });
+    openModal("详情 · " + (p.name || id), nodes, [check]);
   }
 
   // ---------------------------------------------------------------- 卸载
@@ -424,7 +593,7 @@
         return;
       }
       toast("已卸载 " + id, true);
-      loadList();
+      refreshAll();
     });
   }
 
@@ -447,7 +616,7 @@
         (r.warning ? "；" + r.warning : "");
       msg(text, true);
       toast("导入成功：" + r.id, true);
-      loadList();
+      refreshAll();
       loadCatalog();
     });
   }
@@ -542,7 +711,7 @@
             return;
           }
           toast("已安装 " + item.id, true);
-          loadList();
+          refreshAll();
           loadCatalog();
         });
       });
@@ -567,6 +736,10 @@
     else if (act === "logs") { openLogs(id); }
     else if (act === "details") { openDetails(id); }
     else if (act === "uninstall") { uninstall(id); }
+    else if (act === "upgrade") {
+      upgradePlugin(id, btn).then(function () { refreshAll(); });
+    }
+    else if (act === "restart") { restartApp(btn); }
   });
 
   document.addEventListener("change", function (ev) {
@@ -577,7 +750,7 @@
 
   document.addEventListener("DOMContentLoaded", function () {
     var refresh = $("#pl-refresh");
-    if (refresh) { refresh.addEventListener("click", function () { loadList(); }); }
+    if (refresh) { refresh.addEventListener("click", function () { refreshAll(); }); }
     var file = $("#pl-file");
     if (file) {
       file.addEventListener("change", function () {
@@ -599,16 +772,7 @@
     }
     var restart = $("#pl-restart");
     if (restart) {
-      restart.addEventListener("click", function () {
-        if (!window.confirm("重启软件？\n\n网页会断开几秒，重启后请刷新本页。已启用/禁用的状态不会丢。")) {
-          return;
-        }
-        api("/api/restart", { json: {} }).then(function () {
-          restart.disabled = true;
-          restart.textContent = "正在重启…";
-          setTimeout(function () { location.reload(); }, 6000);
-        });
-      });
+      restart.addEventListener("click", function () { restartApp(restart); });
     }
     // 首屏用服务端渲染的数据，随后再拉一次完整信息（含权限说明等）
     try {
@@ -618,7 +782,7 @@
         renderPlugins();
       }
     } catch (e) { /* 忽略 */ }
-    loadList();
+    refreshAll();
     loadRegistry();
     loadCatalog();
   });

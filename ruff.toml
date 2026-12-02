@@ -1,0 +1,51 @@
+# Ruff 配置（ruff >= 0.6 的独立配置文件写法：顶层键 + [lint] 表，不带 [tool.ruff] 外壳）
+#
+# 设计原则：只拦「真错误」，不制造大规模风格 diff。
+#   * 不启用 E501（行宽告警）：现有代码里有大量超过 100 列的历史行，
+#     一旦启用会瞬间刷出几百条告警，淹没有意义的信号。line-length 仅用于
+#     `ruff format` 与 E501 之外的分行判断。
+#   * 当前启用的规则集见下方 [lint].select，全部是语法级 / 未定义名 / 坏 f-string
+#     这类「跑起来就崩」的问题；import 排序（I）只报告，不自动重排现有文件
+#     （需要重排时手动跑 `ruff check --select I --fix <file>`）。
+#
+# 常用命令（在仓库根目录）：
+#   ruff check .                # 按本文件检查全仓
+#   ruff check . --statistics   # 看各类问题数量
+#   ruff check 2.0.0/app.py     # 只查单个文件
+
+target-version = "py310"
+line-length = 100
+
+# isort 判定「本项目自己的模块」时，需要把代码所在的 2.0.0/ 当成源码根。
+src = ["2.0.0"]
+
+exclude = [
+    "portal/worker",          # 门户 worker：前端打包产物，随门户一起发版，不参与 Python 检查
+    "build",                  # 打包输出
+    "build_tools/vendor",     # 第三方 vendored 代码（当前不存在，预留）
+    "tests/stubs",            # 测试用的第三方桩模块（不是我们的代码）
+    "2.0.0/plugins/catalog",  # 插件市场 zip 解压产物
+    ".tmp",                   # 临时目录
+    "python",                 # 便携版内置解释器（源码分发时不存在，预留）
+]
+
+[lint]
+# E9  = 语法错误 / IO 错误（E901 等）：文件根本跑不起来
+# F63 = 无效比较（`x is "s"` 之类恒真恒假）
+# F7  = 语法级问题（F701 break 在循环外、F811 重复定义前的错误等）
+# F82 = 未定义名（F821 未定义变量、F822/F823）
+# I   = import 排序（只报告；不做全局自动修复，避免和现有改动冲突）
+select = ["E9", "F63", "F7", "F82", "I"]
+
+[lint.isort]
+known-first-party = [
+    "app",
+    "api",
+    "plugin_system",
+    "theme",
+    "security",
+    "accounts",
+    "update",
+    "backup",
+    "acl",
+]

@@ -12,6 +12,7 @@
 
 所有用例都在临时目录里跑（configure_paths），不碰真实的 data/。
 """
+import hashlib
 import io
 import json
 import os
@@ -915,6 +916,372 @@ class CatalogTest(Base):
         with self.assertRaises(ps.PluginError):
             ps.install_from_catalog("shopitem")
 
+
+# ---------------------------------------------------------------------------
+# 8) 依赖声明与版本约束
+# ---------------------------------------------------------------------------
+class DependencyTest(Base):
+
+    def test_missing_dependency_blocks_load(self):
+        self.write("wanted", manifest={"default_enabled": True,
+                                       "requires": {"plugins": ["helper>=1.0.0"]}})
+        found = self.discovered()
+        self.assertFalse(found["wanted"]["broken"])
+        self.assertEqual(found["wanted"]["dep_issues"],
+                         ["需要先安装 helper ≥1.0.0"])
+        self.assertFalse(ps.is_enabled("wanted"))
+        app = self.box.build_app()
+        self.assertFalse(ps.plugin_info("wanted")["loaded"])
+        data = app.test_client().get("/api/plugins/list").get_json()
+        item = [p for p in data["plugins"] if p["id"] == "wanted"][0]
+        self.assertFalse(item["dependency_ok"])
+        self.assertIn("需要先安装 helper ≥1.0.0", item["dep_issues"])
+        with self.assertRaises(ps.PluginError) as ctx:
+            ps.enable("wanted")
+        self.assertIn("需要先安装", str(ctx.exception))
+
+    def test_dependency_version_too_low(self):
+        self.write("helper", manifest={"version": "1.0.0"})
+        self.write("wanted", manifest={"requires": {"plugins": ["helper>=2.0.0"]}})
+        found = self.discovered()
+        self.assertEqual(found["wanted"]["dep_issues"],
+                         ["需要 helper ≥2.0.0，当前 1.0.0"])
+        self.assertFalse(ps.is_enabled("wanted"))
+
+    def test_dependency_satisfied_loads(self):
+        self.write("helper", manifest={"version": "1.2.0"})
+        self.write("wanted", manifest={"requires": {"plugins": ["helper>=1.0.0"]}})
+        found = self.discovered()
+        self.assertEqual(found["wanted"]["dep_issues"], [])
+        self.box.build_app()
+        self.assertTrue(ps.plugin_info("wanted")["loaded"])
+        self.assertTrue(ps.plugin_info("helper")["loaded"])
+
+    def test_bootstrap_loads_dependency_first(self):
+        marker = os.path.join(self.box.data, "load-order.txt")
+        src = ("open(%r, 'a', encoding='utf-8').write(%r)\n"
+               "def register(ctx):\n"
+               "    ctx.log('ok')\n")
+        # 名字故意让依赖方排在前面（aaa < zzz），验证是拓扑序而不是字母序
+        self.write("aaa", main_src=src % (marker, "aaa\n"),
+                   manifest={"requires": {"plugins": ["zzz"]}})
+        self.write("zzz", main_src=src % (marker, "zzz\n"))
+        self.box.build_app()
+        with open(marker, "r", encoding="utf-8") as f:
+            self.assertEqual(f.read(), "zzz\naaa\n")
+
+    def test_enable_after_dependency_installed(self):
+        self.write("wanted", manifest={"requires": {"plugins": ["helper"]}})
+        app = self.box.build_app()
+        self.assertFalse(ps.plugin_info("wanted")["loaded"])
+        ps.install_package(pkg(pid="helper"))
+        ps.set_enabled("wanted", True)
+        self.assertTrue(ps.is_enabled("wanted"))
+        self.assertTrue(ps.plugin_info("wanted")["loaded"])
+        self.assertEqual(app.test_client().get("/api/plugins/list").status_code, 200)
+
+    def test_app_version_too_high_not_loaded(self):
+        folder = self.write("future", manifest={"requires": {"app": ">=2.0.31"}})
+        found = self.discovered()
+        self.assertFalse(found["future"]["broken"])
+        self.assertEqual(found["future"]["dep_issues"],
+                         ["需要程序 ≥2.0.31，当前 2.0.29"])
+        self.assertFalse(ps.is_enabled("future"))
+        app = self.box.build_app()
+        data = app.test_client().get("/api/plugins/list").get_json()
+        item = [p for p in data["plugins"] if p["id"] == "future"][0]
+        self.assertEqual(item["dep_issues"], ["需要程序 ≥2.0.31，当前 2.0.29"])
+        # 安装阶段仍然是硬错误，不能把不兼容的包装进来
+        with self.assertRaises(ps.PluginError) as ctx:
+            ps.parse_manifest(folder, "future")
+        self.assertIn("主程序版本", str(ctx.exception))
+
+    def test_python_version_requirement(self):
+        self.write("pyfuture", manifest={"requires": {"python": ">=99.0"}})
+        found = self.discovered()
+        self.assertIn("需要 Python ≥99.0，当前",
+                      found["pyfuture"]["dep_issues"][0])
+        with self.assertRaises(ps.PluginError) as ctx:
+            ps.parse_manifest(os.path.join(self.box.builtin, "pyfuture"), "pyfuture")
+        self.assertIn("Python", str(ctx.exception))
+
+    def test_old_manifest_without_requires_unaffected(self):
+        self.write("plain", manifest={"default_enabled": True})
+        self.box.build_app()
+        info = ps.plugin_info("plain")
+        self.assertTrue(info["loaded"])
+        self.assertTrue(info["enabled"])
+        self.assertTrue(info["dependency_ok"])
+        self.assertEqual(info["dep_issues"], [])
+
+    def test_requires_cycle_reported_not_crash(self):
+        self.write("aaa", manifest={"requires": {"plugins": ["bbb"]}})
+        self.write("bbb", manifest={"requires": {"plugins": ["aaa"]}})
+        found = self.discovered()
+        self.assertTrue(found["aaa"]["dep_issues"])
+        self.assertIn("循环", found["aaa"]["dep_issues"][0])
+        self.box.build_app()          # 不应死循环/异常
+        self.assertFalse(ps.plugin_info("aaa")["loaded"])
+
+    def test_ver_satisfies(self):
+        self.assertTrue(ps._ver_satisfies("", "1.0.0"))
+        self.assertTrue(ps._ver_satisfies(">=1.0.0", "1.0.0"))
+        self.assertTrue(ps._ver_satisfies(">=2.0.20", "2.0.29"))
+        self.assertFalse(ps._ver_satisfies(">=2.0.31", "2.0.29"))
+        self.assertFalse(ps._ver_satisfies(">1.0.0", "1.0.0"))
+        self.assertTrue(ps._ver_satisfies("<=2.0.0", "2.0"))
+        self.assertTrue(ps._ver_satisfies("==1.0", "1.0.0"))
+        self.assertTrue(ps._ver_satisfies(">=1.0.0,<2.0.0", "1.5.2"))
+        self.assertFalse(ps._ver_satisfies(">=1.0.0,<2.0.0", "2.0.0"))
+        self.assertFalse(ps._ver_satisfies("随便写", "1.0.0"))
+        self.assertFalse(ps._ver_satisfies(">=1.0.0", ""))
+
+
+# ---------------------------------------------------------------------------
+# 9) 更新检查与升级
+# ---------------------------------------------------------------------------
+class UpdateTest(Base):
+
+    def setUp(self):
+        super(UpdateTest, self).setUp()
+        self.cat_dir = os.path.join(self.box.builtin, "catalog")
+        os.makedirs(self.cat_dir, exist_ok=True)
+        self.entry = None
+        self._write_catalog("1.0.0")
+        ps.install_from_catalog("demo")
+        ps.write_settings("demo", {"keep": "老师改过的"})
+        self._write_catalog("1.1.0")
+
+    def _zip_for(self, version):
+        path = os.path.join(self.cat_dir, "demo-%s.zip" % version)
+        if not os.path.isfile(path):
+            raw = pkg(pid="demo",
+                      manifest={"version": version, "default_enabled": True,
+                                "settings": [{"key": "keep", "type": "str",
+                                              "default": "默认"}]},
+                      main=MAIN_MIN.replace("hi", "v" + version))
+            with open(path, "wb") as f:
+                f.write(raw)
+        return path
+
+    def _write_catalog(self, version, sha_override=None):
+        path = self._zip_for(version)
+        with open(path, "rb") as f:
+            digest = hashlib.sha256(f.read()).hexdigest()
+        self.entry = {
+            "id": "demo", "name": "演示插件", "version": version,
+            "file": "plugins/catalog/demo-%s.zip" % version,
+            "sha256": sha_override if sha_override is not None else digest,
+            "size": os.path.getsize(path),
+            "notes": "第 %s 版修了几个小问题" % version,
+        }
+        with open(os.path.join(self.box.builtin, "catalog.json"), "w",
+                  encoding="utf-8") as f:
+            json.dump({"schema": 1, "plugins": [self.entry]}, f,
+                      ensure_ascii=False)
+        ps._catalog_cache.update(at=0.0, items=None)
+
+    def test_updates_endpoint_detects_new_version(self):
+        app = self.box.build_app()
+        data = app.test_client().get("/api/plugins/updates").get_json()
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["count"], 1)
+        item = data["items"][0]
+        self.assertEqual(item["id"], "demo")
+        self.assertEqual(item["current"], "1.0.0")
+        self.assertEqual(item["latest"], "1.1.0")
+        self.assertIn("第 1.1.0 版", item["notes"])
+
+    def test_no_update_when_same_version(self):
+        self._write_catalog("1.0.0")
+        app = self.box.build_app()
+        data = app.test_client().get("/api/plugins/updates").get_json()
+        self.assertEqual(data["count"], 0)
+        r = app.test_client().post("/api/plugins/update/demo")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("最新版本", r.get_json()["error"])
+
+    def test_update_keeps_settings_and_marks_restart(self):
+        app = self.box.build_app()
+        self.assertTrue(ps.plugin_info("demo")["loaded"])
+        r = app.test_client().post("/api/plugins/update/demo")
+        data = r.get_json()
+        self.assertEqual(r.status_code, 200, data)
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["result"]["version"], "1.1.0")
+        self.assertEqual(data["result"]["previous"], "1.0.0")
+        # 磁盘上是新版本，设置原样保留
+        self.assertEqual(ps.get_manifest("demo")["version"], "1.1.0")
+        self.assertEqual(ps.read_settings("demo")["keep"], "老师改过的")
+        with open(os.path.join(ps.user_root(), "demo", "main.py"),
+                  encoding="utf-8") as f:
+            self.assertIn("v1.1.0", f.read())
+        # 已 import 的代码不会热替换 → 需要重启
+        self.assertTrue(data["plugin"]["restart_required"])
+        self.assertIn("重启", data["plugin"]["restart_reason"])
+        self.assertTrue(ps.is_enabled("demo"))
+
+    def test_update_sha_mismatch_rejected(self):
+        app = self.box.build_app()
+        self._write_catalog("1.1.0", sha_override="0" * 64)
+        r = app.test_client().post("/api/plugins/update/demo")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("校验", r.get_json()["error"])
+        self.assertEqual(ps.get_manifest("demo")["version"], "1.0.0")
+        self.assertEqual(ps.read_settings("demo")["keep"], "老师改过的")
+
+    def test_update_wrong_id_rolls_back(self):
+        app = self.box.build_app()
+        path = os.path.join(self.cat_dir, "demo-1.1.0.zip")
+        with open(path, "wb") as f:
+            f.write(pkg(pid="other", manifest={"version": "1.1.0"}))
+        self._write_catalog("1.1.0")
+        r = app.test_client().post("/api/plugins/update/demo")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("不一致", r.get_json()["error"])
+        self.assertEqual(ps.get_manifest("demo")["version"], "1.0.0")
+        with open(os.path.join(ps.user_root(), "demo", "main.py"),
+                  encoding="utf-8") as f:
+            self.assertIn("v1.0.0", f.read())
+
+    def test_update_requires_admin(self):
+        app = self.box.build_app(admin=False)
+        self.assertEqual(app.test_client().get("/api/plugins/updates").status_code,
+                         403)
+        self.assertEqual(app.test_client().post("/api/plugins/update/demo").status_code,
+                         403)
+
+
+# ---------------------------------------------------------------------------
+# 10) 完整性校验
+# ---------------------------------------------------------------------------
+class IntegrityTest(Base):
+
+    def test_tree_sha256_stable_and_sensitive(self):
+        self.write("demo")
+        folder = os.path.join(self.box.builtin, "demo")
+        first = ps._tree_sha256(folder)
+        self.assertEqual(len(first), 64)
+        self.assertEqual(first, ps._tree_sha256(folder))
+        with open(os.path.join(folder, "main.py"), "ab") as f:
+            f.write(b"\n# changed\n")
+        self.assertNotEqual(first, ps._tree_sha256(folder))
+
+    def test_tree_sha256_ignores_pycache(self):
+        self.write("demo")
+        folder = os.path.join(self.box.builtin, "demo")
+        before = ps._tree_sha256(folder)
+        cache = os.path.join(folder, "__pycache__")
+        os.makedirs(cache, exist_ok=True)
+        with open(os.path.join(cache, "main.cpython-312.pyc"), "wb") as f:
+            f.write(b"junk")
+        self.assertEqual(before, ps._tree_sha256(folder))
+
+    def test_verify_against_trusted(self):
+        self.write("demo")
+        folder = os.path.join(self.box.builtin, "demo")
+        digest = ps._tree_sha256(folder)
+        self.discovered()
+        with open(os.path.join(self.box.builtin, "trusted.json"), "w",
+                  encoding="utf-8") as f:
+            json.dump({"demo": {"version": "1.0.0", "tree_sha256": digest}}, f)
+        result = ps.verify_installed("demo")
+        self.assertTrue(result["match"])
+        self.assertEqual(result["expected"], digest)
+        with open(os.path.join(folder, "main.py"), "a", encoding="utf-8") as f:
+            f.write("# 偷偷改一行\n")
+        bad = ps.verify_installed("demo")
+        self.assertFalse(bad["match"])
+        self.assertIn("完整性校验失败", bad["message"])
+
+    def test_verify_without_trusted_record(self):
+        self.write("demo")
+        result = ps.verify_installed("demo")
+        self.assertIsNone(result["match"])
+        self.assertIn("无法校验", result["message"])
+
+    def test_integrity_api(self):
+        self.write("demo")
+        digest = ps._tree_sha256(os.path.join(self.box.builtin, "demo"))
+        with open(os.path.join(self.box.builtin, "trusted.json"), "w",
+                  encoding="utf-8") as f:
+            json.dump({"demo": {"version": "1.0.0", "tree_sha256": digest}}, f)
+        app = self.box.build_app()
+        data = app.test_client().get("/api/plugins/integrity?id=demo").get_json()
+        self.assertTrue(data["ok"])
+        self.assertTrue(data["match"])
+
+    def test_install_rejects_manifest_sha_mismatch(self):
+        raw = pkg(manifest={"sha256": "1" * 64})
+        with self.assertRaises(ps.PluginError) as ctx:
+            ps.install_package(raw)
+        self.assertIn("校验", str(ctx.exception))
+        self.assertNotIn("demo", self.discovered())
+
+    def test_install_accepts_manifest_sha_match(self):
+        # plugin.json 里的 sha256 用"排除自身"的目录树哈希（自己哈希自己不可能）
+        src = write_plugin(os.path.join(self.box.data, "src"), "demo")
+        digest = ps._tree_sha256(src, exclude=("plugin.json",))
+        manifest_path = os.path.join(src, "plugin.json")
+        with open(manifest_path, "r", encoding="utf-8") as f:
+            manifest = json.load(f)
+        manifest["sha256"] = digest
+        with open(manifest_path, "w", encoding="utf-8") as f:
+            json.dump(manifest, f)
+        files = {}
+        for name in ("plugin.json", "main.py"):
+            with open(os.path.join(src, name), "rb") as f:
+                files[name] = f.read()
+        result = ps.install_package(make_zip(files))
+        self.assertEqual(result["id"], "demo")
+
+
+# ---------------------------------------------------------------------------
+# 11) 重启提示
+# ---------------------------------------------------------------------------
+class RestartTest(Base):
+
+    def _list_item(self, app, pid):
+        data = app.test_client().get("/api/plugins/list").get_json()
+        self.assertTrue(data["ok"])
+        return [p for p in data["plugins"] if p["id"] == pid][0]
+
+    def test_clean_plugin_not_marked(self):
+        self.write("demo")
+        app = self.box.build_app()
+        item = self._list_item(app, "demo")
+        self.assertFalse(item["restart_required"])
+        self.assertEqual(item["restart_reason"], "")
+
+    def test_overwrite_loaded_plugin_requires_restart(self):
+        self.write("demo")
+        app = self.box.build_app()
+        result = ps.install_package(pkg(pid="demo",
+                                        manifest={"version": "1.0.1"}),
+                                    overwrite=True, source="upload")
+        self.assertTrue(result["needs_restart"])
+        item = self._list_item(app, "demo")
+        self.assertTrue(item["restart_required"])
+        self.assertIn("重启", item["restart_reason"])
+        self.assertEqual(item["version"], "1.0.1")
+
+    def test_disk_version_change_requires_restart(self):
+        folder = self.write("demo")
+        self.box.build_app()
+        manifest_path = os.path.join(folder, "plugin.json")
+        with open(manifest_path, "r", encoding="utf-8") as f:
+            manifest = json.load(f)
+        manifest["version"] = "1.2.0"
+        with open(manifest_path, "w", encoding="utf-8") as f:
+            json.dump(manifest, f)
+        ps.discover(refresh=True)
+        info = ps.plugin_info("demo")
+        self.assertTrue(info["restart_required"])
+        self.assertIn("1.2.0", info["restart_reason"])
+        # 状态快照里也带这两项
+        snapshot = ps.status_of("demo")
+        self.assertTrue(snapshot["restart_required"])
+        self.assertTrue(snapshot["restart_reason"])
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

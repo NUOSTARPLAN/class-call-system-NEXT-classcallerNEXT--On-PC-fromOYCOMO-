@@ -94,6 +94,19 @@ main.page-wrap .btn[disabled] { opacity: .5 !important; }
 .pl-msg { margin: 8px 0; font-size: 13px; }
 .pl-msg.ok { color: #15803d; }
 .pl-msg.err { color: #b91c1c; }
+/* 顶部"有 N 个可用更新"提示条 */
+.pl-update-bar {
+  margin: 10px 0; padding: 10px 12px; border-radius: 10px;
+  background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af;
+  font-size: 13px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.pl-update-bar b { color: #1d4ed8; }
+/* 依赖未满足：卡片里的黄色说明 */
+.pl-dep {
+  margin: 0; font-size: 12.5px; line-height: 1.5; color: #92400e;
+  background: #fffbeb; border: 1px solid #fde68a; border-radius: 9px;
+  padding: 7px 9px;
+}
 .pl-empty { padding: 18px; text-align: center; color: #64748b; }
 .pl-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .hidden-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
@@ -152,6 +165,7 @@ main.page-wrap .btn[disabled] { opacity: .5 !important; }
       改完插件代码需要「重启软件」才生效。
     </p>
     <div id="pl-import-msg" class="pl-msg"></div>
+    <div id="pl-updates" class="pl-update-bar hidden"></div>
     <div id="pl-list" class="pl-grid"></div>
     <div id="pl-empty" class="pl-empty hidden">还没有发现任何功能插件</div>
   </section>
@@ -202,6 +216,6 @@ main.page-wrap .btn[disabled] { opacity: .5 !important; }
 
 <div id="pl-toast" class="toast hidden"></div>
 <script nonce="{{ csp_nonce }}" id="pl-initial" type="application/json">{{ initial_plugins|tojson }}</script>
-<script src="/static/plugins-page.js"></script>
+<script src="/static/plugins-page.js?v=20261202"></script>
 </body>
 </html>
