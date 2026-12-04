@@ -1,0 +1,50 @@
+{
+  "bloomcat": {
+    "tree_sha256": "e2b1ad804ead2028732b5d4b553b3b3ad484a1ad457e625d35b827ad375f2be8",
+    "version": "1.0.0"
+  },
+  "call-stats": {
+    "tree_sha256": "74aa8f0e1862761241d5a0f754a389b80f3a640fa4a3d2661e30981543bf343d",
+    "version": "1.0.0"
+  },
+  "countdown-card": {
+    "tree_sha256": "dd215669bd1e99c6a9e31aac3e5d1da2ea9ee96309176a9f6a78e281234bf67e",
+    "version": "1.0.0"
+  },
+  "coursetable": {
+    "tree_sha256": "83ecea8e9639099ebbd2ee952e470e4f35d1b32a8ed8b2336b49ed68392d4c1d",
+    "version": "1.0.0"
+  },
+  "fur-full": {
+    "tree_sha256": "f156153d4df60d112ee9b42bac157183fa2b3bc5cbaae4425ab453ca667ea0b2",
+    "version": "1.0.0"
+  },
+  "fur-restrained": {
+    "tree_sha256": "b8bb32be759be0f61b29eef4d0385c9b4f5abe5e63def2ad85173eeeebc463ff",
+    "version": "1.0.0"
+  },
+  "nightpack": {
+    "tree_sha256": "aa15aa040dfd659ed195da8ba6ad4357ee28b60762a98b8cf83cbedc54c96443",
+    "version": "1.0.0"
+  },
+  "office-light": {
+    "tree_sha256": "b725cadc50f8e2af0cb4b4efeb4ad7a96269c544cc11592d2c0aee775296a4bb",
+    "version": "1.0.0"
+  },
+  "poolside": {
+    "tree_sha256": "afbfba663d7fa7a242d4561a18b4561e01500937c8fc6d7bad06df8ab66bec58",
+    "version": "1.0.0"
+  },
+  "quiet-hours": {
+    "tree_sha256": "a2ead75625e636fc0a7abf490b608ef4cb22569a89a8657e9826ba4c71d49deb",
+    "version": "1.0.0"
+  },
+  "random-picker": {
+    "tree_sha256": "9cd15aaa0a37b1788a06643880442eb3237c4b8da6c2946743131b199938d63c",
+    "version": "1.0.0"
+  },
+  "webhook-notify": {
+    "tree_sha256": "430b96e2fc465bb8658d59f0dec3baff06d26c16057a5f13a4e89036d3dbeba9",
+    "version": "1.0.0"
+  }
+}

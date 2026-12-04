@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "nightpack",
+  "name": "夜行 · Night Pack",
+  "version": "1.0.0",
+  "description": "以暖调夜景 furry 插画为背景的琥珀暗色主题：暗玻璃卡片 + 橙色主色。",
+  "author": "本地主题",
+  "license": "GPL-3.0-or-later",
+  "css": "theme.css",
+  "preview": {
+    "bg": "#17100e",
+    "panel": "#2b1d17",
+    "accent": "#f59e0b",
+    "text": "#f8ece5"
+  },
+  "order": 31
+}

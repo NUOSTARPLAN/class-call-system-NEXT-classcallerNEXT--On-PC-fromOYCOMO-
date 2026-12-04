@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="/static/favicon.ico" sizes="any">
+<link rel="icon" type="image/svg+xml" href="/static/icon.svg">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>插件管理 · 班级叫号器</title>
+<link rel="stylesheet" href="/static/style.css?v=20261119f">
+<style>
+/* 插件管理页样式（pl- 前缀）。本页**不跟随主题**：固定中性浅色皮肤，
+   因为主题可能是深色/半透明/带背景图，管理页必须保证文字与表单可读。 */
+body { background: #eef2f8 !important; }
+body::before, body::after { content: none !important; display: none !important; }
+main.page-wrap > .panel, .modal { background: #ffffff !important; color: #16213a !important; }
+.panel-head h2, .modal-head h3 { color: #16213a; }
+.hint { color: #5b6b82; }
+/* 主题可能给 .hint / code 设了浅色（深色主题下），管理页统一压回深色 */
+main.page-wrap .hint, main.page-wrap .hint code,
+main.page-wrap p.hint, main.page-wrap li.hint { color: #5b6b82 !important; }
+main.page-wrap code, main.page-wrap .hint code {
+  background: #eef2f7 !important; color: #334155 !important;
+  padding: 1px 5px; border-radius: 6px; font-size: 12.5px;
+}
+main.page-wrap a { color: #2563eb; }
+
+/* 主题可能换掉了字体（自绘 webfont 缺 emoji），管理页固定回系统字体 */
+body, body * { font-family: "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI",
+               "Segoe UI Emoji", "Apple Color Emoji", sans-serif !important; }
+.pl-log, .pl-field textarea { font-family: Consolas, "Microsoft YaHei UI", monospace !important; }
+
+/* 按钮：主题的 ghost/primary 是给深色底做的，这里重新定义 */
+main.page-wrap .btn {
+  background: #ffffff !important; color: #1f2937 !important;
+  border: 1px solid #d7dee9 !important;
+}
+main.page-wrap .btn:hover { background: #f1f5f9 !important; }
+main.page-wrap .btn.primary {
+  background: #2563eb !important; color: #ffffff !important; border-color: #2563eb !important;
+}
+main.page-wrap .btn.primary:hover { background: #1d4ed8 !important; }
+main.page-wrap .btn.danger {
+  background: #dc2626 !important; color: #ffffff !important; border-color: #dc2626 !important;
+}
+main.page-wrap .btn[disabled] { opacity: .5 !important; }
+
+.pl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+.pl-card {
+  border: 1px solid #e4e9f1; border-radius: 14px; padding: 14px;
+  background: #ffffff; color: #16213a;
+  display: flex; flex-direction: column; gap: 8px;
+  transition: box-shadow .16s ease;
+}
+.pl-card:hover { box-shadow: 0 6px 20px rgba(15, 23, 42, .08); }
+.pl-card.is-off { opacity: .74; }
+.pl-card.is-bad { border-color: #ef4444; }
+.pl-head { display: flex; align-items: flex-start; gap: 10px; }
+.pl-icon { font-size: 24px; line-height: 1.1; }
+.pl-title { flex: 1; min-width: 0; }
+.pl-title h3 { margin: 0; font-size: 16px; color: #16213a; }
+.pl-title h3 small { font-weight: 400; color: #64748b; font-size: 12px; margin-left: 4px; }
+.pl-sub { font-size: 12px; color: #64748b; margin-top: 2px; }
+.pl-desc { margin: 0; font-size: 13px; line-height: 1.5; color: #334155; }
+.pl-perms { display: flex; flex-wrap: wrap; gap: 4px; }
+.pl-perm {
+  font-size: 11px; padding: 2px 7px; border-radius: 999px;
+  background: #f1f5f9; border: 1px solid #e4e9f1; color: #475569;
+}
+.pl-perm.is-risk { background: #fff1f2; border-color: #fecdd3; color: #9f1239; }
+.pl-badges { display: flex; flex-wrap: wrap; gap: 5px; }
+.pl-badge { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: #f1f5f9; color: #475569; }
+.pl-badge.ok { background: #dcfce7; color: #166534; }
+.pl-badge.off { background: #f1f5f9; color: #475569; }
+.pl-badge.warn { background: #fef3c7; color: #92400e; }
+.pl-badge.err { background: #fee2e2; color: #991b1b; }
+.pl-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 4px; }
+
+/* 启用开关：纯 CSS 小滑块 */
+.pl-switch { position: relative; flex: 0 0 auto; width: 44px; height: 24px; cursor: pointer; }
+.pl-switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.pl-switch::before {
+  content: ""; position: absolute; inset: 0; border-radius: 999px;
+  background: #cbd5e1; transition: background .16s ease;
+}
+.pl-switch::after {
+  content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px;
+  border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(15, 23, 42, .25);
+  transition: transform .16s ease;
+}
+.pl-switch:has(input:checked)::before { background: #2563eb; }
+.pl-switch:has(input:checked)::after { transform: translateX(20px); }
+.pl-switch:has(input:disabled) { opacity: .35; cursor: not-allowed; }
+
+.pl-msg { margin: 8px 0; font-size: 13px; }
+.pl-msg.ok { color: #15803d; }
+.pl-msg.err { color: #b91c1c; }
+/* 顶部"有 N 个可用更新"提示条 */
+.pl-update-bar {
+  margin: 10px 0; padding: 10px 12px; border-radius: 10px;
+  background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af;
+  font-size: 13px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.pl-update-bar b { color: #1d4ed8; }
+/* 依赖未满足：卡片里的黄色说明 */
+.pl-dep {
+  margin: 0; font-size: 12.5px; line-height: 1.5; color: #92400e;
+  background: #fffbeb; border: 1px solid #fde68a; border-radius: 9px;
+  padding: 7px 9px;
+}
+.pl-empty { padding: 18px; text-align: center; color: #64748b; }
+.pl-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.hidden-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.pl-reg-input {
+  flex: 1 1 240px; min-width: 180px; max-width: 420px; padding: 6px 10px;
+  border-radius: 9px; border: 1px solid #d7dee9; background: #ffffff !important;
+  color: #16213a !important; font-size: 12.5px;
+}
+.pl-reg-input::placeholder { color: #8b97ab !important; }
+
+/* 弹窗表单 */
+.pl-modal-body { max-height: 62vh; overflow: auto; }
+.pl-field { margin-bottom: 12px; }
+.pl-field > label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: #16213a; }
+.pl-field .pl-hint { font-size: 12px; color: #64748b; margin-top: 4px; }
+.pl-field input[type=text], .pl-field input[type=number], .pl-field input[type=password],
+.pl-field select, .pl-field textarea {
+  width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 9px;
+  border: 1px solid #cbd5e1; background: #fff; color: #16213a; font: inherit;
+}
+.pl-field textarea { min-height: 84px; resize: vertical; font-family: Consolas, monospace; }
+.pl-field input[type=color] { width: 56px; height: 34px; padding: 0; border-radius: 8px; border: 1px solid #cbd5e1; }
+.pl-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #334155; }
+.pl-log {
+  font: 12px/1.5 Consolas, monospace; white-space: pre-wrap; word-break: break-all;
+  background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 10px; margin: 0;
+}
+.pl-kv { width: 100%; border-collapse: collapse; font-size: 13px; color: #16213a; }
+.pl-kv td { padding: 5px 8px; border-bottom: 1px solid #eef2f7; vertical-align: top; }
+.pl-kv td:first-child { width: 120px; color: #64748b; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><img class="brand-icon" src="/static/icon.png" alt="">🧩 插件管理</div>
+  <div class="topbar-right">
+    <a href="/" class="btn ghost">← 返回主页</a>
+  </div>
+</header>
+
+<main class="page-wrap">
+  <section class="panel">
+    <div class="panel-head">
+      <h2>功能插件 <span class="badge" id="pl-count">0</span></h2>
+      <div class="pl-tools">
+        <button id="pl-refresh" class="btn ghost small">🔄 刷新</button>
+        <button id="pl-restart" class="btn danger small hidden" title="有插件改了代码 / 是运行中才装的，重启后页面才会生效">🔄 重启软件</button>
+        <label class="btn primary small" for="pl-file">📦 导入插件包（.zip）</label>
+        <input id="pl-file" type="file" accept=".zip" class="hidden-input">
+        <label class="checkbox inline"><input type="checkbox" id="pl-overwrite"> 覆盖同名插件</label>
+      </div>
+    </div>
+    <p class="hint">
+      功能插件以<b>主程序权限</b>运行（能读写 data/、访问网络、改设置），只装可信来源。
+      装在 <code id="pl-user-dir">data/plugins</code>；内置插件只能禁用不能卸载。
+      改完插件代码需要「重启软件」才生效。
+    </p>
+    <div id="pl-import-msg" class="pl-msg"></div>
+    <div id="pl-updates" class="pl-update-bar hidden"></div>
+    <div id="pl-list" class="pl-grid"></div>
+    <div id="pl-empty" class="pl-empty hidden">还没有发现任何功能插件</div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>插件市场</h2>
+      <div class="pl-tools">
+        <input id="pl-registry" class="pl-reg-input" maxlength="300"
+               placeholder="远程注册表 URL（可选，留空只用本地 catalog.json）">
+        <button id="pl-registry-save" class="btn small">保存</button>
+        <button id="pl-cat-refresh" class="btn ghost small">🔄 刷新市场</button>
+      </div>
+    </div>
+    <div id="pl-catalog" class="pl-grid"></div>
+    <div id="pl-catalog-empty" class="pl-empty hidden">市场里暂时没有条目</div>
+    <p class="hint" id="pl-cat-hint"></p>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>写一个自己的插件</h2></div>
+    <p class="hint">
+      一个插件就是 <code>data/plugins/&lt;id&gt;/</code> 目录：<code>plugin.json</code>（清单）+ <code>main.py</code>（导出 <code>register(ctx)</code>），
+      可选 <code>templates/</code> 与 <code>static/</code>。把它打成 zip（清单放根目录）就能从这里导入。
+    </p>
+    <p class="hint">
+      完整规范：<code>2.0.0/plugins/README.md</code>；API 手册：<code>PLUGIN-API.md</code>；
+      内置示例：<code>2.0.0/plugins/random-picker/</code>（页面 + 卡片 + 存储）、
+      <code>2.0.0/plugins/call-stats/</code>（钩子 + CSV 导出）。
+    </p>
+    <p class="hint" id="pl-version-line"></p>
+  </section>
+</main>
+
+<!-- 通用弹窗：设置 / 日志 / 详情 -->
+<div id="pl-modal" class="modal-mask hidden">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="pl-modal-title">插件</h3>
+      <button class="close" data-pl-close>✕</button>
+    </div>
+    <div class="modal-body pl-modal-body" id="pl-modal-body"></div>
+    <div class="modal-foot" id="pl-modal-foot">
+      <button class="btn ghost" data-pl-close>关闭</button>
+    </div>
+  </div>
+</div>
+
+<div id="pl-toast" class="toast hidden"></div>
+<script nonce="{{ csp_nonce }}" id="pl-initial" type="application/json">{{ initial_plugins|tojson }}</script>
+<script src="/static/plugins-page.js?v=20261202"></script>
+</body>
+</html>

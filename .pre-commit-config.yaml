@@ -1,0 +1,65 @@
+# pre-commit 配置：全部是本地钩子（repo: local + language: system），
+# 不 clone 任何远端仓库，装好 pre-commit 后完全离线可用。
+#
+# 用法（仓库根目录）：
+#   pip install -r requirements-dev.txt   # 装 pre-commit + ruff
+#   pre-commit install                    # 启用 git 提交前钩子
+#   pre-commit run --all-files            # 手动全量跑一遍
+#
+# 说明：hook 里的 `ruff` / `python` 取当前 PATH，请先激活 .000/.venv
+# （D:/0DeepSeekAI/.000/.venv/Scripts/activate），否则会找不到命令。
+minimum_pre_commit_version: "3.0.0"
+fail_fast: false
+
+repos:
+  - repo: local
+    hooks:
+      # 1) 静态检查：只跑 ruff.toml 里启用的「真错误」规则集，不带 --fix，
+      #    避免钩子静默改动历史代码（要自动改请手动执行 ruff check --fix）。
+      - id: ruff-check
+        name: ruff check（静态检查，不自动修改）
+        entry: ruff
+        args: ["check", "--force-exclude"]
+        language: system
+        types: [python]
+        pass_filenames: true
+
+      # 2) 行尾空白：.md/.txt 里的中文行允许保留行尾空格（Markdown 硬换行 / 中文排版），
+      #    其余文件就地清理并让提交失败，重新 git add 即可。
+      - id: trailing-whitespace
+        name: 行尾空白（.md/.txt 中文行除外）
+        entry: python build_tools/precommit_checks.py trailing-whitespace
+        language: system
+        types: [text]
+        exclude: '^(2\.0\.0/plugins/catalog|portal/worker|build|\.tmp)/'
+
+      # 3) 文件结尾统一为一个换行，覆盖代码与各类配置文件。
+      - id: end-of-file-fixer
+        name: 文件结尾换行
+        entry: python build_tools/precommit_checks.py end-of-file-fixer
+        language: system
+        types: [text]
+        files: '\.(py|json|ya?ml|sh|toml)$'
+        exclude: '^(2\.0\.0/plugins/catalog|portal/worker|build|\.tmp)/'
+
+      # 4) YAML 语法校验（装了 PyYAML 走严格解析，没装则做轻量结构检查）。
+      - id: check-yaml
+        name: YAML 语法
+        entry: python build_tools/precommit_checks.py check-yaml
+        language: system
+        files: '\.(yml|yaml)$'
+
+      # 5) 未解决的合并冲突标记。
+      - id: check-merge-conflict
+        name: 合并冲突标记
+        entry: python build_tools/precommit_checks.py check-merge-conflict
+        language: system
+        types: [text]
+
+      # 6) 大文件拦截：单个文件超过 2048 KB 不允许进仓库（发布产物请走 release）。
+      - id: check-added-large-files
+        name: 大文件检查（>2 MB）
+        entry: python build_tools/precommit_checks.py check-added-large-files
+        args: ["--maxkb", "2048"]
+        language: system
+        types: [text]

@@ -1,0 +1,216 @@
+/* ==========================================================================
+   夜行 · Night Pack  ——  背景图主题（插件 nightpack）
+   --------------------------------------------------------------------------
+   背景图：plugins/nightpack/bg.jpg（暖调夜景插画，横图 16:9）
+   做法：暖褐色半透明罩 + 固定背景；卡片用暗玻璃，主色取画面里的琥珀橙。
+   ========================================================================== */
+
+html[data-theme="nightpack"] {
+  --primary: #f59e0b;
+  --primary-dark: #d97706;
+  --danger: #ef4444;
+  --bg: #17100e;
+  --card: rgba(30, 20, 16, .62);
+  --text: #f8ece5;
+  --muted: #bfa294;
+  --border: rgba(255, 180, 120, .16);
+  --radius: 14px;
+  --shadow: 0 18px 42px rgba(0, 0, 0, .5);
+  --np-amber: #f59e0b;
+  --np-line: rgba(255, 180, 120, .16);
+}
+
+html[data-theme="nightpack"] body {
+  background-color: #17100e;
+  background-image:
+    linear-gradient(180deg, rgba(22, 12, 9, .24) 0%, rgba(22, 12, 9, .46) 55%, rgba(18, 10, 8, .68) 100%),
+    url("/theme/nightpack/bg.jpg");
+  background-size: cover, cover;
+  background-position: center 30%, center 30%;
+  background-attachment: fixed, fixed;
+  background-repeat: no-repeat, no-repeat;
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+html[data-theme="nightpack"] .topbar {
+  background: linear-gradient(100deg, rgba(58, 30, 18, .68), rgba(24, 14, 11, .52));
+  backdrop-filter: blur(14px) saturate(1.15);
+  border-bottom: 1px solid var(--np-line);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .45);
+}
+html[data-theme="nightpack"] .brand { font-weight: 800; letter-spacing: .6px; text-shadow: 0 2px 14px rgba(245, 158, 11, .35); }
+html[data-theme="nightpack"] .brand-icon { border-radius: 8px; box-shadow: 0 0 0 1px rgba(245, 158, 11, .45), 0 6px 18px rgba(245, 158, 11, .22); }
+
+html[data-theme="nightpack"] .btn {
+  background: rgba(255, 255, 255, .06);
+  border: 1px solid var(--np-line);
+  color: var(--text);
+  border-radius: 10px;
+}
+html[data-theme="nightpack"] .btn:hover { background: rgba(245, 158, 11, .16); border-color: rgba(245, 158, 11, .45); filter: none; }
+html[data-theme="nightpack"] .btn.primary {
+  background: linear-gradient(135deg, #fbbf24, #f59e0b);
+  border-color: rgba(251, 191, 36, .6);
+  color: #2a1703;
+  font-weight: 700;
+  box-shadow: 0 10px 26px rgba(245, 158, 11, .28);
+}
+html[data-theme="nightpack"] .btn.primary:hover { background: linear-gradient(135deg, #fcd34d, #fbbf24); }
+html[data-theme="nightpack"] .btn.danger { background: rgba(239, 68, 68, .15); border-color: rgba(239, 68, 68, .32); color: #fca5a5; }
+html[data-theme="nightpack"] .btn.ghost,
+html[data-theme="nightpack"] .topbar .btn.ghost { background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .14); color: #f8ece5; }
+html[data-theme="nightpack"] .panel .btn.ghost,
+html[data-theme="nightpack"] .page-wrap .btn.ghost,
+html[data-theme="nightpack"] .modal .btn.ghost { background: rgba(255, 255, 255, .06); color: var(--text); }
+html[data-theme="nightpack"] button.mini { background: rgba(255, 255, 255, .06); border: 1px solid var(--np-line); color: var(--text); }
+
+html[data-theme="nightpack"] .panel {
+  background: var(--card);
+  border: 1px solid var(--np-line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(12px);
+}
+html[data-theme="nightpack"] .badge { background: rgba(245, 158, 11, .22); color: #fcd34d; border: 1px solid rgba(245, 158, 11, .35); }
+
+html[data-theme="nightpack"] .banner {
+  background: rgba(48, 26, 14, .72);
+  border: 1px solid rgba(245, 158, 11, .28);
+  border-left: 4px solid var(--np-amber);
+  color: #ffe9c7;
+  border-radius: 12px;
+  backdrop-filter: blur(8px);
+}
+html[data-theme="nightpack"] .banner.flash { animation: np-flash .9s ease; }
+@keyframes np-flash { 0% { background: rgba(245, 158, 11, .35); } 100% { background: rgba(48, 26, 14, .72); } }
+
+html[data-theme="nightpack"] .sel-number { color: var(--np-amber); }
+html[data-theme="nightpack"] .sel-label { color: var(--muted); }
+html[data-theme="nightpack"] .num-display {
+  background: rgba(20, 12, 9, .72);
+  border: 1px solid rgba(245, 158, 11, .3);
+  border-radius: 12px;
+  color: #ffdca8;
+  box-shadow: inset 0 2px 12px rgba(0, 0, 0, .55);
+  letter-spacing: 4px;
+}
+html[data-theme="nightpack"] .numpad button {
+  background: rgba(255, 255, 255, .055);
+  border: 1px solid rgba(255, 255, 255, .09);
+  border-radius: 12px;
+  color: var(--text);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07);
+  transition: background .16s, border-color .16s, transform .07s;
+}
+html[data-theme="nightpack"] .numpad button:hover { background: rgba(245, 158, 11, .18); border-color: rgba(245, 158, 11, .45); transform: translateY(-1px); }
+html[data-theme="nightpack"] .numpad button:active { transform: translateY(1px) scale(.985); }
+html[data-theme="nightpack"] .numpad button.fn { background: rgba(239, 68, 68, .15); border-color: rgba(239, 68, 68, .28); color: #fca5a5; }
+
+html[data-theme="nightpack"] .student-list li,
+html[data-theme="nightpack"] .call-list li {
+  background: rgba(255, 255, 255, .045);
+  border: 1px solid rgba(255, 255, 255, .07);
+  border-radius: 11px;
+}
+html[data-theme="nightpack"] .student-list li:hover { background: rgba(245, 158, 11, .12); border-color: rgba(245, 158, 11, .3); }
+html[data-theme="nightpack"] .student-list li.active {
+  background: linear-gradient(100deg, rgba(245, 158, 11, .22), rgba(255, 255, 255, .04));
+  border-color: rgba(245, 158, 11, .55);
+  box-shadow: inset 0 0 0 1px rgba(245, 158, 11, .22);
+}
+html[data-theme="nightpack"] .student-list .num { color: var(--muted); }
+html[data-theme="nightpack"] .call-list .cn { color: var(--np-amber); }
+html[data-theme="nightpack"] .call-list .cp { color: #e8d6c8; }
+
+html[data-theme="nightpack"] input,
+html[data-theme="nightpack"] textarea,
+html[data-theme="nightpack"] select {
+  background: rgba(20, 12, 9, .68);
+  border: 1px solid rgba(255, 255, 255, .11);
+  border-radius: 10px;
+  color: var(--text);
+}
+html[data-theme="nightpack"] input:focus,
+html[data-theme="nightpack"] textarea:focus,
+html[data-theme="nightpack"] select:focus { outline: none; border-color: rgba(245, 158, 11, .55); box-shadow: 0 0 0 3px rgba(245, 158, 11, .16); }
+html[data-theme="nightpack"] ::placeholder { color: #9b7f70; }
+html[data-theme="nightpack"] .form-row label,
+html[data-theme="nightpack"] .form-grid label { color: #dcc6b8; }
+html[data-theme="nightpack"] .hint { color: var(--muted); }
+html[data-theme="nightpack"] hr { border: none; border-top: 1px solid rgba(255, 255, 255, .09); }
+html[data-theme="nightpack"] .modal-mask { background: rgba(12, 6, 4, .7); backdrop-filter: blur(6px); }
+html[data-theme="nightpack"] .modal { background: #201410; border: 1px solid rgba(245, 158, 11, .16); border-radius: 16px; box-shadow: 0 30px 70px rgba(0, 0, 0, .62); }
+html[data-theme="nightpack"] .modal-head, html[data-theme="nightpack"] .modal-foot { border-color: rgba(255, 255, 255, .08); }
+html[data-theme="nightpack"] .close { color: var(--muted); }
+
+html[data-theme="nightpack"] .admin-table-wrap,
+html[data-theme="nightpack"] .fs-list-wrap { border: 1px solid rgba(255, 255, 255, .09); border-radius: 12px; background: rgba(255, 255, 255, .035); }
+html[data-theme="nightpack"] .admin-table th,
+html[data-theme="nightpack"] .admin-table td,
+html[data-theme="nightpack"] .fs-table th,
+html[data-theme="nightpack"] .fs-table td { border-bottom: 1px solid rgba(255, 255, 255, .07); }
+html[data-theme="nightpack"] .admin-table th,
+html[data-theme="nightpack"] .fs-table th { background: rgba(255, 255, 255, .055); color: #e2cbbb; }
+html[data-theme="nightpack"] .acct-row,
+html[data-theme="nightpack"] .manage-list li { background: rgba(255, 255, 255, .045); border: 1px solid rgba(255, 255, 255, .075); border-radius: 12px; }
+
+html[data-theme="nightpack"] body.login-body {
+  background-color: #17100e;
+  background-image:
+    linear-gradient(180deg, rgba(22, 12, 9, .22), rgba(22, 12, 9, .72)),
+    url("/theme/nightpack/bg.jpg");
+  background-size: cover, cover;
+  background-position: center, center;
+}
+html[data-theme="nightpack"] .login-wrap { background: transparent; }
+html[data-theme="nightpack"] .login-card { background: rgba(32, 20, 15, .76); border: 1px solid rgba(245, 158, 11, .18); border-radius: 20px; box-shadow: 0 30px 70px rgba(0, 0, 0, .6); backdrop-filter: blur(14px); }
+html[data-theme="nightpack"] .login-sub, html[data-theme="nightpack"] .login-foot { color: var(--muted); }
+html[data-theme="nightpack"] .login-field span { color: #dcc6b8; }
+html[data-theme="nightpack"] .login-btn { background: linear-gradient(135deg, #fbbf24, #f59e0b); color: #2a1703; font-weight: 700; box-shadow: 0 10px 26px rgba(245, 158, 11, .26); }
+html[data-theme="nightpack"] .login-link { color: var(--np-amber); }
+html[data-theme="nightpack"] .up-bar { background: rgba(255, 255, 255, .1); }
+html[data-theme="nightpack"] .up-bar > div { background: linear-gradient(90deg, #f59e0b, #fcd34d); }
+html[data-theme="nightpack"] .toast { background: rgba(245, 158, 11, .95); color: #2a1703; font-weight: 600; }
+html[data-theme="nightpack"] .scene { filter: hue-rotate(-12deg) saturate(.85) brightness(.6); }
+html[data-theme="nightpack"] .wiz { background: rgba(28, 17, 13, .93); border: 1px solid rgba(245, 158, 11, .16); }
+html[data-theme="nightpack"] .card { background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .09); }
+
+html[data-theme="nightpack"] ::-webkit-scrollbar { width: 10px; }
+html[data-theme="nightpack"] ::-webkit-scrollbar-thumb { background: rgba(245, 158, 11, .4); border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
+html[data-theme="nightpack"] ::selection { background: rgba(245, 158, 11, .35); color: #fff; }
+html[data-theme="nightpack"] .theme-card { background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .1); border-radius: 12px; }
+html[data-theme="nightpack"] .theme-card.active { border-color: rgba(245, 158, 11, .7); box-shadow: 0 0 0 2px rgba(245, 158, 11, .2); }
+
+/* ---------- 新版设置页外壳（2.0.30+ 的 /settings/* 页面） ---------- */
+html[data-theme="nightpack"] .sub-top {
+  background: var(--card);
+  color: var(--text);
+  border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(10px);
+}
+html[data-theme="nightpack"] .sub-back {
+  background: rgba(127, 127, 127, .14);
+  color: var(--text);
+  border-radius: 9px;
+}
+html[data-theme="nightpack"] .sub-back:hover { background: rgba(127, 127, 127, .24); }
+html[data-theme="nightpack"] .sub-title { color: var(--text); }
+html[data-theme="nightpack"] .wrap { color: var(--text); }
+html[data-theme="nightpack"] .set-group { color: var(--primary); }
+html[data-theme="nightpack"] .set-group::after { background: var(--border); }
+html[data-theme="nightpack"] .sub-save {
+  background: linear-gradient(var(--bg) 0%, transparent 100%);
+}
+html[data-theme="nightpack"] .drawer-head { border-color: var(--border); color: var(--text); }
+html[data-theme="nightpack"] .app-drawer { background: var(--card); color: var(--text); }
+html[data-theme="nightpack"] .app-item { color: var(--text); }
+html[data-theme="nightpack"] .app-item:hover { background: rgba(127, 127, 127, .12); }
+html[data-theme="nightpack"] .drawer-close {
+  background: rgba(127, 127, 127, .14); color: var(--text);
+}
+html[data-theme="nightpack"] .badge { border: 1px solid var(--border); }
+html[data-theme="nightpack"] code {
+  background: rgba(127, 127, 127, .16); color: var(--text);
+  padding: 1px 5px; border-radius: 5px;
+}

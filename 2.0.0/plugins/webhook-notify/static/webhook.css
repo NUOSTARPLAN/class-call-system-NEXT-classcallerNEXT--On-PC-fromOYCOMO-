@@ -1,0 +1,38 @@
+/* 叫号推送插件样式（wh- 前缀，避免和主程序/其它插件冲突） */
+.wh-flash {
+  padding: 10px 14px; border-radius: 12px; font-size: 14px;
+  border: 1px solid var(--border, #dde3ea); background: #f1f5f9;
+}
+.wh-flash.is-ok { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
+.wh-flash.is-bad { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+
+.wh-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px; margin-bottom: 10px;
+}
+.wh-kv {
+  display: flex; flex-direction: column; gap: 4px; padding: 10px 12px;
+  border-radius: 12px; background: var(--row, #f8fafc); min-width: 0;
+}
+.wh-kv span { font-size: 12px; opacity: .7; }
+.wh-kv b { font-size: 14px; overflow-wrap: anywhere; }
+
+.wh-tpl { margin: 0 0 10px; }
+.wh-tpl code { word-break: break-all; }
+
+.wh-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.wh-actions form { margin: 0; }
+
+.wh-time { font: 12.5px Consolas, "Microsoft YaHei UI", monospace; white-space: nowrap; }
+.wh-text { max-width: 420px; overflow-wrap: anywhere; }
+.wh-err { max-width: 220px; overflow-wrap: anywhere; color: var(--danger, #b91c1c); font-size: 12.5px; }
+
+.wh-form { display: flex; flex-direction: column; gap: 14px; align-items: flex-start; }
+.wh-form .form-row, .wh-form .form-grid { width: 100%; }
+.wh-form textarea { font: 13px Consolas, "Microsoft YaHei UI", monospace; }
+.wh-doc { margin: 0; padding-left: 20px; }
+.wh-doc li { margin-bottom: 4px; overflow-wrap: anywhere; }
+
+@media (max-width: 620px) {
+  .wh-text, .wh-err { max-width: none; }
+}

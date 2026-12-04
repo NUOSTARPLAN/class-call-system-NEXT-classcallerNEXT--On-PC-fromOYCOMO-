@@ -1,0 +1,25 @@
+{
+  "id": "bell-schedule",
+  "name": "作息时间表",
+  "version": "1.0.0",
+  "type": "feature",
+  "api": 1,
+  "entry": "main.py",
+  "author": "DeepSeek",
+  "license": "GPL-3.0-or-later",
+  "description": "把每天的作息写成一行配置：页面看今天第几节、现在上课还是课间、距下课或下一节还有多久；主页卡片顺手显示「第 N 节 · 距下课 xx 分钟」。",
+  "icon": "🔔",
+  "permissions": ["ui:inject"],
+  "hooks": [],
+  "nav": {"label": "作息", "url": "/x/bell-schedule/", "icon": "🔔", "order": 30},
+  "settings": [
+    {"key": "periods", "type": "text", "label": "作息时间",
+     "default": "08:00-08:45,08:55-09:40,10:00-10:45,10:55-11:40,14:00-14:45,14:55-15:40",
+     "hint": "逗号分隔，每段 起-止"},
+    {"key": "show_widget", "type": "bool", "label": "在主页显示卡片", "default": true}
+  ],
+  "priority": 100,
+  "access": "user",
+  "default_enabled": true,
+  "requires": {"app": ">=2.0.20"}
+}

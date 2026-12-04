@@ -1,0 +1,8 @@
+{# 倒计时卡片：服务端渲染，不含任何内联脚本（CSP 下也不允许内联脚本）
+   state 是 main.py 里 register() 通过 ctx.widget(state=state) 传进来的函数，
+   每次打开主页现算一次，所以数字不会"冻"在插件加载的那一刻。 #}
+{% set s = state() %}
+<div class="ccp-cd ccp-cd--{{ s.tone }}">
+  <div class="ccp-cd-big">{{ s.big }}</div>
+  <p class="hint ccp-cd-sub">{{ s.sub }}</p>
+</div>

@@ -1,0 +1,24 @@
+{
+  "id": "daily-quote",
+  "name": "每日一句",
+  "version": "1.0.0",
+  "type": "feature",
+  "api": 1,
+  "entry": "main.py",
+  "author": "DeepSeek",
+  "license": "GPL-3.0-or-later",
+  "description": "主页上的一张语录卡片：按日期从你填的语录里挑一句（同一天刷新不变），可选显示日期与「第 N 周」。",
+  "icon": "💬",
+  "permissions": ["ui:inject"],
+  "hooks": [],
+  "settings": [
+    {"key": "quotes", "type": "text", "label": "语录（每行一条）",
+     "default": "今天的努力，是明天的底气。\n把简单的事做好，就是不简单。\n慢一点没关系，别停下来。\n每天进步一点点，一年就是一大步。\n你只管认真，剩下的交给时间。\n书山有路勤为径，学海无涯苦作舟。",
+     "hint": "用换行分隔"},
+    {"key": "show_date", "type": "bool", "label": "显示日期", "default": true}
+  ],
+  "priority": 100,
+  "access": "user",
+  "default_enabled": false,
+  "requires": {"app": ">=2.0.20"}
+}

@@ -1,0 +1,20 @@
+/* 每日一句卡片样式（ccp- 前缀，颜色走主程序 :root 变量） */
+.ccp-quote { display: flex; flex-direction: column; gap: 8px; }
+
+/* 语录本体：不用大标题，但要比正文显眼一点 */
+.ccp-quote-text {
+  margin: 0;
+  padding: 10px 0 10px 14px;
+  border-left: 4px solid var(--primary, #2563eb);
+  font-size: 18px;
+  line-height: 1.6;
+  font-weight: 600;
+  color: var(--text, #0f172a);
+  overflow-wrap: anywhere;
+}
+
+.ccp-quote-meta { margin: 0; text-align: right; }
+
+@media (max-width: 640px) {
+  .ccp-quote-text { font-size: 16px; }
+}

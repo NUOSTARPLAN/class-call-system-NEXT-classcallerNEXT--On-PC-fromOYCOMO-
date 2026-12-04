@@ -1,0 +1,4 @@
+# Cloudflare Worker 本地开发用（wrangler dev 读取本文件）
+# 部署到线上请用：npx wrangler secret put MASTER_PWD
+# 这个文件只是模板，真正的值不要提交进仓库！
+MASTER_PWD=请换成你自己的长密码

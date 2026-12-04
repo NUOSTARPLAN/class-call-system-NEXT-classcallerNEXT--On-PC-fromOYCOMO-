@@ -1,0 +1,36 @@
+# 程序数据（含配置/名条/密码/证书/日志，绝不提交）
+data/
+sounds/
+
+# 构建产物与缓存（build/ 下的脚本要提交，只忽略产物目录）
+build/out/
+build/out_test/
+build/tools/
+build/zip/
+build/installer_build/
+__pycache__/
+*.pyc
+*.zip
+
+# 本地杂项
+Thumbs.db
+Desktop.ini
+
+# 运行期日志（app.py 全局 error.log 等）
+*.log
+2.0.0/debug.log
+
+# —— 本次上传前补充（本地/构建产物、密钥） ——
+.dev.vars
+*.dev.vars
+*.pfx
+*.p12
+.tmp/
+python/
+dist/
+.output*/
+.001._pack/
+.001-out-githhub/
+
+# 插件市场示例包是仓库内容，别被上面的 *.zip 挡掉
+!2.0.0/plugins/catalog/*.zip

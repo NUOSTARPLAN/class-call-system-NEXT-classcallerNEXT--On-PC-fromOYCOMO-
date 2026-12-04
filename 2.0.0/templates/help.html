@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>使用手册 · 班级叫号器</title>
+<style>
+  /* ===== 打印/屏幕通用 ===== */
+  :root{
+    --ink:#1d2437; --muted:#5b6577; --brand:#2a5bd7; --brand-soft:#eef3ff;
+    --line:#e3e8f2; --paper:#ffffff; --bg:#eef1f6;
+    --tip:#2a5bd7; --tip-bg:#f2f7ff; --warn:#b45309; --warn-bg:#fff8ec;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font:10.5pt/1.75 "Microsoft YaHei","PingFang SC","Hiragino Sans GB",system-ui,sans-serif;
+  }
+  .page{max-width:200mm;margin:0 auto;background:var(--paper);padding:16mm 15mm 20mm;
+        box-shadow:0 10px 40px rgba(20,35,70,.10)}
+  a{color:var(--brand);text-decoration:none}
+  code,kbd{font-family:Consolas,"Courier New",monospace;font-size:.92em;
+           background:#f3f5fa;border:1px solid #e4e9f3;border-radius:4px;padding:.5px 5px}
+  kbd{box-shadow:0 1px 0 #d9e0ee}
+
+  /* ===== 封面 ===== */
+  .cover{min-height:235mm;display:flex;flex-direction:column;justify-content:space-between}
+  .cover .brand{display:flex;align-items:center;gap:12px;font-size:12pt;color:var(--muted)}
+  .cover .mark{width:34px;height:34px;border-radius:10px;background:var(--brand);color:#fff;
+               display:flex;align-items:center;justify-content:center;font-size:17pt;font-weight:700}
+  .cover h1{font-size:34pt;line-height:1.25;margin:18mm 0 4mm;letter-spacing:1px}
+  .cover h1 small{display:block;font-size:16pt;color:var(--brand);font-weight:600;margin-top:4mm;letter-spacing:0}
+  .cover .lead{font-size:12pt;color:var(--muted);max-width:135mm;line-height:1.9}
+  .cover .rule{height:3px;background:linear-gradient(90deg,var(--brand),#7aa2ff 60%,transparent);margin:12mm 0}
+  .cover .meta{display:grid;grid-template-columns:28mm 1fr;gap:3mm 6mm;font-size:10pt;color:var(--muted)}
+  .cover .meta b{color:var(--ink);font-weight:600}
+  .cover .foot{font-size:9pt;color:#98a2b6;border-top:1px solid var(--line);padding-top:5mm}
+
+  /* ===== 目录 ===== */
+  .toc h2{font-size:19pt;margin:0 0 8mm;padding-bottom:3mm;border-bottom:2px solid var(--brand)}
+  .toc ol{list-style:none;margin:0;padding:0;counter-reset:toc}
+  .toc li{counter-increment:toc;display:flex;align-items:baseline;gap:4mm;padding:2.6mm 0;
+          border-bottom:1px dotted #dfe5f0;font-size:11pt}
+  .toc li::before{content:counter(toc);width:7mm;color:var(--brand);font-weight:700}
+  .toc li .sub{margin-left:auto;color:var(--muted);font-size:9pt}
+  .toc li a{flex:1;color:inherit;display:block}
+  .toc li a:hover{color:var(--brand)}
+
+  /* ===== 章节 ===== */
+  section.sec{padding-top:2mm}
+  section.sec + section.sec{border-top:1px solid var(--line);margin-top:7mm;padding-top:5mm}
+  h2{font-size:17pt;line-height:1.4;margin:0 0 4mm;display:flex;align-items:center;gap:3mm}
+  h2 .num{display:inline-flex;align-items:center;justify-content:center;min-width:11mm;height:11mm;
+          border-radius:4mm;background:var(--brand);color:#fff;font-size:13pt;padding:0 2mm}
+  h3{font-size:12.5pt;margin:5.5mm 0 1.6mm;color:#16224a}
+  h3::before{content:"";display:inline-block;width:3px;height:4.6mm;background:var(--brand);
+             border-radius:2px;margin-right:2.5mm;vertical-align:-1px}
+  p{margin:1.7mm 0}
+  .muted{color:var(--muted)}
+  .leadline{font-size:11pt;color:var(--muted);margin:0 0 4mm}
+
+  ul,ol{margin:2mm 0 2mm;padding-left:6mm}
+  li{margin:1.2mm 0}
+  ol.steps{counter-reset:step;list-style:none;padding-left:0}
+  ol.steps>li{counter-increment:step;position:relative;padding-left:9mm;margin:2.4mm 0}
+  ol.steps>li::before{content:counter(step);position:absolute;left:0;top:.2mm;width:6.2mm;height:6.2mm;
+        border-radius:50%;background:var(--brand-soft);color:var(--brand);font-weight:700;font-size:9pt;
+        display:flex;align-items:center;justify-content:center;border:1px solid #cfdcff}
+
+  /* ===== 图 ===== */
+  figure{margin:4mm 0 4.5mm;border:1px solid var(--line);border-radius:5px;overflow:hidden;
+         background:#fbfcff;break-inside:avoid;page-break-inside:avoid}
+  figure img{display:block;width:100%;height:auto}
+  figcaption{font-size:8.8pt;line-height:1.6;color:var(--muted);padding:2mm 3mm;
+             background:#f6f8fc;border-top:1px solid var(--line)}
+  figcaption b{color:var(--ink);font-weight:600}
+  figure.narrow{width:52%;margin-left:auto;margin-right:auto}
+  figure.w92{width:92%;margin-left:auto;margin-right:auto}
+  figure.w84{width:84%;margin-left:auto;margin-right:auto}
+  figure.w82{width:82%;margin-left:auto;margin-right:auto}
+  figure.w78{width:78%;margin-left:auto;margin-right:auto}
+  figure.w72{width:72%;margin-left:auto;margin-right:auto}
+  figure.w88{width:88%;margin-left:auto;margin-right:auto}
+  figure.w93{width:93%;margin-left:auto;margin-right:auto}
+  figure.w62{width:62%;margin-left:auto;margin-right:auto}
+  figure.w55{width:55%;margin-left:auto;margin-right:auto}
+  figure.narrow2{width:72%;margin-left:auto;margin-right:auto}
+
+  /* ===== 提示块 ===== */
+  .box{border-left:3px solid var(--tip);background:var(--tip-bg);border-radius:0 5px 5px 0;
+       padding:2.4mm 3.5mm;margin:3.4mm 0;font-size:10pt;break-inside:avoid;page-break-inside:avoid}
+  .box.warn{border-left-color:var(--warn);background:var(--warn-bg)}
+  .box .t{font-weight:700;display:block;margin-bottom:.6mm}
+  .box.warn .t{color:var(--warn)}
+  .box:not(.warn) .t{color:var(--brand)}
+
+  /* ===== 表格 ===== */
+  table{width:100%;border-collapse:collapse;margin:4mm 0;font-size:9.6pt;break-inside:avoid}
+  th,td{border:1px solid var(--line);padding:1.8mm 2.5mm;text-align:left;vertical-align:top}
+  th{background:#f4f7fd;font-weight:600}
+  td code{white-space:nowrap}
+
+  /* ===== FAQ ===== */
+  .qa{break-inside:avoid;page-break-inside:avoid;margin:0 0 4mm;padding:3mm 3.5mm;
+      border:1px solid var(--line);border-radius:5px;background:#fcfdff}
+  .qa .q{font-weight:700;color:#16224a;margin:0 0 1mm}
+  .qa .q::before{content:"Q";display:inline-flex;align-items:center;justify-content:center;
+      width:5mm;height:5mm;border-radius:50%;background:var(--brand);color:#fff;font-size:8pt;
+      margin-right:2mm;vertical-align:1px}
+  .qa .a{margin:0;color:#3b4557}
+  .qa .a::before{content:"A";display:inline-flex;align-items:center;justify-content:center;
+      width:5mm;height:5mm;border-radius:50%;background:#e8edf8;color:#5b6577;font-size:8pt;
+      margin-right:2mm;vertical-align:1px}
+
+  footer.doc{margin-top:12mm;padding-top:4mm;border-top:1px solid var(--line);
+             font-size:8.6pt;color:#98a2b6;display:flex;justify-content:space-between}
+
+  /* ===== 程序内 /help 页的顶部栏（屏幕与打印都保留返回入口） ===== */
+  .help-top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;
+    background:#fff;border-bottom:1px solid var(--line);padding:9px 16px;
+    font:14px/1.5 "Microsoft YaHei",system-ui,sans-serif;box-shadow:0 2px 10px rgba(20,35,70,.06)}
+  .help-back{display:inline-flex;align-items:center;gap:6px;background:#eef3ff;color:var(--brand);
+    border:1px solid #cfdcff;border-radius:9px;padding:6px 12px;text-decoration:none;font-weight:600}
+  .help-back:hover{background:#e2ebff}
+  .help-title{font-weight:700;color:var(--ink)}
+  .help-tip{margin-left:auto;color:#8b95a9;font-size:12.5px}
+  body{background:#f2f5fb}
+  .page{max-width:960px;margin:0 auto;padding:22px 26px 46px;border-radius:0 0 12px 12px}
+  .cover{min-height:auto;padding-bottom:6mm}
+  .cover h1{font-size:30pt;margin:10mm 0 3mm}
+  @media print{.help-top{position:static;box-shadow:none}.help-tip{display:none}}
+  @media print{
+    body{background:#fff}
+    .page{box-shadow:none;max-width:none;padding:0;margin:0}
+    .cover{min-height:auto;page-break-after:always}
+    .toc{page-break-after:always}
+    p,li{orphans:3;widows:3}
+    h2,h3{break-after:avoid;page-break-after:avoid}
+    a{color:inherit}
+  }
+  @page{size:A4;margin:14mm 13mm 16mm}
+</style>
+</head>
+<body>
+<div class="help-top">
+  <a class="help-back" href="/" title="回到叫号主界面">← 返回主页</a>
+  <span class="help-title">教师使用手册</span>
+  <span class="help-tip">按 Ctrl+P 可打印 / 另存为 PDF</span>
+</div>
+
+<div class="page">
+
+  <!-- ================= 封面 ================= -->
+  <div class="cover">
+    <div>
+      <div class="brand"><span class="mark">叫</span><span>班级叫号器 · Class Caller</span></div>
+      <h1>教师使用手册
+        <small>从开机到叫号，一节课就能学会</small>
+      </h1>
+      <p class="lead">这份手册是写给<b>站在讲台上的人</b>的：怎么启动、怎么建名单、怎么叫号、
+        怎么让手机连上、怎么用插件和主题，以及出问题时先看哪儿。不需要懂代码，照着做就行。</p>
+      <div class="rule"></div>
+      <div class="meta">
+        <span>适用版本</span><span><b>2.0.37（本机版 / local-port 分支）</b></span>
+        <span>适用对象</span><span>班主任、任课老师、机房与多媒体管理员</span>
+        <span>运行环境</span><span>Windows 10 / 11 电脑一台；手机、平板可选</span>
+        <span>手册版本</span><span>2026 年 12 月 · 第 1 版</span>
+      </div>
+    </div>
+    <div class="foot">
+      这一页就是程序内置的手册：不需要联网，图片随程序一起发布。想要打印版，可以在安装目录的 <code>docs/</code> 里找 <code>使用说明-教师版.pdf</code>。
+      遇到问题请先翻第 10 章「常见问题」。
+    </div>
+  </div>
+
+  <!-- ================= 目录 ================= -->
+  <div class="toc">
+    <h2>目录</h2>
+    <ol>
+      <li><a href="#sec1"><span>第一次启动：开机后 3 分钟能用</span></a><span class="sub">启动 · 设置向导 · 登录</span></li>
+      <li><a href="#sec2"><span>认识主界面：哪块是干什么的</span></a><span class="sub">叫号面板 · 名单 · 记录</span></li>
+      <li><a href="#sec3"><span>把学生名单建起来</span></a><span class="sub">手动添加 · 导入 CSV</span></li>
+      <li><a href="#sec4"><span>叫号与语音播报</span></a><span class="sub">点名单 · 小键盘 · 备注 · 消息</span></li>
+      <li><a href="#sec5"><span>手机、平板怎么连</span></a><span class="sub">同一 Wi-Fi · 地址 · 账号</span></li>
+      <li><a href="#sec6"><span>插件：给叫号器加功能</span></a><span class="sub">开关 · 设置 · 导入 · 市场</span></li>
+      <li><a href="#sec7"><span>课程表悬浮窗</span></a><span class="sub">课表文件 · 桌面小窗 · 主页卡片</span></li>
+      <li><a href="#sec8"><span>换个界面主题</span></a><span class="sub">原生样式 · 晨白 · 导入主题包</span></li>
+      <li><a href="#sec9"><span>备份、恢复与版本回退</span></a><span class="sub">自动备份 · 导出整包 · 回退版本</span></li>
+      <li><a href="#sec10"><span>常见问题（打不开 / 连不上 / 忘记密码）</span></a><span class="sub">10 个高频问题</span></li>
+      <li><a href="#sec11"><span>附录：文件在哪儿、常用地址</span></a><span class="sub">目录说明 · 地址速查</span></li>
+    </ol>
+  </div>
+
+  <!-- ================= 1 ================= -->
+  <section class="sec" id="sec1">
+    <h2><span class="num">1</span>第一次启动：开机后 3 分钟能用</h2>
+    <p class="leadline">第一次用请按顺序做完这一步，以后每天只是「双击 → 打开网页 → 叫号」。</p>
+
+    <h3>1.1 启动程序</h3>
+    <ol class="steps">
+      <li><b>安装版</b>：双击桌面上的「班级叫号器」图标。<b>绿色版 / 解压版</b>：进入程序目录，双击 <code>start.bat</code>
+        （不要直接双击 <code>app.py</code>，那样窗口关掉服务就停了）。</li>
+      <li>稍等几秒，屏幕上会出现一个黑色命令行窗口。<b>这个窗口不能关</b>，关掉就等于退出程序。</li>
+      <li>浏览器会自动打开 <code>http://127.0.0.1:8000</code>。如果没有自动打开，自己打开浏览器输入这个地址
+        （端口如果改过，以「设置 → 内网服务」里显示的为准）。</li>
+      <li>第一次运行 Windows 会弹出「防火墙」提示，请勾选<b>专用网络</b>并点「允许访问」。
+        不允许的话，手机就连不上这台电脑。</li>
+    </ol>
+    <div class="box warn">
+      <span class="t">⚠️ 两个「不要」</span>
+      不要关掉黑色窗口；不要用「关闭浏览器标签」的方式退出程序。要彻底退出，请右键任务栏右下角的叫号器托盘图标 → 退出。
+    </div>
+
+    <h3>1.2 首次设置向导（只会出现一次）</h3>
+    <p>第一次打开会自动进入「首次设置向导」，一共 8 步（欢迎 → 电脑名与端口 → 管理员账号 → 名单 →
+      叫号语与音量 → 手机访问 → 完成）。每步都可以先跳过，以后在「设置」里补。</p>
+    <figure class="w72">
+      <img src="/static/help/03-wizard.png" alt="首次设置向导第 1 步">
+      <figcaption><b>图 1</b>　首次设置向导第 1 步。右上角的 8 个圆点表示一共 8 步；点「下一步」继续，
+        中途关掉也没关系，下次打开会从上次的位置接着来。</figcaption>
+    </figure>
+    <div class="box">
+      <span class="t">💡 小技巧</span>
+      向导里的「管理员账号」就是这台电脑的最高权限账号，建议用 <code>teacher</code> 这类好记的名字，
+      密码至少 8 位。这个账号以后也能在「管理员后台」里再建老师账号。
+    </div>
+
+    <h3>1.3 登录</h3>
+    <p>设置完成后就需要登录了。第一次登录用刚才创建的管理员账号；之后每个老师可以用自己的账号登进来。</p>
+    <figure class="narrow">
+      <img src="/static/help/01-login.png" alt="登录页">
+      <figcaption><b>图 2</b>　登录页。电脑本机打开时会自动以管理员身份进入，所以平时可能看不到这一页；
+        <b>手机、平板第一次进来必须输入用户名和密码</b>。忘记密码点右下角「在电脑上重置」（只有本机能用）。</figcaption>
+    </figure>
+    <div class="box">
+      <span class="t">💡 本机免登录</span>
+      出于方便，教室这台电脑自己打开网页时会自动登录成管理员。如果这台电脑经常被别人用，
+      可以在「设置 → 个性化」里关掉它，这样每次都要输密码。
+    </div>
+  </section>
+
+  <!-- ================= 2 ================= -->
+  <section class="sec" id="sec2">
+    <h2><span class="num">2</span>认识主界面：哪块是干什么的</h2>
+    <p class="leadline">主界面只有三块：左边叫号、右边名单、下面记录。看一眼就够用了。</p>
+    <figure class="w88">
+      <img src="/static/help/04-home.png" alt="主界面">
+      <figcaption><b>图 3</b>　主界面全貌。<b>左</b>：叫号面板（已叫号次数、学号输入、数字键盘、备注、叫号按钮、发送文本消息）；
+        <b>右</b>：学生名单，点一下名字就选中；<b>下</b>：叫号记录，可刷新、可清空。右上角是「全屏」，
+        鼠标移到屏幕最左边会出现「应用列表」（名条管理、插件、设置都从这里进）。</figcaption>
+    </figure>
+    <table>
+      <tr><th style="width:34mm">区域</th><th>能做什么</th></tr>
+      <tr><td>叫号面板</td><td>输入学号或点名单选中学生 → 填备注（可不填）→ 点「叫号」，电脑音箱就会播报。
+        下面那行「发送文本消息」可以不叫号，直接朗读一句话（比如「请各组组长到讲台领卷子」）。</td></tr>
+      <tr><td>学生名单</td><td>按学号排列，支持搜索学号或姓名。名字上点一下即选中，再点「叫号」。</td></tr>
+      <tr><td>叫号记录</td><td>今天的所有叫号按时间倒序排列，方便回看「刚才叫过谁」。</td></tr>
+      <tr><td>应用列表</td><td>鼠标移到屏幕<b>最左边</b>（或左上角九宫格图标）滑出：叫号主界面、名条管理、插件管理、
+        管理员后台、设置（个性化 / 内网服务 / 监控和远控 / 内网穿透）。</td></tr>
+    </table>
+  </section>
+
+  <!-- ================= 3 ================= -->
+  <section class="sec" id="sec3">
+    <h2><span class="num">3</span>把学生名单建起来</h2>
+    <p class="leadline">名单是叫号的基础。一个班一次录好，之后每学期改一改就行。</p>
+
+    <h3>3.1 三种录入方式</h3>
+    <ol class="steps">
+      <li><b>手动添加</b>：在「名条管理」页填「学号」「姓名」→ 点「添加」。适合临时加一两个人。</li>
+      <li><b>导入 CSV（推荐）</b>：用 Excel 建两列——第一列学号、第二列姓名，可以带表头，
+        另存为 <code>CSV（逗号分隔）</code>，然后点「导入 CSV」选中文件。同学号会自动覆盖，不会重复。</li>
+      <li><b>让管理员批量导入</b>：学生名单在「管理员后台」也能维护，适合一个年级统一建。</li>
+    </ol>
+    <figure class="w78">
+      <img src="/static/help/06-roster.png" alt="名条管理页">
+      <figcaption><b>图 4</b>　「名条管理」页：上面填学号姓名点「添加」，也可以「导入 CSV」；
+        每行右侧可单独删除，最下面是「清空全部名条」。导入后名单会<b>自动按学号排序</b>，所以学号最好定长。</figcaption>
+    </figure>
+    <div class="box">
+      <span class="t">💡 学号怎么编最省事</span>
+      建议用「入学年份 + 班级 + 座号」的定长数字，例如 <code>2025030112</code>。
+      叫号时用小键盘输入不会错位，按学号排序也能自动分班。姓名里不要带逗号（CSV 会串列）。
+    </div>
+    <p class="muted">名单保存在程序目录的 <code>data/roster.json</code>，和叫号记录、配置放在一起，升级程序不会丢。</p>
+  </section>
+
+  <!-- ================= 4 ================= -->
+  <section class="sec" id="sec4">
+    <h2><span class="num">4</span>叫号与语音播报</h2>
+    <p class="leadline">最常用的动作只有三个：选人 → （可选）填备注 → 点「叫号」。</p>
+    <figure class="w62">
+      <img src="/static/help/11-call-panel.png" alt="叫号面板">
+      <figcaption><b>图 5</b>　叫号面板。<b>方式一</b>：在右边名单点学生，学号会自动填进来；
+        <b>方式二</b>：直接用数字键盘敲学号（<b>C</b> 清空、<b>⌫</b> 退格）。填好备注后点蓝色「叫号」按钮，
+        电脑音箱会先「叮」一声，再朗读叫号语。</figcaption>
+    </figure>
+    <h3>4.1 叫号语长什么样</h3>
+    <p>默认是「请 <b>20250103</b> 号 <b>陈嘉懿</b> 到 <b>李老师</b> 办公室 <b>交作业</b>」。其中老师名字取「设置 → 个性化」里的
+      「老师姓名」，备注就是你在备注框里填的内容（留空就不念）。整套句子可以在「设置 → 个性化 → 叫号语」
+      里改，支持 <code>%number%</code>、<code>%name%</code>、<code>%teacher%</code>、<code>%note%</code> 四个占位符。</p>
+    <div class="box">
+      <span class="t">💡 防误触</span>
+      同一位学生在 5 分钟内被同一位老师重复叫，程序会先弹窗确认，避免手滑连按；
+      两个老师同时点，也会按「最小间隔 2 秒」只放行一次，喇叭不会连珠炮。
+    </div>
+    <h3>4.2 调整声音</h3>
+    <ul>
+      <li>「设置 → 个性化」：播放次数（1～10 次）、是否先播提示音、提示音（蜂鸣 / 自定义 wav）、叫号时是否调整系统音量。</li>
+      <li>电脑本身：右下角音量图标选对<b>输出设备</b>（教室音箱 / 功放），音量别静音。</li>
+      <li>语音引擎：默认「自动」，优先用系统自带的语音。声音发闷或念错字时，可在设置里换成另一个引擎试试。</li>
+    </ul>
+  </section>
+
+  <!-- ================= 5 ================= -->
+  <section class="sec" id="sec5">
+    <h2><span class="num">5</span>手机、平板怎么连</h2>
+    <p class="leadline">手机和电脑连同一个 Wi-Fi，用浏览器打开电脑的地址就行，不需要装 App。</p>
+
+    <h3>5.1 三步连上</h3>
+    <ol class="steps">
+      <li>确认手机和电脑连的是<b>同一个 Wi-Fi</b>（不要一个连 5G、一个连访客网络）。</li>
+      <li>在电脑上打开「设置 → 内网服务」，记下「主机名」和「端口」（默认 8000）。
+        手机上访问 <code>http://主机名.local:8000</code>，例如 <code>http://classroom.local:8000</code>。</li>
+      <li>如果手机打不开这个名字（安卓、鸿蒙常见），就改用 IP：<code>http://192.168.1.23:8000</code>。
+        IP 在「内网服务」页或 <code>/api/health</code> 里都能看到。</li>
+    </ol>
+    <figure class="w55">
+      <img src="/static/help/02-login-phone.png" alt="手机登录页">
+      <figcaption><b>图 6</b>　手机浏览器里的登录页。输入电脑上创建好的账号密码即可进入，
+        之后能看到名单、叫号记录，也能做屏幕监控、远程控制和文件传输。</figcaption>
+    </figure>
+    <div class="box warn">
+      <span class="t">⚠️ 手机连不上，先按这个顺序查</span>
+      ① 是否同一个 Wi-Fi → ② 电脑防火墙是否允许了「专用网络」→ ③ 地址里的 IP 是否变了（路由器重新分配的）
+      → ④ 校园网 / 访客 Wi-Fi 是否禁止设备互访（这种网络下任何软件都连不上，需要换一个路由器或开热点）。
+    </div>
+    <h3>5.2 iPhone 白屏怎么办</h3>
+    <p>iPhone 对「自签名证书」比较严格，第一次访问安全端口（默认 9443）时可能白屏。按顺序试：</p>
+    <ol class="steps">
+      <li>用 <b>Safari</b> 打开（第三方浏览器经常直接白屏）。</li>
+      <li>先访问 <code>http://主机名.local:8000/plain</code>：这个页面没有脚本，能打开说明网络是通的。</li>
+      <li>访问 <code>/cert</code>，按页面提示装证书，再到「设置 → 通用 → 关于本机 → 证书信任设置」里打开完全信任。</li>
+    </ol>
+    <p class="muted">更多「改程序也解决不了」的网络问题，见程序目录里的 <code>docs/环境与设备限制.md</code>。</p>
+  </section>
+
+  <!-- ================= 6 ================= -->
+  <section class="sec" id="sec6">
+    <h2><span class="num">6</span>插件：给叫号器加功能</h2>
+    <p class="leadline">插件是独立的小功能包，装上就能用，卸掉不影响叫号本身。</p>
+
+    <h3>6.1 打开插件管理</h3>
+    <p>鼠标移到屏幕最左边 → 应用列表 → <b>插件管理</b>（也可以直接访问 <code>/plugins</code>）。</p>
+    <figure class="w88">
+      <img src="/static/help/09-plugins.png" alt="插件管理页">
+      <figcaption><b>图 7</b>　插件管理页。每张卡片是一个插件：<b>已启用 / 已禁用</b> 是状态，
+        <b>已加载</b> 表示它正在运行；右上角开关可以临时关掉；「设置」里改这个插件自己的参数。
+        卡片下面的小标签是它需要的权限（例如 <code>calls:read</code> 表示只能读叫号记录）。</figcaption>
+    </figure>
+    <table>
+      <tr><th style="width:38mm">内置插件</th><th>它能帮你做什么</th></tr>
+      <tr><td>课程表悬浮窗</td><td>主页卡片显示「本节剩余 / 课间倒计时」，桌面还有一个置顶小窗（见第 7 章）。</td></tr>
+      <tr><td>叫号统计</td><td>统计今天和累计叫号次数、按小时分布、按学生排行，可导出 CSV。</td></tr>
+      <tr><td>随机点名</td><td>从名单里随机抽一位，一轮内不重复，可选「只抽今天没叫过的」。</td></tr>
+      <tr><td>倒计时</td><td>主页大字倒计时：填一个目标时间，显示「还有 12 天 03 小时」。</td></tr>
+      <tr><td>叫号推送</td><td>把叫号记录推到企业微信 / 钉钉 / 飞书群机器人。</td></tr>
+      <tr><td>静默时段</td><td>午休、放学后禁止叫号，避免打扰（默认 12:10–13:20）。</td></tr>
+    </table>
+
+    <h3>6.2 插件在主页长什么样</h3>
+    <figure>
+      <img src="/static/help/05-home-plugins.png" alt="主页插件卡片">
+      <figcaption><b>图 8</b>　启用的插件会自动在主页下方加一张卡片：倒计时、随机点名、今日叫号、课程表。
+        不想要的卡片可以在对应插件的「设置」里关掉「在主页显示卡片」。</figcaption>
+    </figure>
+
+    <h3>6.3 装新插件</h3>
+    <ul>
+      <li><b>插件市场</b>：插件页下方列出可一键安装的插件（读取程序自带的 <code>catalog.json</code>），点「安装」即可。</li>
+      <li><b>导入插件包</b>：拿到 <code>.zip</code> 插件包时，用页面上的「导入插件包」选择文件。</li>
+      <li>装完如果提示「需重启软件」，关掉程序重新双击启动就生效；插件升级会保留原有设置。</li>
+    </ul>
+    <figure class="w88">
+      <img src="/static/help/12-plugin-market.png" alt="插件市场">
+      <figcaption><b>图 9</b>　插件管理页下方的「插件市场」：默认读取程序自带的 <code>catalog.json</code>，
+        列出可以一键安装的插件（这里有两个示例）。点「安装」就会下载到 <code>data/plugins/</code>；
+        装了远程注册表后，这里也能看到线上的新插件。</figcaption>
+    </figure>
+    <div class="box">
+      <span class="t">💡 给机房管理员</span>
+      插件代码会以本机权限运行。只装从可信来源拿到的插件包，别装来路不明的 <code>.zip</code>。
+      插件自己的数据放在 <code>data/plugin_data/插件名/</code>，删插件不会动别的数据。
+    </div>
+  </section>
+
+  <!-- ================= 7 ================= -->
+  <section class="sec" id="sec7">
+    <h2><span class="num">7</span>课程表悬浮窗</h2>
+    <p class="leadline">上课看时间不用切窗口：桌面右上角一个小窗，写着「第几节 / 还有几分钟下课」。</p>
+
+    <h3>7.1 先把课表填进去</h3>
+    <p>课表是程序目录里的 <code>data/schedule.json</code>，用记事本按下面的格式改就行（改完保存，1 秒内自动重载）：</p>
+    <table>
+      <tr><th style="width:30mm">字段</th><th>含义</th></tr>
+      <tr><td><code>term.start</code></td><td>学期第一周的任意一天（用来算「第几周」），例如 <code>2026-09-07</code></td></tr>
+      <tr><td><code>periods</code></td><td>节次时间表，如 <code>{"no":1,"start":"08:00","end":"08:45"}</code></td></tr>
+      <tr><td><code>courses</code></td><td>课程：名称、老师、教室、<code>day</code>（1=周一）、<code>periods</code>（第几节）、
+        <code>weeks</code>（如 <code>"1-16"</code>、<code>"1-16单"</code>）</td></tr>
+      <tr><td><code>exceptions</code></td><td>临时停课 / 调课，如 <code>{"date":"2026-12-01","off":true,"note":"校运会"}</code></td></tr>
+    </table>
+
+    <h3>7.2 打开与使用</h3>
+    <figure class="w88">
+      <img src="/static/help/10-coursetable.png" alt="课程表页">
+      <figcaption><b>图 10</b>　「课程表」页：中间是当前状态（正在上课显示「本节剩余」，课间显示倒计时），
+        下面是今天的课程。点「打开悬浮窗」会在桌面右上角弹出小窗；右上角小标签写着课表文件的位置。</figcaption>
+    </figure>
+    <ul>
+      <li><b>打开方式</b>：插件页 → 课程表 → 打开悬浮窗；或双击程序目录里的 <code>2.0.0\coursetable.bat</code>。</li>
+      <li><b>拖动</b>：按住小窗任意位置拖。滚轮可以直接调透明度（40%–100%）。</li>
+      <li><b>右键菜单</b>：窗口置顶、锁定位置、紧凑模式（只留当前课）、开机自启、重新载入课程表、退出。</li>
+      <li><b>上课前</b>：确认小窗上是今天、第几周、下一节对不对；调过课后右键「重新载入课程表」。</li>
+    </ul>
+    <div class="box">
+      <span class="t">💡 不想看到农历？</span>
+      插件「课程表悬浮窗 → 设置」里可以关掉「显示农历 / 节气」，也能关掉主页那张卡片。
+    </div>
+  </section>
+
+  <!-- ================= 8 ================= -->
+  <section class="sec" id="sec8">
+    <h2><span class="num">8</span>换个界面主题</h2>
+    <p class="leadline">主题只改配色，不改功能；投影用浅色，关灯用深色，随时能换回来。</p>
+    <figure>
+      <img src="/static/help/07-theme.png" alt="界面主题">
+      <figcaption><b>图 11</b>　「设置 → 个性化 → 界面主题」。<b>本安装包自带两套</b>：
+        <b>原生样式</b>（程序默认配色）和 <b>晨白 · Office Light</b>（浅色办公风，投影首选）。
+        点卡片立刻生效，正在使用的那张会显示「使用中」。</figcaption>
+    </figure>
+    <ul>
+      <li><b>切换</b>：点一下卡片即可，所有页面和登录页会一起换；不用重启。</li>
+      <li><b>导入</b>：拿到 <code>.zip</code> 主题包时，用「导入主题包」选择文件；同名要覆盖就勾上「覆盖同名主题」。</li>
+      <li><b>删除</b>：卡片右上角的小叉，只在自定义主题上出现。</li>
+      <li><b>推荐</b>：教室投影 / 白天上课用「晨白」；想要深色（晚自习、关灯讲解）就用「导入主题包」
+        装一套深色主题进来，装法和别人的主题包一样。</li>
+    </ul>
+  </section>
+
+  <!-- ================= 9 ================= -->
+  <section class="sec" id="sec9">
+    <h2><span class="num">9</span>备份、恢复与版本回退</h2>
+    <p class="leadline">名单、记录、设置都在 <code>data</code> 目录。程序每天自动备份，也可以随时手动备份或整包搬走。</p>
+    <figure class="w93">
+      <img src="/static/help/08-backup-version.png" alt="版本与回退 / 数据备份">
+      <figcaption><b>图 12</b>　「设置 → 监控和远控」页下方的两个区块：<b>版本与回退</b>（当前版本、上一版本、回退按钮）和
+        <b>数据备份</b>（自动备份、立即备份、导出整包、备份列表与恢复）。</figcaption>
+    </figure>
+
+    <h3>9.1 备份</h3>
+    <ul>
+      <li><b>自动备份</b>：每天第一次运行程序时自动备份一次，只保留最近 3 份，放在 <code>data/backups/</code>。</li>
+      <li><b>立即备份</b>：改完名单、导完数据后想留个还原点，点一下就行。</li>
+      <li><b>导出整包</b>：把 <code>data/</code> + <code>version.json</code> 打成一个 zip。换电脑、给同事复制一份都用它。</li>
+    </ul>
+
+    <h3>9.2 恢复</h3>
+    <ol class="steps">
+      <li>在备份列表里选一份，点「恢复」。</li>
+      <li>程序会<b>先自动备份当前数据</b>，再把这份备份标记为「下次启动时恢复」。</li>
+      <li>关掉程序、重新启动，恢复就完成了（这样不会在运行中把文件换掉）。</li>
+    </ol>
+
+    <h3>9.3 版本回退</h3>
+    <p>升级后发现新版有问题，可以一键退回上一版：在「版本与回退」里点「回退到 x.x.x」，然后重启程序。
+      <b>回退只切换代码目录，不会动 <code>data/</code></b>，名单和记录都还在。</p>
+
+    <h3>9.4 换一台电脑</h3>
+    <ol class="steps">
+      <li>老电脑：设置 → 监控和远控 → 数据备份 → <b>导出整包</b>，得到 <code>classcaller-...zip</code>。</li>
+      <li>新电脑：装好同版本程序（或用原来那份目录），把整包里的 <code>data/</code> 放到程序目录下覆盖。</li>
+      <li>双击 <code>start.bat</code> 启动；账号、名单、设置、备份都在。手机地址里的 IP 可能要换（路由器会给新电脑分新 IP）。</li>
+    </ol>
+  </section>
+
+  <!-- ================= 10 ================= -->
+  <section class="sec" id="sec10">
+    <h2><span class="num">10</span>常见问题</h2>
+    <p class="leadline">按「症状 → 先查什么 → 怎么解决」整理，覆盖 90% 的现场情况。</p>
+
+    <div class="qa"><p class="q">浏览器打开是白屏 / 打不开</p>
+      <p class="a">先看黑色窗口是否还在（关掉就等于退出）。再试 <code>http://127.0.0.1:8000/plain</code>：能打开说明服务正常，
+        问题在浏览器缓存或主题，换浏览器或按 Ctrl+F5 强刷。打不开就看窗口里最后几行输出——端口被占用时程序会自动换端口，
+        以窗口里打印的地址为准。</p></div>
+
+    <div class="qa"><p class="q">手机连不上电脑</p>
+      <p class="a">按第 5 章的顺序查：同一个 Wi-Fi → 防火墙允许专用网络 → IP 有没有变 → 校园网是否禁止互访。
+        安卓 / 鸿蒙不认 <code>.local</code> 名字时，直接用 <code>http://电脑IP:8000</code>。</p></div>
+
+    <div class="qa"><p class="q">忘记管理员密码</p>
+      <p class="a">在<b>这台电脑</b>上打开登录页，点「在电脑上重置」，输入用户名和新密码（≥8 位）即可。
+        手机和公网上没有这个入口。也可以让另一个管理员在「管理员后台 → 账号管理」里重置。</p></div>
+
+    <div class="qa"><p class="q">叫号没声音</p>
+      <p class="a">① 系统右下角音量是否静音、输出设备是否选成音箱；② 设置 → 个性化里「叫号前播放提示音」是否被关掉；
+        ③ 播放次数是否设成 0；④ 换个语音引擎试试。播放时黑色窗口会打印一行「播报」，没有这行说明请求没发出去。</p></div>
+
+    <div class="qa"><p class="q">点了「叫号」没反应，或提示「太快了」</p>
+      <p class="a">两次叫号之间默认至少隔 2 秒，这是防止连点。同一学生 5 分钟内重复叫会弹窗确认。
+        如果装过「静默时段」插件，午休或放学后的叫号会被拦截，可在插件设置里改时间段或临时关掉。</p></div>
+
+    <div class="qa"><p class="q">升级后名单 / 记录还在吗</p>
+      <p class="a">在。程序代码放在版本目录里，<code>data/</code> 目录永远保留不动；升级只是换代码。
+        实在不放心，升级前点一次「立即备份」或「导出整包」。</p></div>
+
+    <div class="qa"><p class="q">怎么彻底退出程序</p>
+      <p class="a">右键任务栏右下角的托盘图标 → 退出。只关浏览器标签、或者关掉黑色窗口，
+        都可能留下后台进程（下次启动会提示「已经在运行」）。</p></div>
+
+    <div class="qa"><p class="q">端口被占用 / 改了端口打不开</p>
+      <p class="a">改端口后必须重启程序才生效。程序发现端口被占用会自动往后找可用端口，
+        实际端口以启动时打印的地址为准；也可以在「设置 → 内网服务」里重新改一个不常用的端口（如 8080、8100）。</p></div>
+
+    <div class="qa"><p class="q">主题配上后字看不清了</p>
+      <p class="a">点「设置 → 个性化 → 界面主题 → 原生样式」即可恢复默认。
+        投影环境建议「晨白」，深色主题在明亮教室里对比度会不够。</p></div>
+
+    <div class="qa"><p class="q">想把整套东西交给下一位老师</p>
+      <p class="a">「导出整包」→ 把 zip 和程序目录一起拷走；对方解压后把 <code>data/</code> 放进去，
+        双击 <code>start.bat</code> 就能用，账号密码保持不变。</p></div>
+  </section>
+
+  <!-- ================= 11 ================= -->
+  <section class="sec" id="sec11">
+    <h2><span class="num">11</span>附录：文件在哪儿、常用地址</h2>
+
+    <h3>11.1 程序目录里都有什么</h3>
+    <table>
+      <tr><th style="width:34mm">位置</th><th>说明</th><th style="width:44mm">能不能删</th></tr>
+      <tr><td><code>start.bat</code></td><td>启动器，读取 <code>version.json</code> 决定启动哪个版本</td><td>不能</td></tr>
+      <tr><td><code>version.json</code></td><td>当前版本号与入口信息</td><td>不能</td></tr>
+      <tr><td><code>2.0.0\</code></td><td>当前版本的代码（升级后会多出新版本目录）</td><td>不能</td></tr>
+      <tr><td><code>data\</code></td><td>全部数据：配置、名单、叫号记录、账号库、备份、插件数据</td><td><b>绝对不能删</b></td></tr>
+      <tr><td><code>data\config.json</code></td><td>设置项（端口、主题、叫号语、音量…）</td><td>删了会回到默认</td></tr>
+      <tr><td><code>data\roster.json</code></td><td>学生名单</td><td>删了名单就空了</td></tr>
+      <tr><td><code>data\calls.json</code></td><td>叫号记录</td><td>删了历史记录就没了</td></tr>
+      <tr><td><code>data\backups\</code></td><td>自动 / 手动备份（保留最近 3 份）</td><td>可删旧的</td></tr>
+      <tr><td><code>data\schedule.json</code></td><td>课程表（课程表插件用）</td><td>删了悬浮窗没课表</td></tr>
+      <tr><td><code>docs\</code></td><td>说明文档：教师手册、环境与设备限制等</td><td>可删（不影响运行）</td></tr>
+    </table>
+
+    <h3>11.2 常用地址（电脑或手机浏览器直接输）</h3>
+    <table>
+      <tr><th style="width:44mm">地址</th><th>用途</th></tr>
+      <tr><td><code>/</code></td><td>叫号主界面</td></tr>
+      <tr><td><code>/roster</code></td><td>名条管理</td></tr>
+      <tr><td><code>/plugins</code></td><td>插件管理</td></tr>
+      <tr><td><code>/settings/personal</code></td><td>设置 · 个性化（叫号语、主题）</td></tr>
+      <tr><td><code>/settings/network</code></td><td>设置 · 内网服务（主机名、端口）</td></tr>
+      <tr><td><code>/settings/control</code></td><td>设置 · 监控和远控（含备份与回退）</td></tr>
+      <tr><td><code>/admin</code></td><td>管理员后台（账号、在线设备、审计日志）</td></tr>
+      <tr><td><code>/help</code></td><td>这份手册的网页版（需要登录）</td></tr>
+      <tr><td><code>/plain</code></td><td>极简页：白屏时用来判断「是网络问题还是页面问题」</td></tr>
+      <tr><td><code>/api/health</code></td><td>一行 JSON，显示连到了哪台机器、什么协议</td></tr>
+      <tr><td><code>/logs</code></td><td>运行日志（排障时截图给技术老师）</td></tr>
+      <tr><td><code>/cert</code></td><td>手机装证书引导页（iPhone 白屏用）</td></tr>
+    </table>
+
+    <div class="box">
+      <span class="t">💡 每天上课只做三件事</span>
+      ① 开机后双击启动（看到黑色窗口）；② 浏览器打开主界面，确认右上角是绿的；
+      ③ 上课时点名单叫号。下课不用关程序，放学再右键托盘退出。
+    </div>
+  </section>
+
+  <footer class="doc">
+    <span>班级叫号器 · 教师使用手册 · 适用 2.0.37</span>
+    <span>2026-12 · 图文版 · 在程序内可通过 /help 打开</span>
+  </footer>
+</div>
+</body>
+</html>

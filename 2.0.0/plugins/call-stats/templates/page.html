@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="/static/favicon.ico" sizes="any">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>叫号统计 · 班级叫号器</title>
+<link rel="stylesheet" href="/static/style.css?v=20261119f">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><img class="brand-icon" src="/static/icon.png" alt="">📊 叫号统计</div>
+  <div class="topbar-right">
+    <a href="/x/call-stats/export.csv" class="btn ghost">⬇ 导出 CSV</a>
+    <a href="/" class="btn ghost">← 返回主页</a>
+  </div>
+</header>
+
+<main class="page-wrap">
+  <section class="panel">
+    <div class="panel-head">
+      <h2>今天 · {{ stats.day }}</h2>
+      <span class="hint">更新于 {{ stats.updated or '—' }}</span>
+    </div>
+    <div class="ccp-stats-row">
+      <div class="ccp-stat"><b>{{ stats.today }}</b><span>今日叫号</span></div>
+      <div class="ccp-stat"><b>{{ stats.total }}</b><span>累计叫号</span></div>
+      <div class="ccp-stat"><b>{{ stats.today_messages }}</b><span>今日消息</span></div>
+      <div class="ccp-stat"><b>{{ stats.top|length }}</b><span>上榜学生</span></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>按小时分布</h2><span class="hint">06:00 – 22:00</span></div>
+    <div class="ccp-hours">
+      {% for row in stats.hours %}
+      <div class="ccp-hour" title="{{ row.hour }}:00 叫号 {{ row.count }} 次">
+        <div class="ccp-hour-bar"><i class="{{ 'is-zero' if not row.count else '' }}" style="height: {{ row.pct if row.count else 0 }}%"></i></div>
+        <span>{{ row.hour }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>叫号排行</h2><span class="hint">按次数（最多 500 条记录内）</span></div>
+    <table class="admin-table">
+      <thead><tr><th>#</th><th>学号</th><th>姓名</th><th>次数</th></tr></thead>
+      <tbody>
+        {% for row in stats.top %}
+        <tr><td>{{ loop.index }}</td><td>{{ row.number }}</td><td>{{ row.name }}</td><td>{{ row.count }}</td></tr>
+        {% else %}
+        <tr><td colspan="4" class="empty">还没有叫号记录</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+</main>
+</body>
+</html>

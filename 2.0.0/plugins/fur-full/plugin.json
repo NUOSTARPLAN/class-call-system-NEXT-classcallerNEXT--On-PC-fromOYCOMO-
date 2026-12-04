@@ -1,0 +1,15 @@
+{
+  "name": "奶油兽人 · Cream Furry",
+  "version": "1.0.0",
+  "description": "重度 furry：奶油底色 + 爪印纹理 + 糖果渐变顶栏 + 看板猫水印，点按钮会溅出爪印。",
+  "author": "本地主题",
+  "css": "theme.css",
+  "js": "theme.js",
+  "preview": {
+    "bg": "#fff6ee",
+    "panel": "#fffdfb",
+    "accent": "#ff7d57",
+    "text": "#3f2e29"
+  },
+  "order": 20
+}

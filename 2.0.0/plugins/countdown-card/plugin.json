@@ -1,0 +1,25 @@
+{
+  "id": "countdown-card",
+  "name": "倒计时",
+  "version": "1.0.0",
+  "type": "feature",
+  "api": 1,
+  "entry": "main.py",
+  "author": "DeepSeek",
+  "license": "GPL-3.0-or-later",
+  "description": "主页上的一张大字倒计时卡片：填一个目标时间就显示「还有 12 天 03 小时」这类文案，目标时间为空或已过期时给一句友好提示。",
+  "icon": "⏳",
+  "permissions": ["ui:inject"],
+  "hooks": [],
+  "settings": [
+    {"key": "title", "type": "str", "label": "卡片标题", "default": "倒计时"},
+    {"key": "target", "type": "str", "label": "目标时间", "default": "",
+     "hint": "格式 2026-06-07 09:00 或 06-07 09:00（自动补当年/次年），留空则显示下课倒计时"},
+    {"key": "label", "type": "str", "label": "事件名称", "default": "期末考试"},
+    {"key": "show_seconds", "type": "bool", "label": "显示秒", "default": true}
+  ],
+  "priority": 100,
+  "access": "user",
+  "default_enabled": true,
+  "requires": {"app": ">=2.0.20"}
+}

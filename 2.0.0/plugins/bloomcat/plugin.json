@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "bloomcat",
+  "name": "花间 · Bloom Cat",
+  "version": "1.0.0",
+  "description": "以明亮花猫插画为背景的浅色主题：白玻璃卡片 + 蓝色主色 + 珊瑚点缀。",
+  "author": "本地主题",
+  "license": "GPL-3.0-or-later",
+  "css": "theme.css",
+  "preview": {
+    "bg": "#fdf7f4",
+    "panel": "#ffffff",
+    "accent": "#3b82f6",
+    "text": "#33283f"
+  },
+  "order": 32
+}

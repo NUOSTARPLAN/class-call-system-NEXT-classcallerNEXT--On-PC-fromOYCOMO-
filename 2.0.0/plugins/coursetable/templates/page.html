@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="/static/favicon.ico" sizes="any">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>课程表 · 班级叫号器</title>
+<link rel="stylesheet" href="/static/style.css?v=20261119f">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><img class="brand-icon" src="/static/icon.png" alt="">📅 课程表</div>
+  <div class="topbar-right">
+    <a href="/" class="btn ghost">← 返回主页</a>
+  </div>
+</header>
+
+<main class="page-wrap ccp-ct-page"
+      data-ccp-ct-page
+      data-state-url="/x/coursetable/state"
+      data-window-url="/x/coursetable/window"
+      data-refresh="{{ refresh_sec }}">
+
+  {% if error %}
+  <section class="panel">
+    <div class="panel-head"><h2>⚠ 课程表还没读出来</h2></div>
+    <p class="hint">{{ error }}</p>
+    <p class="hint">
+      课程表放在 <code>{{ paths.schedule }}</code>，格式见
+      <code>2.0.0/COURSETABLE.md</code>。第一次运行本插件会自动写一份示例课程表；
+      也可以先在命令行跑 <code>python 2.0.0/plugins/coursetable/window.py --demo</code> 预览。
+    </p>
+  </section>
+  {% endif %}
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>{{ snap.today_text }}
+        <span class="badge" data-ct="week_text">{{ snap.week_text }}</span>
+      </h2>
+      <span class="hint" data-ct="clock_text">{{ snap.clock_text }}</span>
+    </div>
+
+    <div class="ccp-ct-page-status ccp-ct--{{ snap.state }}">
+      <div class="ccp-ct-top">
+        <span class="ccp-ct-state" data-ct="state_label">{{ snap.state_label }}</span>
+        {% if snap.lunar_text %}
+        <span class="hint ccp-ct-lunar" data-ct="lunar_text">{{ snap.lunar_text }}</span>
+        {% endif %}
+      </div>
+      <div class="ccp-ct-title" data-ct="headline">{{ snap.headline }}</div>
+      <p class="hint ccp-ct-sub" data-ct="subline">{{ snap.subline }}</p>
+      <div class="ccp-ct-remain">
+        <strong data-ct="remain_text">{{ snap.remain_text }}</strong>
+        <span class="ccp-ct-right" data-ct="right_text">{{ snap.right_text }}</span>
+      </div>
+      <div class="ccp-ct-bar">
+        <span data-ct="bar" style="width: {{ snap.progress_pct or 0 }}%"></span>
+      </div>
+      <p class="hint ccp-ct-foot" data-ct="footer_text">{{ snap.footer_text }}</p>
+    </div>
+
+    <div class="ccp-ct-actions">
+      <button class="btn primary" type="button" data-ccp-open-window>🖥 打开悬浮窗</button>
+      <button class="btn" type="button" data-ccp-reload>🔄 刷新页面</button>
+    </div>
+    <p class="hint" data-ccp-notice>
+      悬浮窗是<b>桌面窗口</b>，只能在运行本程序的那台电脑上开；打开后可以拖动、右键设置置顶/透明度，
+      位置会记住。关掉窗口不影响这里。
+    </p>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>今日课程 <span class="badge" data-ct="course_count">{{ snap.course_count }}</span></h2>
+      <span class="hint">课程表：<code>{{ paths.schedule }}</code></span>
+    </div>
+    {% if snap.courses %}
+    <table class="admin-table ccp-ct-table">
+      <thead><tr><th>时间</th><th>课程</th><th>教室</th><th>老师</th></tr></thead>
+      <tbody data-ct="courses">
+        {% for c in snap.courses %}
+        <tr class="{% if c.is_now %}ccp-ct-now{% elif c.is_past %}ccp-ct-past{% endif %}">
+          <td class="ccp-ct-time">{{ c.start }} - {{ c.end }}</td>
+          <td>{{ c.name }}{% if c.is_now %} <span class="badge ok">现在</span>{% endif %}</td>
+          <td>{{ c.room or "—" }}</td>
+          <td>{{ c.teacher or "—" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty">今天没有课 ✦</div>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>这个插件怎么工作</h2></div>
+    <p class="hint">
+      数据来自 <code>{{ paths.schedule }}</code>（改完保存即可，页面刷新就生效，悬浮窗也会自动重载）。
+      常用设置都在「🧩 插件 → 课程表悬浮窗 → ⚙ 设置」里：显示农历/节气、状态区显示内容、主页卡片开关、
+      悬浮窗位置/不透明度/置顶、刷新间隔。窗口位置自己拖过之后会记在
+      <code>data/plugin_data/coursetable/window.json</code>，不用每次调。
+    </p>
+    <p class="hint">
+      想完全不用网页时，原来的独立运行方式仍然可用：
+      <code>coursetable.bat</code> 或 <code>python 2.0.0/coursetable.py</code>；
+      只想在命令行看一眼就 <code>python 2.0.0/coursetable.py --check</code>。
+    </p>
+  </section>
+</main>
+</body>
+</html>
