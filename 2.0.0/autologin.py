@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# 班级叫号器 (Class Caller)  Copyright (C) 2026 xiaoli
+# 班级叫号器 (Class Caller)  Copyright (C) 2026 OYCOMO
 # SPDX-License-Identifier: GPL-3.0-or-later
 r"""自动登录微软 Dev Tunnels 账号（用 GitHub 账号 + 密码，全程无人值守）。
 
