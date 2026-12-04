@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# 班级叫号器 (Class Caller)  Copyright (C) 2026 OYCOMO
+# 班级叫号器 (Class Caller)
 # SPDX-License-Identifier: GPL-3.0-or-later
 """叫号推送 —— 功能插件（GPL-3.0-or-later）
 
