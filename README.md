@@ -1,17 +1,22 @@
-# 班级叫号器
+# 班级叫号器 · NEXT（v2.1.01）
+
+> **接替维护说明**：上游 [github-xiaoli/class-call-system](https://github.com/github-xiaoli/class-call-system)
+> 已于 2026-12-04 归档并停止维护（最后版本 v3.1.0）。本仓库接替它的后续维护：
+> 基于 v3.1.0 的代码继续开发，插件系统 / 主题 / 课程表插件 / 安装器 / 教师手册等均在本分支内演进。
+> 上游历史版本仍可浏览与下载，欢迎一起用、一起改。
 
 局域网班级叫号系统：网页叫号 + TTS 语音播报 + mDNS 局域网访问 + 远程监控对讲 + 远程控制 + 文件传输。
 
 ## 下载与安装
 
-- **安装版（推荐）**：[Releases](https://github.com/github-xiaoli/class-call-system/releases/latest) 里下载
-  `ClassCaller-Setup-v2.0.30.exe`（约 60 MB），双击运行。安装向导 5 步：
+- **安装版（推荐）**：[本仓库 Releases](https://github.com/NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-/releases)
+  里下载 `班级叫号器.como_安装包_v2.1.01.exe`（约 102 MB），双击运行。安装向导 5 步：
   欢迎 → 许可协议（GNU GPL v3 中文全文）→ 安装位置（默认 `C:\Program Files\班级叫号器`）→ 安装 → 完成。
   装完桌面和开始菜单都有快捷方式，之后可在「控制面板 → 卸载程序」里卸载（卸载时可选保留 `data` 数据）。
-- **图文说明书**：同一 release 里的 `ClassCaller-Manual-v2.0.30.pdf`，仓库内也有
-  [`使用说明-图文版.pdf`](使用说明-图文版.pdf) / [`.html`](使用说明-图文版.html)，纯文本版见 [`使用说明.txt`](使用说明.txt)。
-- **绿色版**：把 `classcaller-2.0.30.zip` 解压到已有安装目录即可（它是自动更新用的增量代码包），
-  全新的手工部署请参看 `build_tools/`。
+- **教师图文手册**：仓库内 [`docs/使用说明-教师版.pdf`](docs/使用说明-教师版.pdf)
+  （16 页 A4）/ [`docs/教师使用手册.html`](docs/教师使用手册.html)，程序内也有 `/help` 页面。
+
+
 - **⚠️ 手机/平板连不上？先看这份**：[`docs/环境与设备限制.md`](docs/环境与设备限制.md)
   —— 把「改程序解决不了的问题」全部写清楚了：安卓/鸿蒙不解析 `.local`、iPhone 白屏（自签证书 /
   第三方浏览器 / 完全信任设置）、校园 AP 屏蔽多播、DHCP 换 IP、防火墙按网络类型生效，等等。
@@ -22,7 +27,7 @@
 ## 目录结构（OTA 友好）
 
 - `version.json`：当前版本号与启动信息；OTA 更新时替换新版本目录并更新 version。
-- `<版本号>/`：该版本的代码（不含程序数据）。当前版本：`2.0.0/`。
+- `<版本号>/`：该版本的代码（不含程序数据）。当前版本：`2.0.0/`（版本号见 `version.json`：`2.1.01`）。
 - `data/`：程序数据（配置、名条、密码、证书、上传文件等），**OTA 更新时保留不删除**。
 - `start.bat`：启动器，读取 `version.json` 选择版本目录启动。
 - `启动-隐藏窗口.vbs`：隐藏窗口启动（用于开机自启，不弹黑窗）。
