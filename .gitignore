@@ -2,8 +2,11 @@
 data/
 sounds/
 
-# 构建产物与缓存
-build/
+# 构建产物与缓存（build/ 下的脚本要提交，只忽略产物目录）
+build/out/
+build/out_test/
+build/tools/
+build/zip/
 __pycache__/
 *.pyc
 *.zip
