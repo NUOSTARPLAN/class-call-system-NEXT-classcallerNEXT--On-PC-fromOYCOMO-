@@ -54,6 +54,7 @@
 - 许可证全文见仓库根目录 [`LICENSE`](LICENSE)（自由软件基金会发布的官方原文，未做任何修改）。
 - 版权与「或任何更高版本」声明见 [`NOTICE`](NOTICE)；SPDX 标识：`GPL-3.0-or-later`。
 - 许可证官方地址：<https://www.gnu.org/licenses/gpl-3.0.html>
+- Copyright (C) 2026 xiaoli  (仅是从 https://github.com/github-xiaoli/class-call-system 继承的项目说明)
 
 > LICENSE 保持 GPL 官方原文不变，是为了让 GitHub 等平台能自动识别为 `GPL-3.0`；
 > 版权人和「或更高版本」的说明放在 NOTICE 里，两者配合才完整。
