@@ -1676,7 +1676,7 @@ def cert_mobileconfig():
         payload = {
             "PayloadType": "Configuration",
             "PayloadVersion": 1,
-            "PayloadIdentifier": "com.xiaoli.classcaller.rootca",
+            "PayloadIdentifier": "com.oycomo.classcaller.rootca",
             "PayloadUUID": str(_uuid.uuid4()).upper(),
             "PayloadDisplayName": "班级叫号器 本机根证书",
             "PayloadOrganization": "班级叫号器",
@@ -1686,7 +1686,7 @@ def cert_mobileconfig():
             "PayloadContent": [{
                 "PayloadType": "com.apple.security.root",
                 "PayloadVersion": 1,
-                "PayloadIdentifier": "com.xiaoli.classcaller.rootca.cert",
+                "PayloadIdentifier": "com.oycomo.classcaller.rootca.cert",
                 "PayloadUUID": str(_uuid.uuid4()).upper(),
                 "PayloadDisplayName": "班级叫号器 根证书",
                 "PayloadCertificateFileName": "classcaller-ca.cer",

@@ -31,7 +31,7 @@ namespace ClassCallerSetup
         // 读不到时才退回下面这个兜底常量。
         public static readonly string Version = LoadVersion();
         private const string FallbackVersion = "2.0.37";
-        public const string Publisher = "xiaoli";
+        public const string Publisher = "OYCOMO";
         public const string Url = "https://github.com/github-xiaoli/class-call-system";
         public const string UninstallKey =
             @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\班级叫号器.como";

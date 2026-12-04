@@ -157,7 +157,7 @@ def push_source():
     subprocess.run(git + ["add", "-A", "2.0.0", "channels.json", "README.md", "version.json"], check=True)
     msg = ("内测版 %s：远控触摸(多点API/批量帧/pointerId避让)、双指手势、扫码配对、"
            "向导记忆、全屏叫号、音频与证书修复" % VERSION)
-    cfg = ["-c", "user.name=xiaoli", "-c", "user.email=xiaoli@users.noreply.github.com"]
+    cfg = ["-c", "user.name=OYCOMO", "-c", "user.email=xiaoli@users.noreply.github.com"]
     subprocess.run(git + cfg + ["commit", "-m", msg], check=True)
     url = "https://x-access-token:%s@github.com/%s.git" % (TOKEN, REPO)
     subprocess.run(git + ["push", url, "main:main"], check=True)
@@ -233,7 +233,7 @@ def main():
     try:
         subprocess.run(["git", "-C", ROOT, "add", "-A", "2.0.0", "channels.json",
                         "README.md", "version.json", "docs", "build/guide"], check=False)
-        subprocess.run(["git", "-C", ROOT, "-c", "user.name=xiaoli", "-c",
+        subprocess.run(["git", "-C", ROOT, "-c", "user.name=OYCOMO", "-c",
                         "user.email=xiaoli@users.noreply.github.com", "commit", "-m",
                         "内测版 %s" % VERSION], check=False)
         log("  已在本地提交（未执行 git push）")
