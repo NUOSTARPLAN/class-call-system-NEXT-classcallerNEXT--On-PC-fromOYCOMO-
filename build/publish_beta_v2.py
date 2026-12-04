@@ -143,6 +143,7 @@ def release_body():
 ### 许可
 
 GNU GPL-3.0-or-later，全文见 [`LICENSE`](https://github.com/%(repo)s/blob/main/LICENSE)。
+Copyright (C) 2026 OYCOMO
 """ % {
         "ver": VERSION, "exe_name": ASSET_EXE, "zip_name": ZIP_NAME,
         "exe_url": base + ASSET_EXE, "zip_url": base + ZIP_NAME,

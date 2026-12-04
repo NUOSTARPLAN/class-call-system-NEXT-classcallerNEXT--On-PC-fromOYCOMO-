@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# 班级叫号器 (Class Caller)
+# 班级叫号器 (Class Caller)  Copyright (C) 2026 OYCOMO
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Windows 网卡枚举（GetAdaptersAddresses，纯标准库 ctypes）。
 

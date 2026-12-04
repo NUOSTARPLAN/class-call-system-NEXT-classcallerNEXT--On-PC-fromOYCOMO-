@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# 班级叫号器 (Class Caller)
+# 班级叫号器 (Class Caller)  Copyright (C) 2026 OYCOMO
 # SPDX-License-Identifier: GPL-3.0-or-later
 """作息时间表 —— 插件市场示例（GPL-3.0-or-later）
 

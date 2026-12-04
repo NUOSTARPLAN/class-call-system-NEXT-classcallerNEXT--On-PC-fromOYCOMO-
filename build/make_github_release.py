@@ -134,6 +134,7 @@ Windows 10 / 11 课堂随机点名、叫号工具。局域网网页操作、TTS 
 许可证全文见仓库根目录 [`LICENSE`](https://github.com/%(repo)s/blob/main/LICENSE)，
 版权与「或更高版本」声明见 [`NOTICE`](https://github.com/%(repo)s/blob/main/NOTICE)，
 中文译文见 [`LICENSE-中文全文译文.txt`](https://github.com/%(repo)s/blob/main/LICENSE-%%E4%%B8%%AD%%E6%%96%%87%%E5%%85%%A8%%E6%%96%%87%%E8%%AF%%91%%E6%%96%%87.txt)。
+Copyright (C) 2026 OYCOMO
 """ % {
         "ver": VER, "size": size, "pdfmb": pdfmb,
         "exe_url": base + ASSET_EXE,
