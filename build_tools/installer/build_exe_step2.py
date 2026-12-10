@@ -78,12 +78,20 @@ def copy_app():
     shutil.copy2(os.path.join(SRC, "installer", "payload_start.py"),
                  os.path.join(PAY, "start.py"))
     # 著作权许可授权声明（MIT 再许可的依据，随安装包一起分发）
-    decl = os.path.join(SRC, "docs", "著作权许可授权声明-打印版.txt")
-    if os.path.isfile(decl):
-        shutil.copy2(decl, os.path.join(PAY, "著作权许可授权声明.txt"))
-        print("  授权声明: 已放入安装目录")
+    #   签名件是仓库根目录下的 PDF（文件名以「著作权许可授权声明」开头即可）
+    decl_pdf = None
+    for name in sorted(os.listdir(SRC)):
+        if name.startswith("著作权许可授权声明") and name.lower().endswith(".pdf"):
+            decl_pdf = os.path.join(SRC, name)
+            break
+    if decl_pdf:
+        shutil.copy2(decl_pdf, os.path.join(PAY, "著作权许可授权声明.pdf"))
+        print("  授权声明: %s -> 著作权许可授权声明.pdf" % os.path.basename(decl_pdf))
     else:
-        print("  [warn] 缺 docs/著作权许可授权声明-打印版.txt")
+        print("  [warn] 根目录没有 著作权许可授权声明*.pdf（安装包将只带文字版）")
+    decl_txt = os.path.join(SRC, "docs", "著作权许可授权声明-打印版.txt")
+    if os.path.isfile(decl_txt):
+        shutil.copy2(decl_txt, os.path.join(PAY, "著作权许可授权声明.txt"))
 
     # 教师手册（docs 下的 HTML/PDF 拷到安装根目录，老师双击就能看）
     for rel, name in (("docs/使用说明-教师版.pdf", "使用说明-教师版.pdf"),

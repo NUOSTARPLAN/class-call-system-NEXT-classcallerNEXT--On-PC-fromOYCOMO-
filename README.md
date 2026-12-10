@@ -52,7 +52,8 @@
 - 许可证全文见 [`LICENSE`](LICENSE)；SPDX 标识：`MIT`。
 - 版权、授权依据与第三方组件说明见 [`NOTICE`](NOTICE)。
 - **历史沿革**：本仓库基于上游 `github-xiaoli/class-call-system` 在 2026-12-04 及以前
-  以 `GPL-3.0-or-later` 发布的代码；著作权人已出具书面授权（见
+  以 `GPL-3.0-or-later` 发布的代码；著作权人已出具书面授权（签署件见
+  [`著作权许可授权声明.pdf`](著作权许可授权声明.pdf)，文字版副本见
   [`docs/著作权许可授权声明-打印版.txt`](docs/著作权许可授权声明-打印版.txt)），
   本仓库据此按 MIT 再许可。已按 GPL 取得历史版本副本的人，其权利不受影响；
   历史许可原文保留在 [`LICENSE-GPL-3.0-or-later.txt`](LICENSE-GPL-3.0-or-later.txt)。
