@@ -33,7 +33,7 @@ data/plugins/hello/
   "api": 1,
   "entry": "main.py",
   "author": "你",
-  "license": "GPL-3.0-or-later",
+  "license": "MIT",
   "description": "最小示例：一个按钮 + 一个页面",
   "icon": "👋",
   "permissions": ["ui:inject"],
@@ -115,7 +115,7 @@ def register(ctx):
 | `api` | int | `1` | ≥1 且 ≤ `API_VERSION`（当前 1），否则拒装 | `1` |
 | `entry` | str | `"main.py"` | 只能是不含 `/`、`\` 的单个 `.py`，且文件必须存在 | `"main.py"` |
 | `author` | str | `""` | 截断到 40 字 | `"DeepSeek"` |
-| `license` | str | `""` | 截断到 40 字 | `"GPL-3.0-or-later"` |
+| `license` | str | `""` | 截断到 40 字 | `"MIT"` |
 | `homepage` | str | `""` | 截断到 200 字 | `"https://example.com"` |
 | `description` | str | `""` | 截断到 300 字 | `"从名单里随机抽人"` |
 | `icon` | str | `"🧩"` | 截断到 64 字；emoji 或 `static/` 里的图片名 | `"🎲"` |

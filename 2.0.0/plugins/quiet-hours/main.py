@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # 班级叫号器 (Class Caller)  Copyright (C) 2026 OYCOMO
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """静默时段 —— 功能插件（GPL-3.0-or-later）
 
 在设定的一段时间里禁止叫号：午休、放学后、考试中……

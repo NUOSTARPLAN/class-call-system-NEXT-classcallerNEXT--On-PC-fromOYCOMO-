@@ -6,7 +6,7 @@
   "api": 1,
   "entry": "main.py",
   "author": "DeepSeek",
-  "license": "GPL-3.0-or-later",
+  "license": "MIT",
   "description": "在设定的时间段里禁止叫号（午休、放学后、考试中……），支持跨天；叫号请求带 force=true 时可按设置放行，GET /x/quiet-hours/status 可随时查看当前状态。",
   "icon": "🤫",
   "permissions": ["calls:veto"],

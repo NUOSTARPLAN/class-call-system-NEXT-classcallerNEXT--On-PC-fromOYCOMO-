@@ -6,7 +6,7 @@
   "api": 1,
   "entry": "main.py",
   "author": "DeepSeek",
-  "license": "GPL-3.0-or-later",
+  "license": "MIT",
   "description": "把 data/schedule.json 的课程表搬进插件系统：主页卡片显示「本节剩余 / 课间倒计时」，插件页面看今天的课表，还能一键打开桌面悬浮窗（农历节气、进度条、置顶可拖动）。",
   "icon": "📅",
   "permissions": ["ui:inject"],

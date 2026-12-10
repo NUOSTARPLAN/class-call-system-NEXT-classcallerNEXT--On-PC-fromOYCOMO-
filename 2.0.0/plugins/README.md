@@ -163,7 +163,7 @@ my-theme.zip
   "version": "1.0.0",
   "description": "一句话说明（会显示在设置页）",
   "author": "你的名字",
-  "license": "GPL-3.0-or-later",
+  "license": "MIT",
   "homepage": "https://example.com/my-theme",
   "min_app_version": "2.0.0",
   "css": "theme.css",
@@ -240,7 +240,7 @@ my-theme.zip
 
 - 自测：切换后把 `/`、`/login`、`/admin`、`/files` 各看一遍（这四页的组件最全）。
 - 深色主题记得同时覆盖 `.login-body`（登录页）与 `.modal`（弹窗）。
-- 分发时请保留 `license` 字段；主题是独立作品，许可自选，但**不能改变主程序的 GPL 义务**。
+- 分发时请保留 `license` 字段；主题是独立作品，许可自选，但**不能改变主程序的 MIT 许可与署名要求**。
 
 ---
 
@@ -326,7 +326,7 @@ def register(ctx):
 | `api` | 整数 | `1` | 必须 ≥1 且 ≤ 本程序支持的 `API_VERSION`（当前 **1**），否则拒装 |
 | `entry` | 字符串 | `"main.py"` | 功能插件：只能是插件根目录里的单个 `.py`，且必须存在 |
 | `author` | 字符串 | `""` | ≤40 字 |
-| `license` | 字符串 | `""` | ≤40 字（建议写 `GPL-3.0-or-later`） |
+| `license` | 字符串 | `""` | ≤40 字（建议写 `MIT`） |
 | `homepage` | 字符串 | `""` | ≤200 字 |
 | `description` | 字符串 | `""` | ≤300 字，显示在管理页 |
 | `icon` | 字符串 | `"🧩"` | ≤64 字；emoji，或 `static/` 里的图片名 |

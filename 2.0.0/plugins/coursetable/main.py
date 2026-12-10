@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # 班级叫号器 (Class Caller)  Copyright (C) 2026 OYCOMO
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """课程表悬浮窗 —— 内置功能插件（GPL-3.0-or-later）
 
 原来的 `2.0.0/coursetable.py` 是个独立小工具（桌面上浮一块置顶小板子）。并入

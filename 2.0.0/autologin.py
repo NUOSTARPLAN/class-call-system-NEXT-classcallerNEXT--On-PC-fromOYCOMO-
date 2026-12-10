@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # 班级叫号器 (Class Caller)  Copyright (C) 2026 OYCOMO
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 r"""自动登录微软 Dev Tunnels 账号（用 GitHub 账号 + 密码，全程无人值守）。
 
 为什么需要：微软不许导出"登录状态"，缓存令牌几周就失效，失效那天公网访问就断。

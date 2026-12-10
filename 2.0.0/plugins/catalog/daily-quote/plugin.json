@@ -6,7 +6,7 @@
   "api": 1,
   "entry": "main.py",
   "author": "DeepSeek",
-  "license": "GPL-3.0-or-later",
+  "license": "MIT",
   "description": "主页上的一张语录卡片：按日期从你填的语录里挑一句（同一天刷新不变），可选显示日期与「第 N 周」。",
   "icon": "💬",
   "permissions": ["ui:inject"],

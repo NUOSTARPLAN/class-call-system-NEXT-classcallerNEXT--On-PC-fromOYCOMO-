@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # 班级叫号器 (Class Caller)  Copyright (C) 2026 OYCOMO
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """生成 2.0.0/plugins/trusted.json（内置插件可信清单）。
 
 用法（在仓库任意位置执行都行）：

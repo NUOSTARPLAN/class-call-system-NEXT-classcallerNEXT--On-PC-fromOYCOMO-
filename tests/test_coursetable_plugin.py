@@ -177,7 +177,7 @@ class DiscoveryTest(Base):
         self.assertEqual(manifest["version"], "1.0.0")
         self.assertEqual(manifest["api"], 1)
         self.assertEqual(manifest["entry"], "main.py")
-        self.assertEqual(manifest["license"], "GPL-3.0-or-later")
+        self.assertEqual(manifest["license"], "MIT")
         # 只声明实际用到的 ui:inject（起子进程不是 ctx 能力，不占权限名）
         self.assertEqual(manifest["permissions"], ["ui:inject"])
         self.assertEqual(manifest["hooks"], [])

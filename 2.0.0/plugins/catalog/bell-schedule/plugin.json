@@ -6,7 +6,7 @@
   "api": 1,
   "entry": "main.py",
   "author": "DeepSeek",
-  "license": "GPL-3.0-or-later",
+  "license": "MIT",
   "description": "把每天的作息写成一行配置：页面看今天第几节、现在上课还是课间、距下课或下一节还有多久；主页卡片顺手显示「第 N 节 · 距下课 xx 分钟」。",
   "icon": "🔔",
   "permissions": ["ui:inject"],

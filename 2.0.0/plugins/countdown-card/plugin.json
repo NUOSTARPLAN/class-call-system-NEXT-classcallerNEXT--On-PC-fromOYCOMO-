@@ -6,7 +6,7 @@
   "api": 1,
   "entry": "main.py",
   "author": "DeepSeek",
-  "license": "GPL-3.0-or-later",
+  "license": "MIT",
   "description": "主页上的一张大字倒计时卡片：填一个目标时间就显示「还有 12 天 03 小时」这类文案，目标时间为空或已过期时给一句友好提示。",
   "icon": "⏳",
   "permissions": ["ui:inject"],

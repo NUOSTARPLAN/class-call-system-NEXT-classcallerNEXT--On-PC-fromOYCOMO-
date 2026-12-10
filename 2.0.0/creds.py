@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # 班级叫号器 (Class Caller)  Copyright (C) 2026 OYCOMO
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 r"""教室端凭据：定时拉取 + 本机解密 + 交给隧道。
 
 背景（为什么要这么绕）：

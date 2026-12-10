@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # 班级叫号器 · 课程表悬浮窗（独立入口 / 兼容薄壳）
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """课程表桌面悬浮窗 —— 兼容入口（薄壳）
 
 实现已经并进插件系统，真正的代码在 `2.0.0/plugins/coursetable/`：

@@ -6,7 +6,7 @@
   "api": 1,
   "entry": "main.py",
   "author": "DeepSeek",
-  "license": "GPL-3.0-or-later",
+  "license": "MIT",
   "description": "从名单里随机抽一位同学回答问题：一轮内不重复、可只抽今天还没被叫过的同学，抽中后可以自动语音播报。",
   "icon": "🎲",
   "permissions": ["roster:read", "calls:read", "tts:speak", "ui:inject"],

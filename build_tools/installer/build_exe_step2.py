@@ -77,6 +77,14 @@ def copy_app():
     # 启动入口（安装版快捷方式指向 pythonw.exe start.py）
     shutil.copy2(os.path.join(SRC, "installer", "payload_start.py"),
                  os.path.join(PAY, "start.py"))
+    # 著作权许可授权声明（MIT 再许可的依据，随安装包一起分发）
+    decl = os.path.join(SRC, "docs", "著作权许可授权声明-打印版.txt")
+    if os.path.isfile(decl):
+        shutil.copy2(decl, os.path.join(PAY, "著作权许可授权声明.txt"))
+        print("  授权声明: 已放入安装目录")
+    else:
+        print("  [warn] 缺 docs/著作权许可授权声明-打印版.txt")
+
     # 教师手册（docs 下的 HTML/PDF 拷到安装根目录，老师双击就能看）
     for rel, name in (("docs/使用说明-教师版.pdf", "使用说明-教师版.pdf"),
                       ("docs/教师使用手册.html", "教师使用手册.html")):

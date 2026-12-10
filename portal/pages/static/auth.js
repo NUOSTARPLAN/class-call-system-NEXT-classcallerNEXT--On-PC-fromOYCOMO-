@@ -1,5 +1,5 @@
 // 班级叫号器 (Class Caller)  Copyright (C) 2026 OYCOMO
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // 统一登录后的前端鉴权辅助。
 //

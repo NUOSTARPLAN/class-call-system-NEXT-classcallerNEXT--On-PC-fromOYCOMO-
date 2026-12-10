@@ -586,7 +586,7 @@ namespace ClassCallerSetup
                            "\"" + Path.Combine(dir, "uninstall.exe") + "\" /S");
                 k.SetValue("InstallDate", DateTime.Now.ToString("yyyyMMdd"));
                 k.SetValue("URLInfoAbout", Info.Url);
-                k.SetValue("Comments", "开源免费 · GNU GPL-3.0-or-later");
+                k.SetValue("Comments", "开源免费 · MIT License");
                 k.SetValue("NoModify", 1, RegistryValueKind.DWord);
                 k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
                 try
@@ -789,7 +789,7 @@ namespace ClassCallerSetup
                 Size = new Size(596, 320)
             };
             StringBuilder sb = new StringBuilder();
-            sb.AppendLine("版本 " + Info.Version + "　·　开源免费　·　GNU GPL-3.0-or-later");
+            sb.AppendLine("版本 " + Info.Version + "　·　开源免费　·　MIT License");
             sb.AppendLine();
             sb.AppendLine("安装程序将把「班级叫号器」装到本机，并创建桌面 / 开始菜单快捷方式，");
             sb.AppendLine("同时在「控制面板 → 卸载程序」里注册卸载入口。");

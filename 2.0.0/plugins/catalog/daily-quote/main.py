@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # 班级叫号器 (Class Caller)  Copyright (C) 2026 OYCOMO
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """每日一句 —— 插件市场示例（GPL-3.0-or-later）
 
 一张主页卡片，一句话。挑法必须是**确定性**的：同一自然日里怎么刷新、

@@ -176,6 +176,7 @@ async function loadLicense() {
     const tab = document.querySelector(".lic-tabs .tab.active");
     box.textContent = (tab && tab.dataset.lang === "en") ? en : zh;
     box.scrollTop = 0;
+    autoLicBottom();
     if (note && $("lic-note")) $("lic-note").textContent = note;
     try {
       if (state && state.lic) {
@@ -198,15 +199,36 @@ async function loadLicense() {
     put(zh || en, en || zh, "");
   } catch (e) {
     const txt = "本地许可证文件读取失败（" + (e.message || "未知") + "）。\n\n" +
-      "本软件以 GNU 通用公共许可证第 3 版（GPL-3.0-or-later）发布，全文：\n" +
-      "  英文原文（具法律效力）: https://www.gnu.org/licenses/gpl-3.0.txt\n" +
-      "  中文参考（非官方）    : https://www.gnu.org/licenses/gpl-3.0.zh-cn.html\n\n" +
+      "本软件以 MIT 许可证发布，全文：\n" +
+      "  英文原文（具法律效力）: 仓库根目录 LICENSE 文件\n" +
+      "  中文译文（非官方）    : 仓库根目录 LICENSE-中文全文译文.txt\n\n" +
       "安装目录里也带了一份 LICENSE 文件。阅读后可勾选下方同意项继续。";
     put(txt, txt, "已显示离线兜底说明");
     const cb = $("lic-agree");
     if (cb) cb.disabled = false;
     if (typeof refreshGate === "function") refreshGate();
   }
+}
+
+
+/* MIT 许可证正文较短，可能不出现滚动条：没有可滚动内容时直接视为“已读到底部” */
+function autoLicBottom() {
+  const box = $("lic-box");
+  if (!box || !state || !state.lic) return;
+  requestAnimationFrame(() => {
+    try {
+      if (box.scrollHeight <= box.clientHeight + 24) {
+        const cur = state.lic[state.lang] || (state.lic[state.lang] = { t0: 0, bottom: false });
+        if (!cur.bottom) {
+          cur.bottom = true;
+          cur.t0 = Date.now();
+          const cb = $("lic-agree");
+          if (cb) cb.disabled = false;
+        }
+        tickLic();
+      }
+    } catch (e) {}
+  });
 }
 
 function showLang(lang) {
@@ -216,9 +238,10 @@ function showLang(lang) {
   const box = $("lic-box");
   box.textContent = box.dataset[lang] || "加载中…";
   box.scrollTop = 0;
+  autoLicBottom();
   $("lic-note").textContent = lang === "zh"
     ? "中文译文仅供参考，具法律效力的是英文原文（可切到 English 对照）"
-    : "GNU 官方英文原文（具法律效力）";
+    : "MIT 英文原文（具法律效力）";
   if (!state.lic[lang].t0) state.lic[lang].t0 = Date.now();
   state.lic[lang].bottom = false;
   $("lic-agree").checked = false;

@@ -1,8 +1,7 @@
 # -*- coding: utf-8 -*-
-# 班级叫号器 (Class Caller)  Copyright (C) 2026 OYCOMO
-# SPDX-License-Identifier: GPL-3.0-or-later
-# 本程序是自由软件：你可以依据自由软件基金会（FSF）发布的 GNU 通用公共许可证
-# 第 3 版或任何更高版本的条款，再分发和/或修改本程序。不提供任何担保。
+# 班级叫号器 (Class Caller)  Copyright (C) 2026 github-xiaoli · 本仓库由 github-NUOSTARPLAN 接替维护
+# SPDX-License-Identifier: MIT
+# 本程序以 MIT 许可证发布，详见同目录 LICENSE 与 NOTICE。
 """自适应码率（ABR）控制器 —— 面向 Cloudflare 隧道与弱网。
 
 关键前提（踩过的坑）：

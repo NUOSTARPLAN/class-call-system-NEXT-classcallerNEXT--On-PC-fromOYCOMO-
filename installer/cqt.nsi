@@ -37,7 +37,7 @@ CRCCheck on
 
 Name "${APP_NAME} ${APP_VER}"
 OutFile "${OUTPATH}"
-BrandingText "${APP_NAME} ${APP_VER} · 开源免费 · GPL-3.0-or-later"
+BrandingText "${APP_NAME} ${APP_VER} · 开源免费 · MIT"
 Icon "${ICON}"
 UninstallIcon "${ICON}"
 ShowInstDetails nevershow
@@ -65,7 +65,7 @@ VIAddVersionKey /LANG=2052 "FileDescription"  "${APP_NAME} 安装程序"
 VIAddVersionKey /LANG=2052 "FileVersion"      "${APP_VER}"
 VIAddVersionKey /LANG=2052 "ProductVersion"   "${APP_VER}"
 VIAddVersionKey /LANG=2052 "CompanyName"      "${APP_PUBLISHER}"
-VIAddVersionKey /LANG=2052 "LegalCopyright"   "GNU GPL-3.0-or-later"
+VIAddVersionKey /LANG=2052 "LegalCopyright"   "MIT License"
 VIAddVersionKey /LANG=2052 "Comments"         "开源免费软件，源码与许可证见安装目录"
 
 ; ---------------------------------------------------------------- 安装向导
@@ -78,8 +78,8 @@ VIAddVersionKey /LANG=2052 "Comments"         "开源免费软件，源码与许
 !insertmacro MUI_PAGE_WELCOME
 
 !define MUI_LICENSEPAGE_CHECKBOX
-!define MUI_LICENSEPAGE_CHECKBOX_TEXT "我已阅读并同意上述许可协议（GNU GPL-3.0-or-later）"
-!define MUI_LICENSEPAGE_TEXT_TOP "许可协议：GNU General Public License v3.0 中文全文（这是一份法律性资料）"
+!define MUI_LICENSEPAGE_CHECKBOX_TEXT "我已阅读并同意上述许可协议（MIT 许可证）"
+!define MUI_LICENSEPAGE_TEXT_TOP "许可协议：MIT 许可证中文译文（这是一份法律性资料）"
 !define MUI_LICENSEPAGE_TEXT_BOTTOM "英文原文与中文译文随程序一起安装：LICENSE、LICENSE-中文全文译文.txt、LICENSE-中文参考译文.txt"
 !insertmacro MUI_PAGE_LICENSE "${LIC_ZH}"
 
@@ -263,7 +263,7 @@ Section -Registry
   WriteRegStr   ${REG_HIVE} "${UNINST_KEY}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
   WriteRegStr   ${REG_HIVE} "${UNINST_KEY}" "InstallDate"          "${INSTALL_DATE}"
   WriteRegStr   ${REG_HIVE} "${UNINST_KEY}" "URLInfoAbout"         "${APP_URL}"
-  WriteRegStr   ${REG_HIVE} "${UNINST_KEY}" "Comments"             "开源免费 · GNU GPL-3.0-or-later"
+  WriteRegStr   ${REG_HIVE} "${UNINST_KEY}" "Comments"             "开源免费 · MIT License"
   WriteRegDWORD ${REG_HIVE} "${UNINST_KEY}" "EstimatedSize"        $1
   WriteRegDWORD ${REG_HIVE} "${UNINST_KEY}" "NoModify"             1
   WriteRegDWORD ${REG_HIVE} "${UNINST_KEY}" "NoRepair"             1

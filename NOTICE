@@ -1,24 +1,31 @@
-班级叫号器 (Class Caller)
-Copyright (C) 2026 OYCOMO
+班级叫号器 (Class Caller) —— 版权与许可说明
+=================================================
 
-本程序是自由软件：你可以依据自由软件基金会（Free Software Foundation, Inc.）
-发布的 GNU 通用公共许可证第 3 版，或（由你选择）任何更高版本的条款，
-再分发和/或修改本程序。
+著作权人： github-xiaoli（原始作者，2026-12-04 及以前发布的版本）
+本仓库作者：github-NUOSTARPLAN（接替维护）
 
-This program is free software: you can redistribute it and/or modify it under
-the terms of the GNU General Public License as published by the Free Software
-Foundation, either version 3 of the License, or (at your option) any later
-version.
+Copyright (C) 2026 github-xiaoli · 本仓库由 github-NUOSTARPLAN 接替维护
 
-本程序分发时希望它有用，但不提供任何担保；甚至不提供适销性或特定用途的
-默示担保。详见 GNU 通用公共许可证。
+许可证
+------
+本仓库自 2026-12-04 起以 MIT 许可证发布（全文见同目录 LICENSE 文件）。
+此前发布的版本使用 GNU GPL v3 或任何更高版本（GPL-3.0-or-later）；
+已经按 GPL 取得此前版本副本的人，其依 GPL 享有的权利不因本次变更而受影响，
+历史许可原文保留在 LICENSE-GPL-3.0-or-later.txt。
 
-This program is distributed in the hope that it will be useful, but WITHOUT ANY
-WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
-PARTICULAR PURPOSE.  See the GNU General Public License for more details.
+SPDX-License-Identifier: MIT
 
-许可证全文见同目录 LICENSE 文件（GNU 官方原文，未经修改），
-或 <https://www.gnu.org/licenses/gpl-3.0.txt>。
+授权依据
+--------
+著作权人出具的《著作权许可授权声明》，副本见：
+  docs/著作权许可授权声明-打印版.txt
+  docs/著作权许可授权声明.jpg（原始签署件图片，如有）
+该声明是本仓库得以按 MIT 再许可的依据，分发时请一并保留。
 
-SPDX-License-Identifier: GPL-3.0-or-later
-源码仓库：https://github.com/github-xiaoli/class-call-system
+第三方组件
+----------
+安装包内附带的 Python 运行时及其依赖（Flask、Werkzeug、OpenCV、NumPy、Pillow、
+pywin32、edge-tts 等）仍适用其各自的原始许可证，本仓库的 MIT 许可不改变该等许可。
+
+源码仓库：https://github.com/NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-
+上游仓库：https://github.com/github-xiaoli/class-call-system

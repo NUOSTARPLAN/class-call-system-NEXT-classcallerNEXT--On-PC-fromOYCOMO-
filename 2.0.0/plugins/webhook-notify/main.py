@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # 班级叫号器 (Class Caller)  Copyright (C) 2026 OYCOMO
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """叫号推送 —— 功能插件（GPL-3.0-or-later）
 
 把「叫号成功」这件事推到群机器人，老师不用盯着教室电脑也能收到通知：

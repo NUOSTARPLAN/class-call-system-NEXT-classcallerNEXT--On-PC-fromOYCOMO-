@@ -6,7 +6,7 @@
   "api": 1,
   "entry": "main.py",
   "author": "DeepSeek",
-  "license": "GPL-3.0-or-later",
+  "license": "MIT",
   "description": "叫号成功后自动把「几号 谁 请到哪位老师办公室」推到企业微信/钉钉/飞书群机器人，或任意 HTTP JSON 接口；文本消息可选一起推，页面能看最近 20 条推送记录并发测试消息。",
   "icon": "📮",
   "permissions": ["net", "ui:inject"],

@@ -46,13 +46,16 @@
 
 ## 许可证
 
-本项目以 **GNU 通用公共许可证第 3 版，或（由你选择）任何更高版本（GPL-3.0-or-later）** 发布。
+本项目以 **MIT 许可证** 发布（`Copyright (C) 2026 github-xiaoli · 本仓库由 github-NUOSTARPLAN 接替维护`），
+可自由使用、修改、再分发、商用，只需保留版权与许可声明。
 
-- 你可以自由使用、修改、再分发，但分发时需保留同样的许可并提供源代码。
-- 许可证全文见仓库根目录 [`LICENSE`](LICENSE)（自由软件基金会发布的官方原文，未做任何修改）。
-- 版权与「或任何更高版本」声明见 [`NOTICE`](NOTICE)；SPDX 标识：`GPL-3.0-or-later`。
-- 许可证官方地址：<https://www.gnu.org/licenses/gpl-3.0.html>
-- Copyright (C) 2026 OYCOMO
+- 许可证全文见 [`LICENSE`](LICENSE)；SPDX 标识：`MIT`。
+- 版权、授权依据与第三方组件说明见 [`NOTICE`](NOTICE)。
+- **历史沿革**：本仓库基于上游 `github-xiaoli/class-call-system` 在 2026-12-04 及以前
+  以 `GPL-3.0-or-later` 发布的代码；著作权人已出具书面授权（见
+  [`docs/著作权许可授权声明-打印版.txt`](docs/著作权许可授权声明-打印版.txt)），
+  本仓库据此按 MIT 再许可。已按 GPL 取得历史版本副本的人，其权利不受影响；
+  历史许可原文保留在 [`LICENSE-GPL-3.0-or-later.txt`](LICENSE-GPL-3.0-or-later.txt)。
 
-> LICENSE 保持 GPL 官方原文不变，是为了让 GitHub 等平台能自动识别为 `GPL-3.0`；
-> 版权人和「或更高版本」的说明放在 NOTICE 里，两者配合才完整。
+> 安装包里的 Python 运行时与第三方库仍按各自许可证分发，详见 `NOTICE`。
+

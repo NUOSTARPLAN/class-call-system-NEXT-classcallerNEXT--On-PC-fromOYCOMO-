@@ -1,9 +1,8 @@
 # -*- coding: utf-8 -*-
-# 班级叫号器 (Class Caller)  Copyright (C) 2026 OYCOMO
-# SPDX-License-Identifier: GPL-3.0-or-later
-# 本程序是自由软件：你可以依据自由软件基金会（FSF）发布的 GNU 通用公共许可证
-# 第 3 版或任何更高版本的条款，再分发和/或修改本程序。不提供任何担保。
-"""功能插件系统（本地新增，GPL-3.0-or-later）
+# 班级叫号器 (Class Caller)  Copyright (C) 2026 github-xiaoli · 本仓库由 github-NUOSTARPLAN 接替维护
+# SPDX-License-Identifier: MIT
+# 本程序以 MIT 许可证发布，详见同目录 LICENSE 与 NOTICE。
+"""功能插件系统（本地新增，MIT）
 
 和 `theme.py`（主题插件）分工：
 
@@ -37,7 +36,7 @@
       "type": "feature",
       "api": 1,                          // 插件 API 版本，> 1 会被拒装
       "entry": "main.py",
-      "author": "DeepSeek", "license": "GPL-3.0-or-later",
+      "author": "DeepSeek", "license": "MIT",
       "description": "从名单里随机抽人回答，可避开已抽过的同学",
       "icon": "🎲",                       // emoji 或 static/ 里的图片名
       "permissions": ["roster:read", "ui:inject"],

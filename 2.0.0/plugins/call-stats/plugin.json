@@ -6,7 +6,7 @@
   "api": 1,
   "entry": "main.py",
   "author": "DeepSeek",
-  "license": "GPL-3.0-or-later",
+  "license": "MIT",
   "description": "统计今天/累计叫号次数、按小时分布、按学生排行，支持导出 CSV；主页可以放一张「今日叫号」小卡片。",
   "icon": "📊",
   "permissions": ["calls:read", "ui:inject"],

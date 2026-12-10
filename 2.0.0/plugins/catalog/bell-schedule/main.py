@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # 班级叫号器 (Class Caller)  Copyright (C) 2026 OYCOMO
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """作息时间表 —— 插件市场示例（GPL-3.0-or-later）
 
 一处配置（`08:00-08:45,08:55-09:40,...`），两个出口：
