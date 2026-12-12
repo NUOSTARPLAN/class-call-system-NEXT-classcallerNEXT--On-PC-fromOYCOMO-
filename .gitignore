@@ -16,6 +16,10 @@ __pycache__/
 Thumbs.db
 Desktop.ini
 
+# Cloudflare Worker 本地密钥（绝不提交；模板见 portal/worker/.dev.vars.example）
+.dev.vars
+portal/worker/.dev.vars
+
 # 运行期日志（app.py 全局 error.log 等）
 *.log
 2.0.0/debug.log

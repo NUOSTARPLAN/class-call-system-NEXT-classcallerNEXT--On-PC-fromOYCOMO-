@@ -1,0 +1,4 @@
+# 复制为 .dev.vars 后填入真实值（.dev.vars 已被 .gitignore 忽略，不会提交）
+# 部署到 Cloudflare 时用 secret 设置，不要写进 wrangler.toml：
+#   npx wrangler secret put MASTER_PWD
+MASTER_PWD=请替换为新的叫号器总密码
