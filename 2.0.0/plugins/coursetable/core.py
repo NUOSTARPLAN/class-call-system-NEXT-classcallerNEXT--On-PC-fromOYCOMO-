@@ -46,16 +46,21 @@ def _default_data_dir():
 
 DATA_DIR = _default_data_dir()
 SCHEDULE_PATH = os.path.join(DATA_DIR, "schedule.json")
+SCHEDULES_DIR = os.path.join(DATA_DIR, "schedules")
+CALENDAR_PATH = os.path.join(DATA_DIR, "calendar.json")
 PREFS_PATH = os.path.join(DATA_DIR, "coursetable.json")
 CONFIG_PATH = os.path.join(DATA_DIR, "config.json")
 
 
-def configure(data_dir=None, schedule_path=None, prefs_path=None, config_path=None):
+def configure(data_dir=None, schedule_path=None, prefs_path=None, config_path=None,
+              schedules_dir=None, calendar_path=None):
     """换数据目录/文件（测试、嵌入用）。返回最终的 data 目录。"""
-    global DATA_DIR, SCHEDULE_PATH, PREFS_PATH, CONFIG_PATH
+    global DATA_DIR, SCHEDULE_PATH, PREFS_PATH, CONFIG_PATH, SCHEDULES_DIR, CALENDAR_PATH
     if data_dir:
         DATA_DIR = os.path.abspath(data_dir)
         SCHEDULE_PATH = os.path.join(DATA_DIR, "schedule.json")
+        SCHEDULES_DIR = os.path.join(DATA_DIR, "schedules")
+        CALENDAR_PATH = os.path.join(DATA_DIR, "calendar.json")
         PREFS_PATH = os.path.join(DATA_DIR, "coursetable.json")
         CONFIG_PATH = os.path.join(DATA_DIR, "config.json")
     if schedule_path:
@@ -64,12 +69,17 @@ def configure(data_dir=None, schedule_path=None, prefs_path=None, config_path=No
         PREFS_PATH = os.path.abspath(prefs_path)
     if config_path:
         CONFIG_PATH = os.path.abspath(config_path)
+    if schedules_dir:
+        SCHEDULES_DIR = os.path.abspath(schedules_dir)
+    if calendar_path:
+        CALENDAR_PATH = os.path.abspath(calendar_path)
     return DATA_DIR
 
 
 def paths():
     """当前生效的路径（页面/日志里显示用）。"""
     return {"data_dir": DATA_DIR, "schedule": SCHEDULE_PATH,
+            "schedules_dir": SCHEDULES_DIR, "calendar": CALENDAR_PATH,
             "prefs": PREFS_PATH, "config": CONFIG_PATH,
             "plugin_dir": PLUGIN_DIR, "root": ROOT_DIR}
 
@@ -314,6 +324,209 @@ def festival_on(date, lunar=None, provider=None):
 
 
 # ---------------------------------------------------------------------------
+# 节假日 / 调休日历
+# ---------------------------------------------------------------------------
+class CalendarError(ValueError):
+    pass
+
+
+class Calendar(object):
+    """节假日与调休规则。
+
+    数据文件 `data/calendar.json`：
+
+        {
+          "holidays": [
+            {"date": "2026-10-01", "name": "国庆节", "days": 7},
+            {"date": "2027-01-01", "name": "元旦", "days": 1}
+          ],
+          "makeups": [
+            {"date": "2026-10-10", "name": "国庆调休", "follow": 4}
+          ],
+          "rules": [
+            {"name": "国庆节", "month": 10, "day": 1, "days": 7},
+            {"name": "清明节", "term": "清明", "days": 1},
+            {"name": "中秋节", "lunar": [8, 15], "days": 1},
+            {"name": "劳动节", "month": 5, "day": 1, "days": 5}
+          ]
+        }
+
+    * `holidays`：具体日期的放假（含连续 days 天）
+    * `makeups`：调休上课日；`follow` = 按星期几上课（1=周一 … 7=周日），
+      不写就用当天自己的星期
+    * `rules`：每年重复的规则，支持 `month/day`（公历）、`term`（节气，如清明）、
+      `lunar [月, 日]`（农历，如中秋）
+    """
+
+    def __init__(self, holidays=None, makeups=None, rules=None, source=""):
+        self.holidays = holidays or []          # [(date, name)]
+        self.makeups = makeups or []            # [(date, name, follow)]
+        self.rules = rules or []                # [(name, matcher)]
+        self.source = source
+        self._cache = {}
+
+    @classmethod
+    def load(cls, path=None):
+        path = path or CALENDAR_PATH
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except FileNotFoundError:
+            return cls(source=path)
+        except Exception as exc:
+            raise CalendarError("节假日文件不是合法 JSON：%s" % exc)
+        return cls.from_dict(data, source=path)
+
+    @classmethod
+    def from_dict(cls, data, source=""):
+        if not isinstance(data, dict):
+            raise CalendarError("节假日文件根节点必须是对象")
+        holidays = []
+        for idx, item in enumerate(data.get("holidays") or []):
+            where = "holidays[%d]" % idx
+            if not isinstance(item, dict):
+                raise CalendarError("%s 必须是对象" % where)
+            try:
+                start = dt.date.fromisoformat(str(item.get("date")))
+            except Exception:
+                raise CalendarError("%s.date 不是合法日期（YYYY-MM-DD）" % where)
+            try:
+                days = max(1, int(item.get("days") or 1))
+            except Exception:
+                raise CalendarError("%s.days 必须是正整数" % where)
+            name = str(item.get("name") or "放假")[:40]
+            for k in range(days):
+                holidays.append((start + dt.timedelta(days=k), name))
+        makeups = []
+        for idx, item in enumerate(data.get("makeups") or []):
+            where = "makeups[%d]" % idx
+            if not isinstance(item, dict):
+                raise CalendarError("%s 必须是对象" % where)
+            try:
+                day = dt.date.fromisoformat(str(item.get("date")))
+            except Exception:
+                raise CalendarError("%s.date 不是合法日期（YYYY-MM-DD）" % where)
+            follow = item.get("follow")
+            if follow is not None:
+                try:
+                    follow = int(follow)
+                except Exception:
+                    raise CalendarError("%s.follow 必须是 1–7" % where)
+                if not 1 <= follow <= 7:
+                    raise CalendarError("%s.follow 必须在 1–7" % where)
+            makeups.append((day, str(item.get("name") or "调休上课")[:40], follow))
+        rules = []
+        for idx, item in enumerate(data.get("rules") or []):
+            where = "rules[%d]" % idx
+            if not isinstance(item, dict):
+                raise CalendarError("%s 必须是对象" % where)
+            name = str(item.get("name") or "").strip()
+            if not name:
+                raise CalendarError("%s 缺少 name" % where)
+            try:
+                days = max(1, int(item.get("days") or 1))
+            except Exception:
+                raise CalendarError("%s.days 必须是正整数" % where)
+            matcher = {"days": days}
+            if item.get("term"):
+                matcher["term"] = str(item["term"])[:10]
+            elif item.get("lunar") is not None:
+                lunar = item["lunar"]
+                if not (isinstance(lunar, (list, tuple)) and len(lunar) == 2):
+                    raise CalendarError("%s.lunar 必须是 [月, 日]" % where)
+                matcher["lunar"] = (int(lunar[0]), int(lunar[1]))
+            else:
+                try:
+                    matcher["month"] = int(item.get("month"))
+                    matcher["day"] = int(item.get("day"))
+                except Exception:
+                    raise CalendarError("%s 需要 month/day、term 或 lunar" % where)
+                if not (1 <= matcher["month"] <= 12 and 1 <= matcher["day"] <= 31):
+                    raise CalendarError("%s 的 month/day 超出范围" % where)
+            rules.append((name, matcher))
+        return cls(holidays=holidays, makeups=makeups, rules=rules, source=source)
+
+    # -- 查询 ---------------------------------------------------------
+    def _rule_hit(self, date, matcher):
+        """规则是否命中某天（含 days 连续天数）。"""
+        if "term" in matcher:
+            if solar_term_on(date) != matcher["term"]:
+                return False
+            return True
+        if "lunar" in matcher:
+            for k in range(matcher.get("days", 1)):
+                lunar = _LUNAR.of(date - dt.timedelta(days=k))
+                if lunar is None or lunar.leap:
+                    continue
+                if (lunar.month, lunar.day) == matcher["lunar"]:
+                    return True
+            return False
+        try:
+            start = dt.date(date.year, matcher["month"], matcher["day"])
+        except ValueError:
+            return False              # 2 月 29 日等不存在的日期
+        for k in range(matcher.get("days", 1)):
+            if date == start + dt.timedelta(days=k):
+                return True
+        return False
+
+    def holiday_on(self, date):
+        """当天是否放假；返回节日名或空串。"""
+        key = ("h", date)
+        if key in self._cache:
+            return self._cache[key]
+        name = ""
+        for day, label in self.holidays:
+            if day == date:
+                name = label
+                break
+        if not name:
+            for label, matcher in self.rules:
+                if self._rule_hit(date, matcher):
+                    name = label
+                    break
+        self._cache[key] = name
+        return name
+
+    def makeup_on(self, date):
+        """当天是否调休上课；返回 {"name", "follow"} 或 None。"""
+        for day, name, follow in self.makeups:
+            if day == date:
+                return {"name": name, "follow": follow}
+        return None
+
+    def label(self, date):
+        """页面/悬浮窗上显示的一行标记：放假 / 调休 / 空。"""
+        name = self.holiday_on(date)
+        if name:
+            return "%s（放假）" % name
+        mk = self.makeup_on(date)
+        if mk:
+            if mk.get("follow"):
+                return "%s（按周%s上课）" % (
+                    mk["name"], ("一二三四五六日"[mk["follow"] - 1]))
+            return "%s（上课）" % mk["name"]
+        return ""
+
+    def effective_day(self, date):
+        """当天实际按星期几的课表上课（调休时用 follow）。"""
+        mk = self.makeup_on(date)
+        if mk and mk.get("follow"):
+            return mk["follow"]
+        return date.isoweekday()
+
+
+def load_calendar(path=None):
+    """读日历；文件不存在时返回空日历（不影响课程表使用）。"""
+    try:
+        return Calendar.load(path)
+    except CalendarError:
+        raise
+    except Exception:
+        return Calendar()
+
+
+# ---------------------------------------------------------------------------
 # 课程表数据
 # ---------------------------------------------------------------------------
 class ScheduleError(ValueError):
@@ -465,19 +678,20 @@ def _build_course(item, periods, total, where):
 
 
 class Schedule(object):
-    """课程表：学期起始周 + 节次时间 + 课程列表 + 临时调课/停课。"""
+    """课程表：学期起始周 + 节次时间 + 课程列表 + 临时调课/停课 + 节假日日历。"""
 
     def __init__(self, term=None, periods=None, courses=None, source="",
-                 exceptions=None):
+                 exceptions=None, calendar=None):
         self.term = term or {}
         self.periods = periods or {}
         self.courses = courses or []
         self.source = source
         self.exceptions = exceptions or {}
+        self.calendar = calendar
 
     # -- 载入 ---------------------------------------------------------
     @classmethod
-    def load(cls, path=None):
+    def load(cls, path=None, calendar=None):
         path = path or SCHEDULE_PATH
         try:
             with open(path, "r", encoding="utf-8") as f:
@@ -486,10 +700,12 @@ class Schedule(object):
             raise ScheduleError("找不到课程表文件：%s" % path)
         except Exception as exc:
             raise ScheduleError("课程表不是合法 JSON：%s" % exc)
-        return cls.from_dict(data, source=path)
+        if calendar is None:
+            calendar = load_calendar()
+        return cls.from_dict(data, source=path, calendar=calendar)
 
     @classmethod
-    def from_dict(cls, data, source=""):
+    def from_dict(cls, data, source="", calendar=None):
         if not isinstance(data, dict):
             raise ScheduleError("课程表根节点必须是对象")
         term = data.get("term") or {}
@@ -538,7 +754,7 @@ class Schedule(object):
 
         courses.sort(key=lambda c: (c.day, c.start, c.name))
         return cls(term=term, periods=periods, courses=courses, source=source,
-                   exceptions=exceptions)
+                   exceptions=exceptions, calendar=calendar)
 
     # -- 查询 ---------------------------------------------------------
     def week_of(self, date):
@@ -555,13 +771,16 @@ class Schedule(object):
 
     def courses_on(self, date):
         """按星期与周次筛出的课（**不含**临时调课/停课，供内部与调试用）。"""
+        return self._courses_on_day(date, date.isoweekday())
+
+    def _courses_on_day(self, date, weekday):
+        """按指定星期几（1–7）筛课；调休上课时用它把周末当周一/周五用。"""
         week = self.week_of(date)
-        day = date.isoweekday()
         out = []
         if week is not None and week < 1:
             return []                 # 学期还没开始
         for c in self.courses:
-            if c.day != day:
+            if c.day != weekday:
                 continue
             if week is not None and week not in c.weeks:
                 continue
@@ -570,7 +789,20 @@ class Schedule(object):
         return out
 
     def day_courses(self, date):
-        """当天实际要上的课：应用 exceptions（停课 / 调课）后按时间排序。"""
+        """当天实际要上的课：应用节假日/调休 + exceptions（停课 / 调课）后排序。"""
+        if self.calendar is not None:
+            if self.calendar.holiday_on(date):
+                return []
+            makeup = self.calendar.makeup_on(date)
+            if makeup is not None:
+                follow = makeup.get("follow") or date.isoweekday()
+                base = self._courses_on_day(date, follow)
+                ex = self.exceptions.get(date)
+                if ex and ex.get("courses") is not None:
+                    return list(ex["courses"])
+                if ex and ex.get("off"):
+                    return []
+                return base
         ex = self.exceptions.get(date)
         if ex:
             if ex.get("off"):
@@ -709,11 +941,61 @@ def ensure_data_files():
 
 
 # ---------------------------------------------------------------------------
+# 多档案课程表：data/schedule.json 是"默认"，data/schedules/<名字>.json 是其他
+# ---------------------------------------------------------------------------
+PROFILE_RE = re.compile(r"^[A-Za-z0-9_\-\u4e00-\u9fa5]{1,32}$")
+
+
+def profile_path(name):
+    """档案名 → 文件路径。空名字 = 默认的 schedule.json。"""
+    name = str(name or "").strip()
+    if not name:
+        return SCHEDULE_PATH
+    if not PROFILE_RE.match(name):
+        raise ScheduleError("档案名只能用中文、字母、数字、下划线或短横线（1–32 字）")
+    return os.path.join(SCHEDULES_DIR, name + ".json")
+
+
+def list_profiles():
+    """返回 [{"id","name","path","exists"}]，第一个永远是默认档案。"""
+    out = [{"id": "", "name": "默认（schedule.json）",
+            "path": SCHEDULE_PATH, "exists": os.path.isfile(SCHEDULE_PATH)}]
+    try:
+        names = sorted(os.listdir(SCHEDULES_DIR))
+    except OSError:
+        names = []
+    for name in names:
+        if not name.lower().endswith(".json"):
+            continue
+        pid = name[:-5]
+        if not PROFILE_RE.match(pid):
+            continue
+        path = os.path.join(SCHEDULES_DIR, name)
+        out.append({"id": pid, "name": pid, "path": path, "exists": True})
+    return out
+
+
+def load_profile(name, calendar=None):
+    """按档案名载入课程表；档案不存在时退回默认档案。"""
+    path = profile_path(name)
+    if not os.path.isfile(path):
+        path = SCHEDULE_PATH
+    if calendar is None:
+        calendar = load_calendar()
+    return Schedule.load(path, calendar=calendar)
+
+
+
+# ---------------------------------------------------------------------------
 # 主题配色（跟随主程序的 data/config.json → theme）
 # ---------------------------------------------------------------------------
 PALETTES = {
     "": dict(bg="#ffffff", fg="#16213a", muted="#6b7a90", accent="#2563eb",
              line="#e4e9f1", row="#f8fafc", glow="#dbeafe"),
+    "light": dict(bg="#ffffff", fg="#16213a", muted="#6b7a90", accent="#2563eb",
+                  line="#e4e9f1", row="#f8fafc", glow="#dbeafe"),
+    "dark": dict(bg="#111827", fg="#f3f4f6", muted="#9ca3af", accent="#60a5fa",
+                 line="#374151", row="#1f2937", glow="#1e3a8a"),
     "office-light": dict(bg="#ffffff", fg="#16213a", muted="#6b7a90", accent="#2563eb",
                          line="#e4e9f1", row="#f8fafc", glow="#dbeafe"),
     "fur-restrained": dict(bg="#131a27", fg="#e8edf9", muted="#93a1bb", accent="#f0b45f",
@@ -728,16 +1010,35 @@ PALETTES = {
                      line="#f0e7ef", row="#f7f4ff", glow="#e8efff"),
 }
 
+PALETTE_MODES = ("跟随主程序", "浅色", "深色", "自定义")
+PALETTE_KEYS = ("bg", "fg", "muted", "accent", "line", "row", "glow")
 
-def current_palette():
-    """按主程序当前主题取一套颜色；读不到就用浅色默认。"""
+
+def current_palette(settings=None):
+    """取一套颜色。
+
+    优先级：设置里的界面配色（浅色/深色/自定义）→ 主程序当前主题 → 浅色默认。
+    """
+    s = merge_settings(settings)
+    mode = s.get("palette") or "跟随主程序"
+    if mode == "浅色":
+        return dict(PALETTES["light"])
+    if mode == "深色":
+        return dict(PALETTES["dark"])
+    if mode == "自定义":
+        base = dict(PALETTES["light"])
+        for key in PALETTE_KEYS:
+            value = str(s.get("custom_" + key) or "").strip()
+            if re.match(r"^#[0-9a-fA-F]{3,8}$", value):
+                base[key] = value
+        return base
     name = ""
     try:
         with open(CONFIG_PATH, "r", encoding="utf-8") as f:
             name = str(json.load(f).get("theme") or "")
     except Exception:
         name = ""
-    return PALETTES.get(name) or PALETTES[""]
+    return dict(PALETTES.get(name) or PALETTES[""])
 
 
 # ---------------------------------------------------------------------------
@@ -752,6 +1053,7 @@ WINDOW_CORNERS = ("右上角", "左上角", "右下角", "左下角", "记住上
 DEFAULT_SETTINGS = {
     "show_lunar": True,
     "show_solar_term": True,
+    "show_calendar": True,
     "show_mode": "自动切换",
     "show_widget": True,
     "compact": False,
@@ -759,6 +1061,17 @@ DEFAULT_SETTINGS = {
     "window_corner": "右上角",
     "window_alpha": 95,
     "window_topmost": True,
+    # 多档案：空 = 默认的 data/schedule.json；其他值 = data/schedules/<名字>.json
+    "profile": "",
+    # 配色：跟随主程序 / 浅色 / 深色 / 自定义
+    "palette": "跟随主程序",
+    "custom_bg": "#ffffff",
+    "custom_fg": "#16213a",
+    "custom_muted": "#6b7a90",
+    "custom_accent": "#2563eb",
+    "custom_line": "#e4e9f1",
+    "custom_row": "#f8fafc",
+    "custom_glow": "#dbeafe",
 }
 
 
@@ -786,6 +1099,8 @@ def merge_settings(settings=None):
         out["show_mode"] = DEFAULT_SETTINGS["show_mode"]
     if out["window_corner"] not in WINDOW_CORNERS:
         out["window_corner"] = DEFAULT_SETTINGS["window_corner"]
+    if out["palette"] not in PALETTE_MODES:
+        out["palette"] = DEFAULT_SETTINGS["palette"]
     out["refresh_sec"] = max(1, min(60, out["refresh_sec"]))
     out["window_alpha"] = max(40, min(100, out["window_alpha"]))
     return out
@@ -965,6 +1280,12 @@ def build_snapshot(schedule, now=None, settings=None, provider=None):
     pct = None
     if progress is not None:
         pct = int(round(max(0.0, min(1.0, progress)) * 100))
+    calendar_label = ""
+    if s.get("show_calendar") and getattr(schedule, "calendar", None) is not None:
+        try:
+            calendar_label = schedule.calendar.label(date)
+        except Exception:
+            calendar_label = ""
     return {
         "ok": True,
         "now": now,
@@ -986,6 +1307,7 @@ def build_snapshot(schedule, now=None, settings=None, provider=None):
         "course_count": len(courses),
         "lunar_text": lunar_text,
         "lunar": lunar,
+        "calendar_label": calendar_label,
         "footer_text": next_hint(schedule, ph),
         "mode": s["show_mode"],
         "settings": s,
@@ -1014,6 +1336,7 @@ def fallback_snapshot(message="课程表还没准备好"):
         "course_count": 0,
         "lunar_text": "",
         "lunar": None,
+        "calendar_label": "",
         "footer_text": str(message or "")[:160],
         "mode": DEFAULT_SETTINGS["show_mode"],
         "settings": dict(DEFAULT_SETTINGS),

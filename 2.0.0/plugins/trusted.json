@@ -1,19 +1,19 @@
 {
   "bloomcat": {
-    "tree_sha256": "e2b1ad804ead2028732b5d4b553b3b3ad484a1ad457e625d35b827ad375f2be8",
+    "tree_sha256": "54fedbf615234cc2dedc0e4135d54f6d8189f1b60c45638d80858e1dcc10b5f9",
     "version": "1.0.0"
   },
   "call-stats": {
-    "tree_sha256": "74aa8f0e1862761241d5a0f754a389b80f3a640fa4a3d2661e30981543bf343d",
+    "tree_sha256": "df92981100186b8009e1fe1428cdf3b46f94490489981b3099bcb13a70a15406",
     "version": "1.0.0"
   },
   "countdown-card": {
-    "tree_sha256": "dd215669bd1e99c6a9e31aac3e5d1da2ea9ee96309176a9f6a78e281234bf67e",
+    "tree_sha256": "334f1cbe0d1e742915838b4e0e9b84247eff1483a1f94d7b56a9f7fb36c35b55",
     "version": "1.0.0"
   },
   "coursetable": {
-    "tree_sha256": "83ecea8e9639099ebbd2ee952e470e4f35d1b32a8ed8b2336b49ed68392d4c1d",
-    "version": "1.0.0"
+    "tree_sha256": "9945b2805aaa8977e3ad2dd877a2589078d9577b07925b039b50b2e6726e827e",
+    "version": "1.2.0"
   },
   "fur-full": {
     "tree_sha256": "f156153d4df60d112ee9b42bac157183fa2b3bc5cbaae4425ab453ca667ea0b2",
@@ -24,27 +24,27 @@
     "version": "1.0.0"
   },
   "nightpack": {
-    "tree_sha256": "aa15aa040dfd659ed195da8ba6ad4357ee28b60762a98b8cf83cbedc54c96443",
+    "tree_sha256": "c7116976ad953da43c5bb1b09b6d3dac8cfdcbda1830e337c80ec96f9e36127c",
     "version": "1.0.0"
   },
   "office-light": {
-    "tree_sha256": "b725cadc50f8e2af0cb4b4efeb4ad7a96269c544cc11592d2c0aee775296a4bb",
+    "tree_sha256": "6df8728a4364d39974c1073bc921f2a07fad6e33f8e5e94eb543d0ba24933bb3",
     "version": "1.0.0"
   },
   "poolside": {
-    "tree_sha256": "afbfba663d7fa7a242d4561a18b4561e01500937c8fc6d7bad06df8ab66bec58",
+    "tree_sha256": "2b37fc3b4a530fccc526ff9c326a67340087ebda9b689fe0f7ff65bc1996f055",
     "version": "1.0.0"
   },
   "quiet-hours": {
-    "tree_sha256": "a2ead75625e636fc0a7abf490b608ef4cb22569a89a8657e9826ba4c71d49deb",
+    "tree_sha256": "5e717b995148339f31b51114df4d9a2a12c743d1ee8c361534848488efbbfc4e",
     "version": "1.0.0"
   },
   "random-picker": {
-    "tree_sha256": "9cd15aaa0a37b1788a06643880442eb3237c4b8da6c2946743131b199938d63c",
+    "tree_sha256": "80349a09c88031488695c6d70dc07181a4855950deea834b5d2ac8e13e8a9b83",
     "version": "1.0.0"
   },
   "webhook-notify": {
-    "tree_sha256": "430b96e2fc465bb8658d59f0dec3baff06d26c16057a5f13a4e89036d3dbeba9",
+    "tree_sha256": "2215efa2a1e9f4bfff86ec5876c0bcbb540dad87c78db78fe61bab7e923b2583",
     "version": "1.0.0"
   }
 }

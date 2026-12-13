@@ -4,8 +4,11 @@
 只测纯逻辑（农历/节气/节日、周次解析、课程筛选），不启动 GUI。
 """
 import datetime as dt
+import json
 import os
+import shutil
 import sys
+import tempfile
 import types
 import unittest
 
@@ -315,6 +318,125 @@ class LunarTypeTest(unittest.TestCase):
         self.assertEqual((ld.month, ld.leap), (2, True))
         ld2 = ct._normalize_lunar(2023, 4, 1, 3)
         self.assertEqual((ld2.month, ld2.leap), (3, False))
+
+
+class CalendarTest(unittest.TestCase):
+
+    def _cal(self, data):
+        return ct.Calendar.from_dict(data)
+
+    def test_specific_holiday_with_days(self):
+        cal = self._cal({"holidays": [{"date": "2026-10-01", "name": "国庆节", "days": 3}]})
+        self.assertEqual(cal.holiday_on(dt.date(2026, 10, 1)), "国庆节")
+        self.assertEqual(cal.holiday_on(dt.date(2026, 10, 3)), "国庆节")
+        self.assertEqual(cal.holiday_on(dt.date(2026, 10, 4)), "")
+
+    def test_makeup_follow_weekday(self):
+        cal = self._cal({"makeups": [{"date": "2026-10-10", "name": "国庆调休",
+                                      "follow": 4}]})
+        mk = cal.makeup_on(dt.date(2026, 10, 10))
+        self.assertEqual(mk["follow"], 4)
+        self.assertEqual(cal.effective_day(dt.date(2026, 10, 10)), 4)
+        self.assertIn("按周四上课", cal.label(dt.date(2026, 10, 10)))
+
+    def test_annual_rule(self):
+        cal = self._cal({"rules": [{"name": "元旦", "month": 1, "day": 1, "days": 2}]})
+        self.assertEqual(cal.holiday_on(dt.date(2027, 1, 1)), "元旦")
+        self.assertEqual(cal.holiday_on(dt.date(2027, 1, 2)), "元旦")
+        self.assertEqual(cal.holiday_on(dt.date(2027, 1, 3)), "")
+
+    def test_bad_date_raises(self):
+        with self.assertRaises(ct.CalendarError):
+            self._cal({"holidays": [{"date": "not-a-date"}]})
+
+    def test_bad_follow_raises(self):
+        with self.assertRaises(ct.CalendarError):
+            self._cal({"makeups": [{"date": "2026-10-10", "follow": 9}]})
+
+    def test_holiday_makes_day_empty(self):
+        schedule = ct.Schedule.from_dict({
+            "term": {"start": "2026-09-07"},
+            "periods": [{"no": 1, "start": "08:00", "end": "08:45"}],
+            "courses": [{"name": "数学", "day": 4, "periods": [1]}],
+        }, calendar=self._cal({"holidays": [{"date": "2026-09-24", "name": "校庆"}]}))
+        self.assertEqual(schedule.day_courses(dt.date(2026, 9, 24)), [])
+
+    def test_makeup_uses_follow_weekday(self):
+        # 2026-09-26 是周六，调休按周一（1）上课
+        schedule = ct.Schedule.from_dict({
+            "term": {"start": "2026-09-07"},
+            "periods": [{"no": 1, "start": "08:00", "end": "08:45"}],
+            "courses": [{"name": "周一课", "day": 1, "periods": [1]},
+                        {"name": "周六课", "day": 6, "periods": [1]}],
+        }, calendar=self._cal({"makeups": [{"date": "2026-09-26", "follow": 1}]}))
+        names = [c.name for c in schedule.day_courses(dt.date(2026, 9, 26))]
+        self.assertEqual(names, ["周一课"])
+
+    def test_load_missing_file_returns_empty(self):
+        cal = ct.Calendar.load("E:/definitely-not-there/calendar.json")
+        self.assertEqual(cal.holiday_on(dt.date(2026, 10, 1)), "")
+
+
+class ProfileTest(unittest.TestCase):
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="ct-profile-")
+        ct.configure(data_dir=self.tmp)
+        self.addCleanup(lambda: shutil.rmtree(self.tmp, ignore_errors=True))
+
+    def test_default_profile_always_listed(self):
+        items = ct.list_profiles()
+        self.assertEqual(items[0]["id"], "")
+        self.assertIn("默认", items[0]["name"])
+
+    def test_create_and_switch_profile(self):
+        path = ct.profile_path("高一3班")
+        self.assertTrue(path.endswith("高一3班.json"))
+        os.makedirs(ct.SCHEDULES_DIR, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(ct.demo_schedule(), f, ensure_ascii=False)
+        items = ct.list_profiles()
+        self.assertEqual([i["id"] for i in items], ["", "高一3班"])
+        schedule = ct.load_profile("高一3班")
+        self.assertTrue(schedule.courses)
+
+    def test_bad_profile_name_rejected(self):
+        with self.assertRaises(ct.ScheduleError):
+            ct.profile_path("../evil")
+
+    def test_missing_profile_falls_back(self):
+        with open(ct.SCHEDULE_PATH, "w", encoding="utf-8") as f:
+            json.dump(ct.demo_schedule(), f, ensure_ascii=False)
+        schedule = ct.load_profile("不存在")
+        self.assertEqual(schedule.source, ct.SCHEDULE_PATH)
+
+
+class PaletteTest(unittest.TestCase):
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="ct-palette-")
+        ct.configure(data_dir=self.tmp)
+        self.addCleanup(lambda: shutil.rmtree(self.tmp, ignore_errors=True))
+
+    def test_light_and_dark_presets(self):
+        light = ct.current_palette({"palette": "浅色"})
+        dark = ct.current_palette({"palette": "深色"})
+        self.assertEqual(light["bg"], "#ffffff")
+        self.assertEqual(dark["bg"], "#111827")
+        self.assertNotEqual(light["fg"], dark["fg"])
+
+    def test_custom_colors(self):
+        pal = ct.current_palette({"palette": "自定义", "custom_bg": "#123456",
+                                  "custom_accent": "#abcdef", "custom_fg": "bad"})
+        self.assertEqual(pal["bg"], "#123456")
+        self.assertEqual(pal["accent"], "#abcdef")
+        self.assertNotEqual(pal["fg"], "bad")     # 非法颜色被忽略
+
+    def test_follow_main_theme(self):
+        with open(ct.CONFIG_PATH, "w", encoding="utf-8") as f:
+            json.dump({"theme": "fur-restrained"}, f)
+        pal = ct.current_palette({"palette": "跟随主程序"})
+        self.assertEqual(pal["accent"], "#f0b45f")
 
 
 if __name__ == "__main__":

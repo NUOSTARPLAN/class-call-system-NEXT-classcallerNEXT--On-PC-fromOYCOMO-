@@ -98,8 +98,13 @@
     启动时按拓扑序加载，保证被依赖的插件先 register。
   * GET  /api/plugins/updates    检查 catalog.json（+远程 registry）里的新版本
     POST /api/plugins/update/<id> 校验 → 备份 → 原子替换 → 保留设置；失败回滚
-  * 已 import 的插件代码无法热替换：升级/覆盖安装后 plugin 标记 restart_required，
-    由 /api/app/restart（app.py 实现）一键重启；前端显示黄色“需重启生效”徽标。
+  * **真·热重载**：插件路由不再直接挂到 Flask 的 url_map 上，而是每个插件一个
+    独立的"虚拟路由表"（内部 Flask 子应用）。宿主只保留两条 `/x/<pid>/...`
+    兜底路由，请求到达时再按当前内存里的蓝图分发。这样：
+      * 插件代码、路由、钩子、卡片、样式都能在运行中替换，不用重启程序；
+      * 新增页面/接口也能立刻访问（Flask 3 的"首个请求后不能加路由"不再挡路）；
+      * `POST /api/plugins/reload` 手动重载，后台监听线程发现插件目录变化
+        自动重载（`plugin_hot_reload` 配置可关）。
 """
 import hashlib
 import io
@@ -1085,6 +1090,12 @@ class PluginRuntime(object):
         self.styles = []
         self.scripts = []
         self.blueprints = []
+        #: 虚拟路由：每个插件一个独立 Flask 子应用，蓝图挂在这里而不是宿主上。
+        #: 重载时整个换掉，Flask 3 的"首个请求后不能加路由"限制就绕开了。
+        self.router_app = None
+        #: 热重载统计
+        self.last_reload = 0.0
+        self.reload_count = 0
 
     # -- 日志 ---------------------------------------------------------
     def log(self, message, level="info"):
@@ -1341,31 +1352,33 @@ class PluginAPI(object):
 
     # -- 路由 ---------------------------------------------------------
     def blueprint(self, bp, url_prefix=None):
-        """注册 Flask 蓝图；默认挂在 /x/<id> 下。
+        """注册插件蓝图（挂在插件的虚拟路由表里，不直接进宿主 url_map）。
 
-        Flask 3 在"处理过第一个请求"之后就不许再加路由了。所以：
-          * 启动时所有插件都会被 import/register（见 bootstrap），路由一次注册到位；
-          * 运行中才装进来的插件，这里会失败——此时不抛错，而是打上
-            needs_restart 标记，让插件先以"没有页面"的状态运行，管理页提示重启。
+        为什么不用 `app.register_blueprint`：Flask 3 处理过第一个请求后就不许
+        再注册路由。插件热重载要求"运行中换代码、换页面"，所以每个插件有自己
+        的 `router_app`（一个只用于 URL 匹配的 Flask 子应用），宿主持有
+        `/x/<pid>/` 与 `/x/<pid>/<path:subpath>` 两条兜底路由，收到请求后
+        按**当前**路由表分发。重载时把 router_app 整个换掉即可。
         """
         if _app is None:
             raise PluginError("程序尚未初始化，无法注册蓝图")
         prefix = str(url_prefix or ("/x/%s" % self._rt.id)).rstrip("/")
         if not prefix.startswith("/x/%s" % self._rt.id):
             raise PluginError("插件路由必须挂在 /x/%s 下" % self._rt.id)
-        if bp.name in _registered_blueprints():
-            raise PluginError("蓝图 %r 已注册过；改代码后请重启软件" % bp.name)
+        for other in _runtimes.values():
+            for item in other.blueprints:
+                if item["name"] == bp.name:
+                    raise PluginError("蓝图 %r 已注册过" % bp.name)
+        app = self._rt.router_app
+        if app is None:
+            from flask import Flask
+            app = Flask("ccp_router_%s" % self._rt.id.replace("-", "_"))
+            app.config.update(TESTING=False, PROPAGATE_EXCEPTIONS=True)
+            self._rt.router_app = app
         try:
-            _app.register_blueprint(bp, url_prefix=prefix)
+            app.register_blueprint(bp, url_prefix=prefix)
         except Exception as exc:
-            text = str(exc)
-            if "first request" in text or "setup method" in text:
-                self._rt.needs_restart = True
-                self._rt.restart_reason = "插件页面由新加入的代码提供，重启程序后才能访问"
-                self._rt.log("程序已在运行，路由无法热注册，重启后生效：%s"
-                             % bp.name, level="warn")
-                return bp
-            raise
+            raise PluginError("注册插件路由失败：%s" % exc)
         self._rt.blueprints.append({"name": bp.name, "prefix": prefix})
         return bp
 
@@ -1822,6 +1835,44 @@ def load(pid):
         raise PluginError("加载失败：%s" % exc)
 
 
+def _purge_plugin_modules(rt):
+    """把插件目录里加载过的 Python 模块从 sys.modules 里清掉。
+
+    插件常用 `load_core()` 这种手法把同目录的 core.py 注册成独立模块名；只
+    删 `ccplugin_<id>` 的话，重载后 core 还是旧代码。这里按文件路径反查，
+    凡是 `__file__` 落在插件目录下的模块一并移除。
+    """
+    folder = os.path.abspath(rt.folder)
+    prefix = folder + os.sep
+    self_name = "ccplugin_%s" % rt.id.replace("-", "_")
+    removed = 0
+    for name, module in list(sys.modules.items()):
+        try:
+            if name == self_name:
+                sys.modules.pop(name, None)
+                removed += 1
+                continue
+            path = getattr(module, "__file__", None)
+            if not path:
+                continue
+            path = os.path.abspath(path)
+            if path == folder or path.startswith(prefix):
+                sys.modules.pop(name, None)
+                removed += 1
+        except Exception:
+            continue
+    # 清掉 __pycache__：同一秒内改文件且大小不变时，.pyc 的 mtime 校验会误判
+    # 缓存有效，加载到的还是旧代码。热重载场景宁可多编译一次。
+    try:
+        for root, dirs, _files in os.walk(folder):
+            if "__pycache__" in dirs:
+                shutil.rmtree(os.path.join(root, "__pycache__"), ignore_errors=True)
+                dirs.remove("__pycache__")
+    except Exception:
+        pass
+    return removed
+
+
 def _teardown(rt, keep_log=False):
     """清理内存里的注册（卸载/重新加载时用）。"""
     if rt.module is not None:
@@ -1838,10 +1889,12 @@ def _teardown(rt, keep_log=False):
     rt.styles = []
     rt.scripts = []
     rt.blueprints = []
+    rt.router_app = None
     rt.loaded = False
     rt.enabled = False
     rt.ctx = None
     rt.module = None
+    _purge_plugin_modules(rt)
     _invalidate_hook_cache()
 
 
@@ -1900,6 +1953,193 @@ def set_enabled(pid, enabled, actor=""):
             "needs_restart": required,
             "restart_required": required,
             "restart_reason": reason}
+
+
+def reload_plugin(pid, reason="手动重载", actor=""):
+    """运行中重新加载一个插件：清掉旧代码/钩子/路由，再从磁盘读一遍。
+
+    失败时尽量把插件恢复到"已加载"状态（用磁盘上现有代码再试一次）；如果
+    仍然失败，插件保持未启用并记录 last_error，管理页能看到原因。
+    """
+    entry = entry_of(pid)
+    if not entry:
+        raise PluginError("插件不存在：%s" % pid)
+    if entry.get("broken"):
+        raise PluginError(entry.get("error") or "插件清单损坏")
+    old_rt = _runtimes.get(pid)
+    was_enabled = bool(old_rt.enabled) if old_rt is not None else is_enabled(pid)
+    was_loaded = bool(old_rt and old_rt.loaded)
+    old_error = old_rt.last_error if old_rt is not None else ""
+
+    if old_rt is not None:
+        _teardown(old_rt)
+    # 目录里的 plugin.json 也可能改了（版本号/名称/权限），重新发现一遍
+    discover(refresh=True)
+    entry = entry_of(pid)
+    if not entry or entry.get("broken"):
+        raise PluginError((entry or {}).get("error") or "重新读取插件清单失败")
+    try:
+        if was_enabled:
+            rt = enable(pid, persist=False)
+        else:
+            load(pid)
+            rt = _runtimes.get(pid)
+        if rt is None:
+            raise PluginError("插件无法初始化：%s" % pid)
+        rt.last_reload = time.time()
+        rt.reload_count = (old_rt.reload_count if old_rt is not None else 0) + 1
+        rt.needs_restart = False
+        rt.restart_reason = ""
+        rt.log("已热重载（%s，第 %d 次）" % (reason, rt.reload_count))
+        return plugin_info(pid)
+    except Exception as exc:
+        # 旧代码已经拆掉了；把失败原因记下来，避免界面显示"一切正常"
+        rt = _runtimes.get(pid)
+        if rt is not None:
+            rt.last_error = str(exc)[:300]
+            rt.log("热重载失败：%s" % exc, level="error")
+        if was_enabled:
+            _patch_state(pid, enabled=False, last_error=str(exc)[:200])
+        raise
+
+
+# ---------------------------------------------------------------------------
+# 自动热重载：监听插件目录 mtime+size 变化
+# ---------------------------------------------------------------------------
+_WATCH = {
+    "thread": None,
+    "stop": None,
+    "seen": {},            # pid -> {"fp": str, "stable": int, "loaded": str}
+    "interval": 2.0,
+    "enabled": True,
+    "auto": True,          # 测试/嵌入可关掉自动启动
+    "started_at": 0.0,
+}
+
+
+def _plugin_fingerprint(folder):
+    """目录指纹：文件名 + 大小 + mtime（跳过 __pycache__/.git/临时文件）。"""
+    digest = hashlib.sha1()
+    skip_dirs = {"__pycache__", ".git", "node_modules", ".idea", ".vscode"}
+    try:
+        for root, dirs, files in os.walk(folder):
+            dirs[:] = sorted(d for d in dirs if d not in skip_dirs)
+            for name in sorted(files):
+                if name.endswith((".pyc", ".pyo", ".tmp", ".swp")) or name.startswith("~"):
+                    continue
+                path = os.path.join(root, name)
+                try:
+                    st = os.stat(path)
+                except OSError:
+                    continue
+                rel = os.path.relpath(path, folder).replace("\\", "/")
+                digest.update(("%s:%d:%d\n" % (rel, st.st_size,
+                                                int(st.st_mtime))).encode("utf-8", "replace"))
+    except Exception:
+        return ""
+    return digest.hexdigest()
+
+
+def hot_reload_state():
+    """给管理页/接口看的自动重载状态。"""
+    return {
+        "enabled": bool(_WATCH["enabled"]),
+        "running": bool(_WATCH["thread"] and _WATCH["thread"].is_alive()),
+        "interval": _WATCH["interval"],
+        "watched": len(_WATCH["seen"]),
+        "started_at": _WATCH["started_at"],
+    }
+
+
+def _watch_config_enabled():
+    try:
+        cfg = _host_call("get_config") or {}
+        value = cfg.get("plugin_hot_reload", True)
+        return bool(value)
+    except Exception:
+        return True
+
+
+def _watch_loop(stop_event):
+    # 第一轮只记录基线，不触发重载
+    baseline = {}
+    for pid, entry in discover().items():
+        if entry.get("broken"):
+            continue
+        baseline[pid] = _plugin_fingerprint(entry["folder"])
+    _WATCH["seen"] = {pid: {"fp": fp, "stable": 0, "loaded": fp}
+                      for pid, fp in baseline.items()}
+    while not stop_event.is_set():
+        try:
+            if _WATCH["enabled"]:
+                for pid, entry in list(discover().items()):
+                    if entry.get("broken"):
+                        continue
+                    fp = _plugin_fingerprint(entry["folder"])
+                    if not fp:
+                        continue
+                    rec = _WATCH["seen"].get(pid)
+                    if rec is None:
+                        _WATCH["seen"][pid] = {"fp": fp, "stable": 0, "loaded": fp}
+                        continue
+                    if fp != rec["fp"]:
+                        # 文件还在变，先记下等它稳定
+                        rec["fp"] = fp
+                        rec["stable"] = 0
+                        continue
+                    rec["stable"] += 1
+                    if rec["stable"] >= 2 and fp != rec.get("loaded"):
+                        try:
+                            reload_plugin(pid, "文件变化自动热重载")
+                            rec["loaded"] = fp
+                            rec["stable"] = 0
+                        except Exception as exc:
+                            print("[插件] 自动热重载 %s 失败：%s" % (pid, exc))
+                            rec["stable"] = 0
+        except Exception:
+            pass
+        stop_event.wait(_WATCH["interval"])
+
+
+def start_watcher():
+    """启动后台监听线程（幂等）。配置 plugin_hot_reload=false 时只观察不重载。"""
+    if not _WATCH.get("auto", True):
+        return
+    if _WATCH["thread"] is not None and _WATCH["thread"].is_alive():
+        return
+    stop_event = threading.Event()
+    _WATCH["stop"] = stop_event
+    _WATCH["enabled"] = _watch_config_enabled()
+    _WATCH["started_at"] = time.time()
+    thread = threading.Thread(target=_watch_loop, args=(stop_event,),
+                              name="plugin-hot-reload", daemon=True)
+    _WATCH["thread"] = thread
+    thread.start()
+
+
+def stop_watcher():
+    stop = _WATCH["stop"]
+    if stop is not None:
+        stop.set()
+    thread = _WATCH["thread"]
+    if thread is not None and thread.is_alive():
+        thread.join(timeout=2.0)
+    _WATCH["thread"] = None
+    _WATCH["stop"] = None
+
+
+def set_hot_reload(enabled):
+    """打开/关闭自动热重载（手动 /api/plugins/reload 始终可用）。"""
+    _WATCH["enabled"] = bool(enabled)
+    try:
+        cfg = dict(_host_call("get_config") or {})
+        cfg["plugin_hot_reload"] = bool(enabled)
+        _host_call("save_config", cfg)
+    except Exception:
+        pass
+    if enabled and (_WATCH["thread"] is None or not _WATCH["thread"].is_alive()):
+        start_watcher()
+    return hot_reload_state()
 
 
 def status_of(pid):
@@ -1981,6 +2221,8 @@ def plugin_info(pid, include_settings=True):
         "dep_issues": dep_issues,
         "errors": int(rt.errors) if rt else 0,
         "last_error": rt.last_error if rt else "",
+        "last_reload": rt.last_reload if rt else 0.0,
+        "reload_count": rt.reload_count if rt else 0,
         "permissions": [{"key": k, "label": PERMISSIONS.get(k, k)}
                         for k in manifest["permissions"]],
         "hooks": list(manifest["hooks"]),
@@ -2166,6 +2408,56 @@ def apply_to_response(resp):
     except Exception:
         pass
     return resp
+
+
+def _dispatch_plugin(pid, subpath=""):
+    """宿主兜底路由：把 /x/<pid>/... 分发给插件自己的虚拟路由表。
+
+    这是热重载的关键：宿主 url_map 里只有这一条通配规则，插件的具体路由
+    全在 `rt.router_app` 里，重载时整张表换掉即可。
+    """
+    from flask import abort, request
+    rt = _runtimes.get(pid)
+    if rt is None or not rt.loaded or not rt.enabled or rt.router_app is None:
+        abort(404)
+    adapter = rt.router_app.url_map.bind("localhost", url_scheme=request.scheme)
+    try:
+        endpoint, values = adapter.match(request.path, method=request.method)
+    except MethodNotAllowed:
+        abort(405)
+    except NotFound:
+        abort(404)
+    view = rt.router_app.view_functions.get(endpoint)
+    if view is None:
+        abort(404)
+    return view(**values)
+
+
+def _redirect_plugin_root(pid):
+    """`/x/<pid>`（不带斜杠）→ `/x/<pid>/`，保持 Flask 原来的 strict_slashes 行为。"""
+    from flask import redirect, request
+    target = "/x/%s/" % pid
+    if request.query_string:
+        target += "?" + request.query_string.decode("utf-8", "replace")
+    return redirect(target, code=308)
+
+
+def _install_plugin_dispatch(flask_app):
+    """在宿主上装兜底路由（幂等）。必须在处理第一个请求之前调用。"""
+    methods = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+    rules = (
+        ("/x/<pid>", "_plg_redirect", _redirect_plugin_root, None, ["GET", "HEAD"]),
+        ("/x/<pid>/", "_plg_dispatch_root", _dispatch_plugin, {"subpath": ""}, methods),
+        ("/x/<pid>/<path:subpath>", "_plg_dispatch", _dispatch_plugin, None, methods),
+    )
+    for rule, endpoint, view, defaults, meths in rules:
+        if endpoint in flask_app.view_functions:
+            continue
+        try:
+            flask_app.add_url_rule(rule, endpoint=endpoint, view_func=view,
+                                   defaults=defaults, methods=meths)
+        except Exception as exc:
+            print("[插件] 安装插件兜底路由失败：%s" % exc)
 
 
 def plugin_gate():
@@ -2371,32 +2663,17 @@ def install_package(raw, overwrite=False, source="upload"):
     result = {"id": pid, "name": manifest["name"], "version": manifest["version"],
               "replaced": replaced, "enabled": False, "needs_restart": False,
               "warning": ""}
-    if prev_loaded:
-        # 代码已经 import 进内存，替换文件不会热更新；内置插件被用户版覆盖时
-        # runtime 还会被 discover() 丢掉，所以这里统一用 _mark_restart 记标记。
-        _mark_restart(pid, "插件代码已更新到 v%s，重启程序后生效" % manifest["version"])
-        if previous is not None:
-            previous.log("已更新到 v%s，需重启程序生效" % manifest["version"],
-                         level="warn")
+    # 真热重载：文件已经换到磁盘，直接把内存里的旧版本替换掉，不用重启程序
+    try:
+        info = reload_plugin(pid, reason="安装/覆盖后热重载")
+        result["enabled"] = bool(info and info.get("enabled"))
+        if not result["enabled"]:
+            result["warning"] = "安装成功；插件当前处于禁用状态"
+    except Exception as exc:
+        result["warning"] = "安装成功，但热重载失败：%s" % exc
         result["needs_restart"] = True
-        result["enabled"] = prev_enabled
-        result["warning"] = "插件代码已更新，重启软件后生效"
-        return result
-
-    want = is_enabled(pid)
-    _patch_state(pid, enabled=want)
-    if want:
-        try:
-            enable(pid, persist=False)
-            result["enabled"] = True
-            rt = _runtimes.get(pid)
-            if rt is not None and rt.needs_restart:
-                result["needs_restart"] = True
-                result["warning"] = "安装成功；插件页面要重启软件后才能访问"
-        except Exception as exc:
-            disable(pid, reason="安装后加载失败", persist=False)
-            _patch_state(pid, enabled=False)
-            result["warning"] = "安装成功但加载失败：%s" % exc
+        if prev_enabled:
+            _patch_state(pid, enabled=False, last_error=str(exc)[:200])
     return result
 
 
@@ -2857,22 +3134,16 @@ def update_plugin(pid):
         "needs_restart": False,
         "warning": "",
     }
-    if prev_loaded:
-        _mark_restart(pid, "插件已升级到 v%s，重启程序后生效" % manifest["version"])
+    # 真热重载：升级包已落盘，直接换掉内存里的旧版本
+    try:
+        info = reload_plugin(pid, reason="升级到 v%s 后热重载" % manifest["version"])
+        result["enabled"] = bool(info and info.get("enabled"))
+    except Exception as exc:
+        result["warning"] = "已升级到 v%s，但热重载失败：%s" % (
+            manifest["version"], exc)
         result["needs_restart"] = True
-        result["warning"] = "已升级到 v%s，重启软件后生效" % manifest["version"]
-    else:
-        # 之前没加载过（例如加载失败/被跳过）：尽力把新代码装进内存
-        try:
-            load(pid)
-            rt = _runtimes.get(pid)
-            if rt is not None and rt.needs_restart:
-                result["needs_restart"] = True
-                result["warning"] = "已升级到 v%s；插件页面要重启软件后才能访问" \
-                    % manifest["version"]
-        except Exception as exc:
-            result["warning"] = "已升级到 v%s，但加载失败：%s" % (
-                manifest["version"], exc)
+        if prev_enabled:
+            _patch_state(pid, enabled=False, last_error=str(exc)[:200])
     return result
 
 
@@ -2880,6 +3151,7 @@ def update_plugin(pid):
 # Flask 路由（管理页 + 管理接口 + 插件静态资源）
 # ---------------------------------------------------------------------------
 from flask import Blueprint, jsonify, redirect, render_template, request, send_file  # noqa: E402
+from werkzeug.exceptions import MethodNotAllowed, NotFound  # noqa: E402
 
 plugin_bp = Blueprint("plugsys", __name__)
 
@@ -2940,7 +3212,46 @@ def api_plugins_list():
         "hooks": HOOKS,
         "user_dir": _folder_label(user_root()),
         "builtin_dir": _folder_label(builtin_root()),
+        "hot_reload": hot_reload_state(),
     })
+
+
+@plugin_bp.route("/api/plugins/reload", methods=["POST"])
+def api_plugins_reload():
+    """管理员：运行中重载一个插件（真热重载，不用重启程序）。"""
+    user, err = _admin_json()
+    if err:
+        return err
+    data = request.get_json(silent=True) or {}
+    pid = str(data.get("id") or "").strip()
+    if not pid:
+        return jsonify({"ok": False, "error": "缺少插件 id"}), 400
+    try:
+        info = reload_plugin(pid, reason="管理员手动重载")
+    except PluginError as exc:
+        return jsonify({"ok": False, "error": str(exc),
+                        "plugin": plugin_info(pid)}), 400
+    except Exception as exc:
+        return jsonify({"ok": False, "error": "重载失败：%s" % exc,
+                        "plugin": plugin_info(pid)}), 500
+    _audit(user, "plugin_reload", "热重载 %s" % pid, pid)
+    return jsonify({"ok": True, "plugin": info,
+                    "message": "已重载 %s（不用重启程序）" % pid})
+
+
+@plugin_bp.route("/api/plugins/hot-reload", methods=["GET", "POST"])
+def api_plugins_hot_reload():
+    """管理员：查看/开关"文件变化自动热重载"。"""
+    user, err = _admin_json()
+    if err:
+        return err
+    if request.method == "GET":
+        return jsonify({"ok": True, "hot_reload": hot_reload_state()})
+    data = request.get_json(silent=True) or {}
+    state = set_hot_reload(bool(data.get("enabled")))
+    _audit(user, "plugin_hot_reload",
+           "自动热重载：%s" % ("开" if state["enabled"] else "关"), "plugins")
+    return jsonify({"ok": True, "hot_reload": state})
 
 
 @plugin_bp.route("/api/plugins/nav")
@@ -3256,6 +3567,8 @@ def bootstrap(flask_app, load_enabled=True):
         flask_app.after_request(apply_to_response)
     except Exception:
         pass
+    # 热重载：宿主只保留 /x/<pid>/... 两条兜底路由，插件蓝图挂虚拟路由表
+    _install_plugin_dispatch(flask_app)
     found = discover(refresh=True)
     loaded = 0
     blocked = 0
@@ -3282,16 +3595,26 @@ def bootstrap(flask_app, load_enabled=True):
         dispatch("app.ready", {"app": flask_app, "version": app_version()})
     except Exception:
         pass
+    # 自动热重载监听（可被配置 plugin_hot_reload=false 关掉；手动重载始终可用）
+    try:
+        start_watcher()
+    except Exception as exc:
+        print("[插件] 启动热重载监听失败：%s" % exc)
     result = status()
     result["imported"] = loaded
     result["blocked"] = blocked
+    result["hot_reload"] = hot_reload_state()
     return result
 
 
 def shutdown():
-    """退出前：通知插件 + 停掉定时线程。"""
+    """退出前：通知插件 + 停掉定时/热重载线程。"""
     try:
         dispatch("shutdown", {})
+    except Exception:
+        pass
+    try:
+        stop_watcher()
     except Exception:
         pass
     stop_scheduler()
@@ -3310,4 +3633,5 @@ def status():
         "restart_required": len([pid for pid in entries
                                  if restart_info(pid)[0]]),
         "app_version": app_version(),
+        "hot_reload": hot_reload_state(),
     }

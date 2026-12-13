@@ -178,8 +178,48 @@
     });
   }
 
+  // 热重载：后端 /api/plugins/reload 会拆掉旧代码/路由再从磁盘读一遍。
+  function reloadPlugin(id, btn) {
+    if (btn) { btn.disabled = true; btn.textContent = "重载中…"; }
+    api("/api/plugins/reload", { json: { id: id } }).then(function (data) {
+      if (!data || !data.ok) {
+        toast((data && data.error) || "热重载失败", false);
+        if (btn) { btn.disabled = false; btn.textContent = "♻ 热重载"; }
+        refreshAll();
+        return;
+      }
+      toast("已热重载 " + id + "（不用重启程序）", true);
+      refreshAll();
+    }).catch(function (err) {
+      toast("热重载请求失败：" + err, false);
+      if (btn) { btn.disabled = false; btn.textContent = "♻ 热重载"; }
+    });
+  }
+
+  function loadHotReload() {
+    api("/api/plugins/hot-reload").then(function (data) {
+      var btn = $("#pl-hot-toggle");
+      if (!btn || !data || !data.ok) { return; }
+      var on = data.hot_reload && data.hot_reload.enabled;
+      btn.textContent = on ? "♻ 自动热重载：开" : "♻ 自动热重载：关";
+      btn.classList.toggle("is-off", !on);
+    });
+  }
+
+  function toggleHotReload() {
+    var btn = $("#pl-hot-toggle");
+    var on = !(btn && btn.classList.contains("is-off"));
+    api("/api/plugins/hot-reload", { json: { enabled: !on } }).then(function (data) {
+      if (!data || !data.ok) { toast((data && data.error) || "设置失败", false); return; }
+      toast("自动热重载已" + (data.hot_reload.enabled ? "开启" : "关闭"), true);
+      loadHotReload();
+    });
+  }
+
   function refreshAll() {
-    return loadList().then(function () { return loadUpdates(); });
+    return loadList().then(function () { return loadUpdates(); }).then(function () {
+      loadHotReload();
+    });
   }
 
   function prettySpec(text) {
@@ -296,6 +336,7 @@
       if (up.notes) { upgradeBtn.title = up.notes; }
     }
     var schemaCount = (p.settings_schema || []).length;
+    act("♻ 热重载", "reload");
     act(schemaCount ? "⚙ 设置 (" + schemaCount + ")" : "⚙ 设置", "settings",
       schemaCount ? "" : "这个插件没有可配置项");
     act("📄 日志", "logs");
@@ -739,6 +780,7 @@
     else if (act === "upgrade") {
       upgradePlugin(id, btn).then(function () { refreshAll(); });
     }
+    else if (act === "reload") { reloadPlugin(id, btn); }
     else if (act === "restart") { restartApp(btn); }
   });
 
@@ -773,6 +815,10 @@
     var restart = $("#pl-restart");
     if (restart) {
       restart.addEventListener("click", function () { restartApp(restart); });
+    }
+    var hotToggle = $("#pl-hot-toggle");
+    if (hotToggle) {
+      hotToggle.addEventListener("click", toggleHotReload);
     }
     // 首屏用服务端渲染的数据，随后再拉一次完整信息（含权限说明等）
     try {

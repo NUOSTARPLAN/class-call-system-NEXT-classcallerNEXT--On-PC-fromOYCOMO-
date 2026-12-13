@@ -19,6 +19,8 @@
       data-ccp-ct-page
       data-state-url="/x/coursetable/state"
       data-window-url="/x/coursetable/window"
+      data-profiles-url="/x/coursetable/profiles"
+      data-calendar-url="/x/coursetable/calendar"
       data-refresh="{{ refresh_sec }}">
 
   {% if error %}
@@ -92,6 +94,62 @@
     {% else %}
     <div class="empty">今天没有课 ✦</div>
     {% endif %}
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>课程表档案 <span class="badge" data-ct="profile_badge">{{ active_profile or "默认" }}</span></h2>
+      <span class="hint">一个档案 = 一份课程表文件，可在班级/学期之间切换</span>
+    </div>
+    <div class="ccp-ct-row">
+      <select data-ct="profile_select" class="ccp-ct-select">
+        {% for p in profiles %}
+        <option value="{{ p.id }}" {% if p.id == active_profile %}selected{% endif %}>{{ p.name }}{% if not p.exists %}（无文件）{% endif %}</option>
+        {% endfor %}
+      </select>
+      <button class="btn primary" type="button" data-ccp-profile-switch>切换</button>
+      <input class="ccp-ct-input" data-ct="profile_new_name" maxlength="32" placeholder="新档案名（如 高一3班）">
+      <button class="btn" type="button" data-ccp-profile-create>＋ 新建副本</button>
+      <button class="btn danger" type="button" data-ccp-profile-delete>🗑 删除当前档案</button>
+    </div>
+    <p class="hint">
+      档案文件在 <code>{{ paths.schedules_dir }}</code>；默认档案就是 <code>{{ paths.schedule }}</code>。
+      新建副本会复制当前档案的内容，改完记得保存。
+    </p>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>节假日与调休</h2>
+      <span class="hint">文件：<code>{{ paths.calendar }}</code></span>
+    </div>
+    <p class="hint">
+      <b>holidays</b>：具体放假日期（可写 days 连续天数）；<b>makeups</b>：调休上课日，
+      follow=按周几上课（1=周一…7=周日）；<b>rules</b>：每年重复规则，
+      支持 month/day（公历）、term（节气，如清明）、lunar（农历 [月,日]，如中秋）。
+      今天的状态：<b data-ct="calendar_label">{{ snap.calendar_label or "正常上课日" }}</b>
+    </p>
+    <textarea class="ccp-ct-textarea" data-ct="calendar_text" rows="14" spellcheck="false">{{ calendar_raw }}</textarea>
+    <div class="ccp-ct-actions">
+      <button class="btn primary" type="button" data-ccp-calendar-save>💾 保存节假日规则</button>
+      <span class="hint" data-ct="calendar_msg"></span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>界面配色</h2>
+      <span class="hint">可在「插件 → 课程表 → ⚙ 设置 → 界面配色」里切换</span>
+    </div>
+    <div class="ccp-ct-palette">
+      <span class="ccp-ct-swatch" style="background: {{ palette.bg }}; color: {{ palette.fg }}; border-color: {{ palette.line }}">背景</span>
+      <span class="ccp-ct-swatch" style="background: {{ palette.accent }}; color: #fff; border-color: {{ palette.accent }}">主色</span>
+      <span class="ccp-ct-swatch" style="background: {{ palette.row }}; color: {{ palette.fg }}; border-color: {{ palette.line }}">卡片</span>
+      <span class="ccp-ct-swatch" style="background: {{ palette.glow }}; color: {{ palette.fg }}; border-color: {{ palette.line }}">光晕</span>
+    </div>
+    <p class="hint">
+      内置「浅色 / 深色」两套预设，也可以选「自定义」逐项填 7 个颜色；默认跟随主程序主题。
+    </p>
   </section>
 
   <section class="panel">

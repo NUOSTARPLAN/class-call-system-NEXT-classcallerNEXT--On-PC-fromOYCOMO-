@@ -88,6 +88,8 @@ class Sandbox(object):
         ps.configure_paths(base_dir=self.app_dir, data_dir=self.data)
         ps.reset_caches()
         ps.stop_scheduler()
+        ps._WATCH["auto"] = False      # 单测里不要后台自动重载，避免竞态
+        ps.stop_watcher()
         self.roster = [{"number": "1", "name": "甲"}, {"number": "2", "name": "乙"}]
         self.calls = [{"time": time.strftime("%Y-%m-%d") + " 09:00:00",
                        "number": "1", "name": "甲"}]
@@ -415,7 +417,11 @@ class LifecycleTest(Base):
         info = ps.plugin_info("alpha")
         self.assertTrue(info["loaded"])
         self.assertFalse(info["enabled"])
-        self.assertTrue([n for n in app.blueprints if n.startswith("ccp_alpha")])
+        # 热重载后插件路由挂在各自的虚拟路由表里（宿主只留兜底路由）
+        rt = ps._runtimes.get("alpha")
+        self.assertIsNotNone(rt)
+        self.assertIsNotNone(rt.router_app)
+        self.assertTrue(rt.blueprints)
 
     def test_enable_disable_live(self):
         self.write("alpha", main_src=HOST_MAIN % {"pid": "alpha"},
@@ -1101,7 +1107,7 @@ class UpdateTest(Base):
         self.assertEqual(r.status_code, 400)
         self.assertIn("最新版本", r.get_json()["error"])
 
-    def test_update_keeps_settings_and_marks_restart(self):
+    def test_update_keeps_settings_and_hot_reloads(self):
         app = self.box.build_app()
         self.assertTrue(ps.plugin_info("demo")["loaded"])
         r = app.test_client().post("/api/plugins/update/demo")
@@ -1116,10 +1122,11 @@ class UpdateTest(Base):
         with open(os.path.join(ps.user_root(), "demo", "main.py"),
                   encoding="utf-8") as f:
             self.assertIn("v1.1.0", f.read())
-        # 已 import 的代码不会热替换 → 需要重启
-        self.assertTrue(data["plugin"]["restart_required"])
-        self.assertIn("重启", data["plugin"]["restart_reason"])
+        # 真热重载：内存里已经是新代码，不再要求重启
+        self.assertFalse(data["result"]["needs_restart"])
+        self.assertFalse(data["plugin"]["restart_required"])
         self.assertTrue(ps.is_enabled("demo"))
+        self.assertEqual(ps.plugin_info("demo")["version"], "1.1.0")
 
     def test_update_sha_mismatch_rejected(self):
         app = self.box.build_app()
@@ -1253,17 +1260,18 @@ class RestartTest(Base):
         self.assertFalse(item["restart_required"])
         self.assertEqual(item["restart_reason"], "")
 
-    def test_overwrite_loaded_plugin_requires_restart(self):
+    def test_overwrite_loaded_plugin_hot_reloads(self):
         self.write("demo")
         app = self.box.build_app()
         result = ps.install_package(pkg(pid="demo",
                                         manifest={"version": "1.0.1"}),
                                     overwrite=True, source="upload")
-        self.assertTrue(result["needs_restart"])
+        # 真热重载：覆盖后直接换内存里的代码，不再要求重启
+        self.assertFalse(result["needs_restart"])
         item = self._list_item(app, "demo")
-        self.assertTrue(item["restart_required"])
-        self.assertIn("重启", item["restart_reason"])
+        self.assertFalse(item["restart_required"])
         self.assertEqual(item["version"], "1.0.1")
+        self.assertTrue(item["loaded"])
 
     def test_disk_version_change_requires_restart(self):
         folder = self.write("demo")
@@ -1282,6 +1290,130 @@ class RestartTest(Base):
         snapshot = ps.status_of("demo")
         self.assertTrue(snapshot["restart_required"])
         self.assertTrue(snapshot["restart_reason"])
+
+
+# ---------------------------------------------------------------------------
+# 8) 真·热重载
+# ---------------------------------------------------------------------------
+RELOAD_MAIN_V1 = """
+from flask import Blueprint
+def register(ctx):
+    bp = Blueprint('ccp_demo', __name__)
+    @bp.route('/')
+    def page():
+        return 'v1'
+    ctx.blueprint(bp)
+"""
+
+RELOAD_MAIN_V2 = """
+from flask import Blueprint
+def register(ctx):
+    bp = Blueprint('ccp_demo', __name__)
+    @bp.route('/')
+    def page():
+        return 'v2'
+    @bp.route('/new')
+    def new_page():
+        return 'new-page-v2'
+    ctx.blueprint(bp)
+"""
+
+
+class HotReloadTest(Base):
+
+    def _write_main(self, folder, src):
+        with open(os.path.join(folder, "main.py"), "w", encoding="utf-8") as f:
+            f.write(src)
+
+    def test_reload_replaces_code_and_routes(self):
+        folder = self.write("demo", main_src=RELOAD_MAIN_V1,
+                            manifest={"permissions": ["ui:inject"]})
+        app = self.box.build_app()
+        ps.set_enabled("demo", True)
+        c = app.test_client()
+        self.assertEqual(c.get("/x/demo/").get_data(as_text=True), "v1")
+        # 改磁盘代码 + 加一条新路由
+        self._write_main(folder, RELOAD_MAIN_V2)
+        self.assertEqual(ps.reload_plugin("demo")["id"], "demo")
+        self.assertEqual(c.get("/x/demo/").get_data(as_text=True), "v2")
+        # 新路由立刻可访问（旧实现必须重启程序）
+        self.assertEqual(c.get("/x/demo/new").get_data(as_text=True),
+                         "new-page-v2")
+
+    def test_reload_endpoint_requires_admin(self):
+        folder = self.write("demo", main_src=RELOAD_MAIN_V1,
+                            manifest={"permissions": ["ui:inject"]})
+        app = self.box.build_app(admin=False)
+        resp = app.test_client().post("/api/plugins/reload",
+                                      json={"id": "demo"})
+        self.assertEqual(resp.status_code, 403)
+        # 管理员可以
+        app2 = self.box.build_app(admin=True)
+        resp = app2.test_client().post("/api/plugins/reload", json={"id": "demo"})
+        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+
+    def test_reload_purges_sibling_modules(self):
+        folder = self.write("demo", main_src="""
+import importlib.util, os, sys
+def _core():
+    path = os.path.join(os.path.dirname(__file__), 'helper.py')
+    spec = importlib.util.spec_from_file_location('demo_helper', path)
+    m = importlib.util.module_from_spec(spec)
+    sys.modules['demo_helper'] = m
+    spec.loader.exec_module(m)
+    return m
+core = _core()
+from flask import Blueprint
+def register(ctx):
+    bp = Blueprint('ccp_demo', __name__)
+    @bp.route('/')
+    def page():
+        return core.VALUE
+    ctx.blueprint(bp)
+""", manifest={"permissions": ["ui:inject"]},
+            extra={"helper.py": "VALUE = 'old-helper'"})
+        app = self.box.build_app()
+        ps.set_enabled("demo", True)
+        c = app.test_client()
+        self.assertEqual(c.get("/x/demo/").get_data(as_text=True), "old-helper")
+        with open(os.path.join(folder, "helper.py"), "w", encoding="utf-8") as f:
+            f.write("VALUE = 'new-helper'")
+        ps.reload_plugin("demo")
+        # helper 模块必须从 sys.modules 里清掉，否则还是旧值
+        self.assertEqual(c.get("/x/demo/").get_data(as_text=True), "new-helper")
+
+    def test_hot_reload_toggle(self):
+        self.write("demo", main_src=RELOAD_MAIN_V1,
+                   manifest={"permissions": ["ui:inject"]})
+        app = self.box.build_app()
+        c = app.test_client()
+        data = c.get("/api/plugins/hot-reload").get_json()
+        self.assertTrue(data["hot_reload"]["enabled"])
+        r = c.post("/api/plugins/hot-reload", json={"enabled": False})
+        self.assertFalse(r.get_json()["hot_reload"]["enabled"])
+        self.assertFalse(self.box.config.get("plugin_hot_reload", True))
+
+    def test_reload_failure_keeps_plugin_disabled(self):
+        folder = self.write("demo", main_src=RELOAD_MAIN_V1,
+                            manifest={"permissions": ["ui:inject"]})
+        self.box.build_app()
+        with open(os.path.join(folder, "main.py"), "w", encoding="utf-8") as f:
+            f.write("this is not python")
+        with self.assertRaises(ps.PluginError):
+            ps.reload_plugin("demo")
+        self.assertFalse(ps.plugin_info("demo")["enabled"])
+
+    def test_watcher_fingerprint_ignores_pycache(self):
+        folder = self.write("demo")
+        base = ps._plugin_fingerprint(folder)
+        os.makedirs(os.path.join(folder, "__pycache__"), exist_ok=True)
+        with open(os.path.join(folder, "__pycache__", "x.pyc"), "wb") as f:
+            f.write(b"123")
+        self.assertEqual(base, ps._plugin_fingerprint(folder))
+        with open(os.path.join(folder, "main.py"), "a", encoding="utf-8") as f:
+            f.write("\n# changed\n")
+        self.assertNotEqual(base, ps._plugin_fingerprint(folder))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

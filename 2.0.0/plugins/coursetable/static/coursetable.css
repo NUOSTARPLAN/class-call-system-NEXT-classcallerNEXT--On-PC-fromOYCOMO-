@@ -133,6 +133,25 @@
 
 .ccp-ct-toast.show { opacity: 1; }
 
+/* 多档案 / 节假日 / 配色 */
+.ccp-ct-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.ccp-ct-select, .ccp-ct-input {
+  padding: 8px 10px; border-radius: 8px; border: 1px solid #d7dee9;
+  background: #fff; color: #16213a; font-size: 14px;
+}
+.ccp-ct-input { min-width: 200px; }
+.ccp-ct-textarea {
+  width: 100%; box-sizing: border-box; font-family: Consolas, "Courier New", monospace;
+  font-size: 13px; line-height: 1.5; padding: 10px; border-radius: 10px;
+  border: 1px solid #d7dee9; background: #fbfcfe; color: #16213a; resize: vertical;
+}
+.ccp-ct-palette { display: flex; gap: 12px; flex-wrap: wrap; }
+.ccp-ct-swatch {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 88px; height: 48px; border-radius: 10px; border: 1px solid;
+  font-size: 12px; font-weight: 600;
+}
+
 @media (max-width: 640px) {
   .ccp-ct-title { font-size: 17px; }
   .ccp-ct-remain strong { font-size: 19px; }

@@ -43,6 +43,11 @@ main.page-wrap .btn.danger {
   background: #dc2626 !important; color: #ffffff !important; border-color: #dc2626 !important;
 }
 main.page-wrap .btn[disabled] { opacity: .5 !important; }
+/* 自动热重载开关：关闭时用灰底，跟"开"区分开 */
+main.page-wrap #pl-hot-toggle.is-off {
+  background: #f3f4f6 !important; color: #6b7280 !important;
+  border-color: #e5e7eb !important;
+}
 
 .pl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
 .pl-card {
@@ -153,7 +158,8 @@ main.page-wrap .btn[disabled] { opacity: .5 !important; }
       <h2>功能插件 <span class="badge" id="pl-count">0</span></h2>
       <div class="pl-tools">
         <button id="pl-refresh" class="btn ghost small">🔄 刷新</button>
-        <button id="pl-restart" class="btn danger small hidden" title="有插件改了代码 / 是运行中才装的，重启后页面才会生效">🔄 重启软件</button>
+        <button id="pl-hot-toggle" class="btn ghost small" title="插件文件变化后自动重载（不用重启程序）">♻ 自动热重载：开</button>
+        <button id="pl-restart" class="btn danger small hidden" title="热重载失败时才需要重启；正常情况下改代码会自动生效">🔄 重启软件</button>
         <label class="btn primary small" for="pl-file">📦 导入插件包（.zip）</label>
         <input id="pl-file" type="file" accept=".zip" class="hidden-input">
         <label class="checkbox inline"><input type="checkbox" id="pl-overwrite"> 覆盖同名插件</label>
@@ -162,7 +168,8 @@ main.page-wrap .btn[disabled] { opacity: .5 !important; }
     <p class="hint">
       功能插件以<b>主程序权限</b>运行（能读写 data/、访问网络、改设置），只装可信来源。
       装在 <code id="pl-user-dir">data/plugins</code>；内置插件只能禁用不能卸载。
-      改完插件代码需要「重启软件」才生效。
+      改完插件代码<b>自动热重载</b>（约 2 秒内生效，也可点卡片上的「♻ 热重载」立刻重载），
+      一般不需要重启软件。
     </p>
     <div id="pl-import-msg" class="pl-msg"></div>
     <div id="pl-updates" class="pl-update-bar hidden"></div>
@@ -216,6 +223,6 @@ main.page-wrap .btn[disabled] { opacity: .5 !important; }
 
 <div id="pl-toast" class="toast hidden"></div>
 <script nonce="{{ csp_nonce }}" id="pl-initial" type="application/json">{{ initial_plugins|tojson }}</script>
-<script src="/static/plugins-page.js?v=20261202"></script>
+<script src="/static/plugins-page.js?v=20261213"></script>
 </body>
 </html>

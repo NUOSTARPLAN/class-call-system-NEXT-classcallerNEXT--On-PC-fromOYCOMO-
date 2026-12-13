@@ -26,6 +26,7 @@
 `plugin_system.PERMISSIONS`，那是主程序的事，本插件没有擅自新增权限名。
 """
 import importlib.util
+import json
 import os
 import subprocess
 import sys
@@ -67,7 +68,7 @@ _LOCAL_HOSTS = ("127.0.0.1", "::1", "localhost", "")
 def current_snapshot(ctx):
     """读课程表算一屏数据；课程表有问题时返回带说明的"空壳"。"""
     try:
-        schedule = core.Schedule.load()
+        schedule = core.load_profile(ctx.setting("profile", ""))
     except core.ScheduleError as exc:
         return core.fallback_snapshot(str(exc)), str(exc)
     return core.build_snapshot(schedule, settings=ctx.settings), ""
@@ -100,9 +101,19 @@ def window_command(ctx=None):
         except Exception:
             data_dir = ""
     data_dir = data_dir or core.DATA_DIR
+    profile = ""
+    if ctx is not None:
+        try:
+            profile = str(ctx.setting("profile", "") or "")
+        except Exception:
+            profile = ""
+    try:
+        schedule_path = core.profile_path(profile)
+    except core.ScheduleError:
+        schedule_path = core.SCHEDULE_PATH
     return [
         exe, os.path.join(PLUGIN_DIR, "window.py"),
-        "--schedule", core.SCHEDULE_PATH,
+        "--schedule", schedule_path,
         "--settings", os.path.join(data_dir, "settings.json"),
         "--prefs", os.path.join(data_dir, "window.json"),
     ]
@@ -155,8 +166,13 @@ def register(ctx):
     @bp.route("/")
     def page():
         snap, error = current_snapshot(ctx)
+        profile = ctx.setting("profile", "") or ""
         return ctx.render("page.html", snap=snap, error=error,
                           paths=core.paths(),
+                          profiles=core.list_profiles(),
+                          active_profile=profile,
+                          calendar_raw=_read_calendar_text(),
+                          palette=core.current_palette(ctx.settings),
                           refresh_sec=int(ctx.setting("refresh_sec", 1) or 1))
 
     @bp.route("/state")
@@ -188,12 +204,135 @@ def register(ctx):
     def check_api():
         """把 `--check` 那套信息放到网页上看（排查用，不依赖 tkinter）。"""
         try:
-            schedule = core.Schedule.load()
+            schedule = core.load_profile(ctx.setting("profile", ""))
         except core.ScheduleError as exc:
             return jsonify({"ok": False, "error": str(exc)})
         snap = core.build_snapshot(schedule, settings=ctx.settings)
         return jsonify({"ok": True, "snapshot": core.public_snapshot(snap),
                         "source": schedule.source})
 
+    # -- 多档案 -------------------------------------------------------
+    @bp.route("/profiles")
+    def profiles_api():
+        return jsonify({"ok": True, "profiles": core.list_profiles(),
+                        "active": ctx.setting("profile", "") or ""})
+
+    @bp.route("/profiles/switch", methods=["POST"])
+    def profile_switch():
+        data = request.get_json(silent=True) or {}
+        name = str(data.get("id") or "").strip()
+        try:
+            path = core.profile_path(name)
+        except core.ScheduleError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 400
+        if not path or not os.path.isfile(path):
+            return jsonify({"ok": False, "error": "这个档案还没有课程表文件"}), 400
+        ctx.save_settings({"profile": name}, merge=True)
+        ctx.log("切换到课程表档案：%s" % (name or "默认"))
+        return jsonify({"ok": True, "active": name})
+
+    @bp.route("/profiles/create", methods=["POST"])
+    def profile_create():
+        data = request.get_json(silent=True) or {}
+        name = str(data.get("name") or "").strip()
+        copy_from = str(data.get("copy_from") or "").strip()
+        try:
+            path = core.profile_path(name)
+        except core.ScheduleError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 400
+        if not name:
+            return jsonify({"ok": False, "error": "请填档案名"}), 400
+        if os.path.exists(path):
+            return jsonify({"ok": False, "error": "同名档案已存在"}), 409
+        try:
+            src_path = core.profile_path(copy_from)
+        except core.ScheduleError:
+            src_path = core.SCHEDULE_PATH
+        if not os.path.isfile(src_path):
+            src_path = core.SCHEDULE_PATH
+        try:
+            os.makedirs(core.SCHEDULES_DIR, exist_ok=True)
+            with open(src_path, "r", encoding="utf-8") as f:
+                content = f.read()
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(content)
+        except Exception as exc:
+            return jsonify({"ok": False, "error": "创建失败：%s" % exc}), 500
+        ctx.log("新建课程表档案：%s（复制自 %s）" % (name, copy_from or "默认"))
+        return jsonify({"ok": True, "id": name, "profiles": core.list_profiles()})
+
+    @bp.route("/profiles/delete", methods=["POST"])
+    def profile_delete():
+        data = request.get_json(silent=True) or {}
+        name = str(data.get("id") or "").strip()
+        if not name:
+            return jsonify({"ok": False, "error": "默认档案不能删除"}), 400
+        try:
+            path = core.profile_path(name)
+        except core.ScheduleError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 400
+        try:
+            if os.path.isfile(path):
+                os.remove(path)
+        except Exception as exc:
+            return jsonify({"ok": False, "error": "删除失败：%s" % exc}), 500
+        if (ctx.setting("profile", "") or "") == name:
+            ctx.save_settings({"profile": ""}, merge=True)
+        ctx.log("删除课程表档案：%s" % name)
+        return jsonify({"ok": True, "profiles": core.list_profiles()})
+
+    # -- 节假日 / 调休 ------------------------------------------------
+    @bp.route("/calendar", methods=["GET", "POST"])
+    def calendar_api():
+        if request.method == "GET":
+            return jsonify({"ok": True, "path": core.CALENDAR_PATH,
+                            "text": _read_calendar_text()})
+        data = request.get_json(silent=True) or {}
+        text = data.get("text")
+        if text is None:
+            return jsonify({"ok": False, "error": "缺少 text"}), 400
+        try:
+            parsed = json.loads(text) if text.strip() else {}
+        except Exception as exc:
+            return jsonify({"ok": False, "error": "不是合法 JSON：%s" % exc}), 400
+        try:
+            core.Calendar.from_dict(parsed)
+        except core.CalendarError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 400
+        try:
+            os.makedirs(core.DATA_DIR, exist_ok=True)
+            with open(core.CALENDAR_PATH, "w", encoding="utf-8") as f:
+                f.write(text if text.strip() else "{}")
+        except Exception as exc:
+            return jsonify({"ok": False, "error": "保存失败：%s" % exc}), 500
+        ctx.log("更新节假日/调休规则")
+        return jsonify({"ok": True, "path": core.CALENDAR_PATH})
+
+    @bp.route("/palette")
+    def palette_api():
+        return jsonify({"ok": True, "palette": core.current_palette(ctx.settings),
+                        "presets": {k: v for k, v in core.PALETTES.items() if k},
+                        "modes": list(core.PALETTE_MODES)})
+
     ctx.blueprint(bp)
     ctx.log("课程表悬浮窗已就绪（课程表：%s）" % core.SCHEDULE_PATH)
+
+
+def _read_calendar_text():
+    """读 data/calendar.json 原文；不存在时给一份带示例注释的空模板。"""
+    try:
+        with open(core.CALENDAR_PATH, "r", encoding="utf-8") as f:
+            return f.read()
+    except FileNotFoundError:
+        return ('{\n'
+                '  "holidays": [{"date": "2026-10-01", "name": "国庆节", "days": 7}],\n'
+                '  "makeups": [{"date": "2026-10-10", "name": "国庆调休", "follow": 4}],\n'
+                '  "rules": [\n'
+                '    {"name": "元旦", "month": 1, "day": 1, "days": 1},\n'
+                '    {"name": "劳动节", "month": 5, "day": 1, "days": 5},\n'
+                '    {"name": "清明节", "term": "清明", "days": 1},\n'
+                '    {"name": "中秋节", "lunar": [8, 15], "days": 1}\n'
+                '  ]\n'
+                '}\n')
+    except Exception:
+        return "{}"

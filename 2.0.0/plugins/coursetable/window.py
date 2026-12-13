@@ -335,7 +335,7 @@ class FloatingBoard(object):
     def reload_schedule(self):
         try:
             self.schedule = core.Schedule.load(self._path)
-            self.palette = core.current_palette()
+            self.palette = core.current_palette(self.settings)
             self.root.configure(bg=self.palette["bg"])
             self.canvas.configure(bg=self.palette["bg"])
             self._last_sig = None
@@ -630,7 +630,7 @@ def main(argv=None):
         return 0
 
     try:
-        board = FloatingBoard(schedule, core.current_palette(),
+        board = FloatingBoard(schedule, core.current_palette(settings),
                               core.load_prefs(prefs_path), prefs_path=prefs_path,
                               settings=settings)
     except Exception as exc:

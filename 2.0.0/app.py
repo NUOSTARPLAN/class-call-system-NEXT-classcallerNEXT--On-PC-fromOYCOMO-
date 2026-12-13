@@ -85,6 +85,8 @@ DEFAULT_CONFIG = {
     "theme": "",
     # 插件市场远程注册表（可选）：空 = 只用本地 catalog.json
     "plugin_registry_url": "",
+    # 插件热重载：插件目录里的文件变化后自动重载（关掉后仍可手动点「热重载」）
+    "plugin_hot_reload": True,
     "portal_api": "https://signal2.xhzx.qzz.io",
     "portal_ws": "wss://signal2.xhzx.qzz.io",
     "portal_sn_manual": "",

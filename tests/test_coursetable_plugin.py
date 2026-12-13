@@ -37,9 +37,10 @@ import coursetable as ct                       # noqa: E402  兼容薄壳（顺�
 CORE = ct._core
 
 #: 清单里的设置默认值应该和 core.DEFAULT_SETTINGS 完全一致
-SETTING_KEYS = ["show_lunar", "show_solar_term", "show_mode", "show_widget",
-                "compact", "refresh_sec", "window_corner", "window_alpha",
-                "window_topmost"]
+SETTING_KEYS = ["profile", "show_lunar", "show_solar_term", "show_calendar", "show_mode",
+                "show_widget", "compact", "refresh_sec", "window_corner", "window_alpha",
+                "window_topmost", "palette", "custom_bg", "custom_fg", "custom_muted",
+                "custom_accent", "custom_line", "custom_row", "custom_glow"]
 
 
 # ---------------------------------------------------------------------------
@@ -174,7 +175,7 @@ class DiscoveryTest(Base):
         self.assertEqual(manifest["id"], "coursetable")
         self.assertEqual(manifest["name"], "课程表悬浮窗")
         self.assertEqual(manifest["type"], "feature")
-        self.assertEqual(manifest["version"], "1.0.0")
+        self.assertEqual(manifest["version"], "1.2.0")
         self.assertEqual(manifest["api"], 1)
         self.assertEqual(manifest["entry"], "main.py")
         self.assertEqual(manifest["license"], "MIT")

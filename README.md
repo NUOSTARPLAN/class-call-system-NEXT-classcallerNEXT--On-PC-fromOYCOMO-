@@ -1,4 +1,4 @@
-# 班级叫号器 · NEXT（v2.1.01）
+# 班级叫号器 · NEXT（v2.1.02）
 
 > **接替维护说明**：上游 [github-xiaoli/class-call-system](https://github.com/github-xiaoli/class-call-system)
 > 已于 2026-12-04 归档并停止维护（最后版本 v3.1.0）。本仓库接替它的后续维护：
@@ -10,7 +10,7 @@
 ## 下载与安装
 
 - **安装版（推荐）**：[本仓库 Releases](https://github.com/NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-/releases)
-  里下载 `班级叫号器.como_安装包_v2.1.01.exe`（约 102 MB），双击运行。安装向导 5 步：
+  里下载 `班级叫号器.como_安装包_v2.1.02.exe`（约 102 MB），双击运行。安装向导 5 步：
   欢迎 → 许可协议（GNU GPL v3 中文全文）→ 安装位置（默认 `C:\Program Files\班级叫号器`）→ 安装 → 完成。
   装完桌面和开始菜单都有快捷方式，之后可在「控制面板 → 卸载程序」里卸载（卸载时可选保留 `data` 数据）。
 - **教师图文手册**：仓库内 [`docs/使用说明-教师版.pdf`](docs/使用说明-教师版.pdf)
@@ -27,7 +27,7 @@
 ## 目录结构（OTA 友好）
 
 - `version.json`：当前版本号与启动信息；OTA 更新时替换新版本目录并更新 version。
-- `<版本号>/`：该版本的代码（不含程序数据）。当前版本：`2.0.0/`（版本号见 `version.json`：`2.1.01`）。
+- `<版本号>/`：该版本的代码（不含程序数据）。当前版本：`2.0.0/`（版本号见 `version.json`：`2.1.02`）。
 - `data/`：程序数据（配置、名条、密码、证书、上传文件等），**OTA 更新时保留不删除**。
 - `start.bat`：启动器，读取 `version.json` 选择版本目录启动。
 - `启动-隐藏窗口.vbs`：隐藏窗口启动（用于开机自启，不弹黑窗）。

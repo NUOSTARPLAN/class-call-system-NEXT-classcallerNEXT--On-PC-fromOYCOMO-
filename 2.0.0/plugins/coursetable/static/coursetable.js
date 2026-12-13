@@ -11,6 +11,8 @@
 
   var STATE_URL = page.getAttribute("data-state-url") || "/x/coursetable/state";
   var WINDOW_URL = page.getAttribute("data-window-url") || "/x/coursetable/window";
+  var PROFILES_URL = page.getAttribute("data-profiles-url") || "/x/coursetable/profiles";
+  var CALENDAR_URL = page.getAttribute("data-calendar-url") || "/x/coursetable/calendar";
   var REFRESH = parseInt(page.getAttribute("data-refresh") || "1", 10);
   if (!(REFRESH > 0)) { REFRESH = 1; }
   var INTERVAL = Math.max(5, REFRESH) * 1000;
@@ -82,6 +84,7 @@
     setText("clock_text", snap.time_text || snap.clock_text);
     setText("state_label", snap.state_label);
     setText("lunar_text", snap.lunar_text);
+    setText("calendar_label", snap.calendar_label || "正常上课日");
     setText("headline", snap.headline);
     setText("subline", snap.subline);
     setText("remain_text", snap.remain_text);
@@ -138,6 +141,81 @@
   var reloadBtn = page.querySelector("[data-ccp-reload]");
   if (reloadBtn) {
     reloadBtn.addEventListener("click", function () { window.location.reload(); });
+  }
+
+  /* ---- 多档案 ---- */
+  function postJSON(url, payload) {
+    return fetch(url, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Accept": "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify(payload || {})
+    }).then(function (resp) {
+      return resp.json().catch(function () { return { ok: false, error: "HTTP " + resp.status }; });
+    });
+  }
+
+  function selectedProfile() {
+    var sel = field("profile_select");
+    return sel ? sel.value : "";
+  }
+
+  var switchBtn = page.querySelector("[data-ccp-profile-switch]");
+  if (switchBtn) {
+    switchBtn.addEventListener("click", function () {
+      postJSON(PROFILES_URL + "/switch", { id: selectedProfile() }).then(function (data) {
+        if (!data || !data.ok) { toast((data && data.error) || "切换失败"); return; }
+        toast("已切换档案，正在刷新…");
+        setTimeout(function () { window.location.reload(); }, 500);
+      });
+    });
+  }
+
+  var createBtn = page.querySelector("[data-ccp-profile-create]");
+  if (createBtn) {
+    createBtn.addEventListener("click", function () {
+      var input = field("profile_new_name");
+      var name = input ? String(input.value || "").trim() : "";
+      if (!name) { toast("请先填新档案名"); return; }
+      postJSON(PROFILES_URL + "/create", { name: name, copy_from: selectedProfile() }).then(function (data) {
+        if (!data || !data.ok) { toast((data && data.error) || "新建失败"); return; }
+        toast("已新建档案：" + name);
+        setTimeout(function () { window.location.reload(); }, 500);
+      });
+    });
+  }
+
+  var deleteBtn = page.querySelector("[data-ccp-profile-delete]");
+  if (deleteBtn) {
+    deleteBtn.addEventListener("click", function () {
+      var name = selectedProfile();
+      if (!name) { toast("默认档案不能删除"); return; }
+      if (!window.confirm("删除档案「" + name + "」？只删课程表文件，不删其它数据。")) { return; }
+      postJSON(PROFILES_URL + "/delete", { id: name }).then(function (data) {
+        if (!data || !data.ok) { toast((data && data.error) || "删除失败"); return; }
+        toast("已删除档案：" + name);
+        setTimeout(function () { window.location.reload(); }, 500);
+      });
+    });
+  }
+
+  /* ---- 节假日 / 调休 ---- */
+  var calSave = page.querySelector("[data-ccp-calendar-save]");
+  if (calSave) {
+    calSave.addEventListener("click", function () {
+      var area = field("calendar_text");
+      var msg = field("calendar_msg");
+      postJSON(CALENDAR_URL, { text: area ? area.value : "" }).then(function (data) {
+        if (!data || !data.ok) {
+          if (msg) { msg.textContent = (data && data.error) || "保存失败"; }
+          toast((data && data.error) || "保存失败");
+          return;
+        }
+        if (msg) { msg.textContent = "已保存，下一次刷新生效"; }
+        toast("节假日规则已保存");
+        pull();
+      });
+    });
   }
 
   setInterval(pull, INTERVAL);
