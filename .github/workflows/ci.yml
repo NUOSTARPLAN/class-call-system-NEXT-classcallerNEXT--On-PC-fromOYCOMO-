@@ -40,7 +40,8 @@ jobs:
       PYTHONIOENCODING: "utf-8"
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        # 仓库使用 SHA-256 对象格式；v6.0.3 起修复了 SHA-256 仓库的 checkout 初始化。
+        uses: actions/checkout@v6.0.3
 
       - name: 安装 Python 3.12
         uses: actions/setup-python@v5
