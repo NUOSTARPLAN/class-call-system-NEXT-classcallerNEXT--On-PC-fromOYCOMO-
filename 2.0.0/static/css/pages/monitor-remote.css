@@ -1,0 +1,53 @@
+/* ==========================================================================
+   屏幕监控 / 手机远控 两个页面共用
+   ========================================================================== */
+
+.video-box {
+  background: var(--media-bg); border-radius: var(--r-lg); min-height: 280px;
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
+}
+.monitor-video { width: 100%; display: block; background: var(--video-black); }
+.video-box .empty { color: var(--media-text); }
+
+.screen-box {
+  position: relative; background: var(--media-bg); border-radius: var(--r-lg); overflow: hidden;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  min-height: 240px; display: flex; align-items: center; justify-content: center;
+  cursor: none;   /* 主控端隐藏鼠标；被控端不隐藏 */
+}
+.screen-box img { width: 100%; display: block; pointer-events: none; }
+.screen-box canvas { width: 100%; display: block; background: var(--video-black); }
+.screen-box .empty { color: var(--media-text); position: absolute; }
+
+.mouse-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+.kb-row { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+.kb-input { flex: 1; min-width: 200px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-md); font-size: 15px; }
+.key-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.key-row button {
+  min-width: 52px; padding: 10px 12px; border: 1px solid var(--border);
+  border-radius: var(--r-md); background: var(--surface-2); cursor: pointer; font-size: 14px;
+  color: var(--text);
+}
+.key-row button:active { background: var(--surface-3); }
+
+/* ---------- 远程控制屏幕键盘 ---------- */
+.sticky-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.key-btn {
+  padding: 10px 16px; border: 1px solid var(--border); border-radius: var(--r-md);
+  background: var(--surface-2); cursor: pointer; font-size: 14px; font-weight: 600;
+  color: var(--text);
+}
+.key-btn.active { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.kb-rows { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.kb-line { display: flex; gap: 6px; flex-wrap: wrap; }
+.kb-line button {
+  min-width: 38px; padding: 10px 8px; border: 1px solid var(--border);
+  border-radius: var(--r-sm); background: var(--card); cursor: pointer; font-size: 15px;
+  color: var(--text);
+}
+.kb-line button:active { background: var(--surface-3); }
+
+@media (max-width: 640px) {
+  .mouse-btns { gap: 10px; }
+  .video-box, .screen-box { min-height: 200px; }
+}

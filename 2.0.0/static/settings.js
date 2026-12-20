@@ -96,19 +96,7 @@
     });
   })();
 
-  /* 返回主页 + 左边缘悬停出应用列表 */
-  if ($("sub-back")) $("sub-back").addEventListener("click", () => { location.href = "/"; });
-  const edge = $("edge-hot");
-  if (edge) edge.addEventListener("mouseenter", () => document.body.classList.add("edge-open"));
-  const tab = $("edge-tab");
-  if (tab) tab.addEventListener("click", () => document.body.classList.add("edge-open"));
-  const closeBtn = $("drawer-close");
-  if (closeBtn) closeBtn.addEventListener("click", () => document.body.classList.remove("edge-open", "drawer-open"));
-  const mask = $("drawer-mask");
-  if (mask) mask.addEventListener("click", () => document.body.classList.remove("edge-open", "drawer-open"));
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") document.body.classList.remove("edge-open", "drawer-open");
-  });
+  /* 返回主页 / 抽屉开关：统一由 shell.js 处理 */
 
   /* ---------- 配置读写 ---------- */
   const FIELDS = [

@@ -25,6 +25,38 @@ from urllib.parse import urlencode
 
 from flask import Blueprint, jsonify, redirect, request
 
+
+# ---------------------------------------------------------------------------
+# 独立页面渲染：补齐宿主对「流式子响应」跳过的注入
+# ---------------------------------------------------------------------------
+def render_page(ctx, template_name, **context):
+    """渲染插件独立页，并补上主题与插件前端资源。
+
+    宿主 /x/<id>/ 是 WSGI 子请求，返回的是流式响应，app.py 的 theme.apply_to_response
+    与 plugin_system.apply_to_response 都会跳过它：不补的话页面拿不到
+    data-theme / theme.css，也拿不到本插件的 CSS/JS 与抽屉里的插件入口。
+    这里复用宿主同一套注入函数（两者都是幂等的），以后宿主改成缓冲响应也不会重复注入。
+    """
+    html = ctx.render(template_name, **context)
+    try:
+        import theme as _theme
+        _pid = _theme.active_id()
+        _plug = _theme.get_plugin(_pid) if _pid else None
+        if _plug:
+            html = _theme.inject(html, _plug)
+    except Exception:
+        pass
+    try:
+        import plugin_system as _ps
+        _user = ctx.current_user() or {}
+        html = _ps.inject_assets(
+            html, logged_in=bool(_user), is_admin=bool(_user.get("is_admin")),
+            page="x", nonce=ctx.nonce())
+    except Exception:
+        pass
+    return html
+
+
 STORE_KEY = "records"           # ctx.store 里存最近推送记录的键
 MAX_RECORDS = 20               # 页面/存储里保留多少条
 PAGE_URL = "/x/webhook-notify/"
@@ -253,8 +285,8 @@ def _make_blueprint(ctx):
         values = ctx.settings
         user = ctx.current_user() or {}
         records = _load_records(ctx)
-        return ctx.render(
-            "page.html",
+        return render_page(
+            ctx, "page.html",
             records=records,
             configured=bool(str(values.get("url") or "").strip()),
             masked_url=_mask_url(values.get("url")),

@@ -1,0 +1,52 @@
+/* 运行日志页（终端风格，固定深色）—— 原 logs.html 内联样式，v3.0.01 收编 */
+
+  :root { --logs-bg:#0f172a; --logs-panel:#111c33; --logs-line:#1e2d4d; --logs-fg:#e2e8f0; --logs-muted:#93a4c0;
+          --logs-ok:#34d399; --logs-warn:#fbbf24; --logs-err:#f87171; --logs-accent:#38bdf8; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--logs-bg); color: var(--logs-fg);
+         font-family: "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+         display: flex; flex-direction: column; }
+  header { padding: 10px 14px; background: var(--logs-panel); border-bottom: 1px solid var(--logs-line);
+           display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  header h1 { font-size: 16px; margin: 0 6px 0 0; font-weight: 700; }
+  .tag { font-size: 12px; color: var(--logs-muted); }
+  .grow { flex: 1; }
+  button, select, input { font-family: inherit; font-size: 13px; }
+  button { background: #1c2b49; color: var(--logs-fg); border: 1px solid var(--logs-line);
+           border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+  button:hover { background: #24385f; }
+  button.primary { background: #1d4ed8; border-color: #2563eb; }
+  button.primary:hover { background: #2563eb; }
+  input, select { background: #0b1526; color: var(--logs-fg); border: 1px solid var(--logs-line);
+                  border-radius: 8px; padding: 7px 10px; }
+  #search { width: 180px; }
+  #toolbar { padding: 8px 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+             background: #0d1728; border-bottom: 1px solid var(--logs-line); font-size: 13px; }
+  #status { color: var(--logs-muted); font-size: 12.5px; }
+  #status b { color: var(--logs-ok); font-weight: 600; }
+  #view { flex: 1; overflow: auto; padding: 10px 14px 40px; font-size: 13px;
+          font-family: "Cascadia Mono", Consolas, "Microsoft YaHei", monospace; line-height: 1.55; }
+  .ln { display: flex; gap: 10px; padding: 1px 0; border-bottom: 1px solid rgba(30,45,77,.45);
+        white-space: pre-wrap; word-break: break-word; }
+  .ln .t { color: #64748b; flex: 0 0 auto; }
+  .ln .x { flex: 1; }
+  .ln.warn .x { color: var(--logs-warn); }
+  .ln.error .x { color: var(--logs-err); }
+  .ln mark { background: #fde68a; color: #111; border-radius: 3px; }
+  #empty { color: var(--logs-muted); padding: 18px 0; }
+  #hint { padding: 6px 14px; background: #14233c; color: var(--logs-muted); font-size: 12.5px;
+          border-bottom: 1px solid var(--logs-line); }
+  #hint code { background: #0b1526; padding: 1px 5px; border-radius: 4px; color: #cbd5e1; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--logs-muted);
+         margin-right: 5px; vertical-align: middle; }
+  .dot.live { background: var(--logs-ok); box-shadow: 0 0 8px var(--logs-ok); }
+  .dot.dead { background: var(--logs-err); }
+
+/* 顶栏里的抽屉开关（按钮沿用日志页自己的深色按钮风格） */
+body.logs-page header .btn.ghost.icon-only {
+  background: #1c2b49; color: var(--logs-fg); border: 1px solid var(--logs-line);
+  border-radius: 8px; padding: 6px 8px; line-height: 0;
+}
+body.logs-page header .btn.ghost.icon-only:hover { background: #24385f; }
+body.logs-page header .btn.ghost.icon-only svg { fill: none; stroke: currentColor; stroke-width: 1.8; }

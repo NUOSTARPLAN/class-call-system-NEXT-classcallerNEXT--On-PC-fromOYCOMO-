@@ -3,16 +3,18 @@
 <head>
 <meta charset="utf-8">
 <link rel="icon" href="/static/favicon.ico" sizes="any">
+<link rel="icon" type="image/svg+xml" href="/static/icon.svg">
+<link rel="apple-touch-icon" href="/static/icon.png">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>随机点名 · 班级叫号器</title>
-<link rel="stylesheet" href="/static/style.css?v=20261119f">
+{% include "_assets.html" %}
 </head>
-<body>
-<header class="topbar">
-  <div class="brand"><img class="brand-icon" src="/static/icon.png" alt="">🎲 随机点名</div>
-  <div class="topbar-right">
-    <a href="/" class="btn ghost">← 返回主页</a>
-  </div>
+<body class="plugin-page">
+{% include "_shell.html" %}
+<header class="topbar topbar-sub">
+  <button id="btn-apps" class="btn ghost icon-only" type="button" title="应用列表" aria-label="应用列表"><svg><use href="#ic-apps"/></svg></button>
+  <button class="sub-back" id="sub-back" type="button"><svg><use href="#ic-arrow-left"/></svg>返回主页</button>
+  <span class="sub-title">随机点名</span>
 </header>
 
 <main class="page-wrap">

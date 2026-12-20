@@ -4,10 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>需要管理员权限 · 班级叫号器</title>
-<link rel="stylesheet" href="/static/style.css?v=20261119f">
+{% include "_assets.html" %}
+<link rel="stylesheet" href="/static/css/pages/plugins.css?v=3.0.01">
 </head>
 <body>
+{% include "_shell.html" %}
 <header class="topbar">
+  <button id="btn-apps" class="btn ghost icon-only" title="应用列表" aria-label="应用列表"><svg><use href="#ic-apps"/></svg></button>
   <div class="brand">🧩 插件管理</div>
   <div class="topbar-right"><a href="/" class="btn ghost">← 返回主页</a></div>
 </header>

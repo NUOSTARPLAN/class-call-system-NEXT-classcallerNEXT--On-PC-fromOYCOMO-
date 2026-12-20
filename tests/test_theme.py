@@ -81,12 +81,19 @@ class DiscoveryTest(unittest.TestCase):
 
     def test_builtin_themes_are_listed(self):
         ids = [p["id"] for p in theme.list_plugins(refresh=True)]
-        for pid in ("office-light", "fur-restrained", "fur-full",
-                    "poolside", "nightpack", "bloomcat"):
-            self.assertIn(pid, ids)
+        # 内置主题按 order 排序；fur-full 已按要求删除；新增 cinnabar（浅色红）与 midnight-rose（黑底粉）
+        self.assertEqual(ids, ["office-light", "fur-restrained",
+                               "poolside", "nightpack", "bloomcat",
+                               "cinnabar", "midnight-rose"])
+        self.assertNotIn("fur-full", ids)
+        self.assertIsNone(theme.get_plugin("fur-full"))
         plug = theme.get_plugin("fur-restrained")
         self.assertTrue(plug["builtin"])
         self.assertTrue(plug["css_path"].endswith("theme.css"))
+        self.assertEqual(
+            plug["description"],
+            "深色玻璃拟态 + 暖琥珀主色 + 毛绒渐变与爪印点缀，长时间投影也耐看。")
+        self.assertNotIn("克制版", plug["description"])
 
     def test_user_plugin_from_data_dir(self):
         _write_plugin(self.plugins_dir, "my-theme", {
@@ -149,9 +156,27 @@ class InjectTest(unittest.TestCase):
         self.assertEqual(once.count("/theme/fur-restrained.css"), 1)
 
     def test_js_theme_adds_script_tag(self):
-        plug = theme.get_plugin("fur-full")
-        out = theme.inject(self.HTML, plug)
-        self.assertIn("/theme/fur-full/theme.js", out)
+        # 内置主题都不带 theme.js 了；用临时插件目录验证「带 JS 的主题」注入路径。
+        tmp = tempfile.mkdtemp(prefix="theme-js-")
+        old = theme.DATA_DIR
+        try:
+            theme.DATA_DIR = tmp
+            folder = _write_plugin(os.path.join(tmp, "plugins"), "js-theme", {
+                "name": "带脚本的主题", "js": "theme.js",
+            })
+            with open(os.path.join(folder, "theme.js"), "w", encoding="utf-8") as f:
+                f.write("/* js */")
+            theme.list_plugins(refresh=True)
+            plug = theme.get_plugin("js-theme")
+            self.assertIsNotNone(plug)
+            self.assertEqual(plug["js"], "theme.js")
+            out = theme.inject(self.HTML, plug)
+            self.assertIn("/theme/js-theme/theme.js", out)
+            self.assertIn('data-theme="js-theme"', out)
+        finally:
+            theme.DATA_DIR = old
+            theme.list_plugins(refresh=True)
+            shutil.rmtree(tmp, ignore_errors=True)
 
     def test_no_plug_returns_html(self):
         self.assertEqual(theme.inject(self.HTML, None), self.HTML)
@@ -182,8 +207,10 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         data = r.get_json()
         ids = [t["id"] for t in data["themes"]]
-        self.assertIn("fur-restrained", ids)
-        self.assertIn("fur-full", ids)
+        for pid in ("office-light", "fur-restrained",
+                    "poolside", "nightpack", "bloomcat"):
+            self.assertIn(pid, ids)
+        self.assertNotIn("fur-full", ids)
         self.assertEqual(data["active"], "")
 
     def test_remote_without_login_is_rejected(self):
@@ -192,19 +219,26 @@ class ApiTest(unittest.TestCase):
 
     # --- 切换 ---------------------------------------------------------
     def test_select_theme_saves_config(self):
-        r = self.client.post("/api/theme/select", json={"id": "fur-full"},
+        r = self.client.post("/api/theme/select", json={"id": "fur-restrained"},
                              environ_base=LOCAL)
         self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
-        self.assertEqual(app_module.get_config().get("theme"), "fur-full")
-        self.assertEqual(r.get_json()["theme"], "fur-full")
+        self.assertEqual(app_module.get_config().get("theme"), "fur-restrained")
+        self.assertEqual(r.get_json()["theme"], "fur-restrained")
 
     def test_select_unknown_theme_is_400(self):
         r = self.client.post("/api/theme/select", json={"id": "no-such-theme"},
                              environ_base=LOCAL)
         self.assertEqual(r.status_code, 400)
 
+    def test_select_removed_theme_is_400(self):
+        """已删除的内置主题 fur-full 不能再被选中。"""
+        r = self.client.post("/api/theme/select", json={"id": "fur-full"},
+                             environ_base=LOCAL)
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(app_module.get_config().get("theme"), "")
+
     def test_select_empty_resets(self):
-        theme.set_active("fur-full")
+        theme.set_active("fur-restrained")
         r = self.client.post("/api/theme/select", json={"id": ""}, environ_base=LOCAL)
         self.assertEqual(r.status_code, 200)
         self.assertEqual(app_module.get_config().get("theme"), "")
@@ -241,15 +275,19 @@ class ApiTest(unittest.TestCase):
         self.assertIn("text/css", r.headers.get("Content-Type", ""))
 
     def test_login_page_renders_theme_for_anonymous(self):
-        theme.set_active("fur-full")
+        theme.set_active("fur-restrained")
         r = self.client.get("/login", environ_base={"REMOTE_ADDR": "203.0.113.9"})
         html = r.get_data(as_text=True)
-        self.assertIn('data-theme="fur-full"', html)
-        self.assertIn("/theme/fur-full/theme.js", html)
+        self.assertIn('data-theme="fur-restrained"', html)
+        self.assertIn("/theme/fur-restrained.css", html)
 
     def test_unknown_theme_css_is_404(self):
         r = self.client.get("/theme/nope.css")
         self.assertEqual(r.status_code, 404)
+
+    def test_removed_theme_assets_are_404(self):
+        self.assertEqual(self.client.get("/theme/fur-full.css").status_code, 404)
+        self.assertEqual(self.client.get("/theme/fur-full/theme.js").status_code, 404)
 
     def test_traversal_is_blocked(self):
         plug = theme.get_plugin("fur-restrained")

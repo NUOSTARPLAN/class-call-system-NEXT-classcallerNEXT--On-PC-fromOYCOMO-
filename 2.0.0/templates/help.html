@@ -4,157 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>使用手册 · 班级叫号器</title>
-<style>
-  /* ===== 打印/屏幕通用 ===== */
-  :root{
-    --ink:#1d2437; --muted:#5b6577; --brand:#2a5bd7; --brand-soft:#eef3ff;
-    --line:#e3e8f2; --paper:#ffffff; --bg:#eef1f6;
-    --tip:#2a5bd7; --tip-bg:#f2f7ff; --warn:#b45309; --warn-bg:#fff8ec;
-  }
-  *{box-sizing:border-box}
-  html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  body{
-    margin:0;background:var(--bg);color:var(--ink);
-    font:10.5pt/1.75 "Microsoft YaHei","PingFang SC","Hiragino Sans GB",system-ui,sans-serif;
-  }
-  .page{max-width:200mm;margin:0 auto;background:var(--paper);padding:16mm 15mm 20mm;
-        box-shadow:0 10px 40px rgba(20,35,70,.10)}
-  a{color:var(--brand);text-decoration:none}
-  code,kbd{font-family:Consolas,"Courier New",monospace;font-size:.92em;
-           background:#f3f5fa;border:1px solid #e4e9f3;border-radius:4px;padding:.5px 5px}
-  kbd{box-shadow:0 1px 0 #d9e0ee}
-
-  /* ===== 封面 ===== */
-  .cover{min-height:235mm;display:flex;flex-direction:column;justify-content:space-between}
-  .cover .brand{display:flex;align-items:center;gap:12px;font-size:12pt;color:var(--muted)}
-  .cover .mark{width:34px;height:34px;border-radius:10px;background:var(--brand);color:#fff;
-               display:flex;align-items:center;justify-content:center;font-size:17pt;font-weight:700}
-  .cover h1{font-size:34pt;line-height:1.25;margin:18mm 0 4mm;letter-spacing:1px}
-  .cover h1 small{display:block;font-size:16pt;color:var(--brand);font-weight:600;margin-top:4mm;letter-spacing:0}
-  .cover .lead{font-size:12pt;color:var(--muted);max-width:135mm;line-height:1.9}
-  .cover .rule{height:3px;background:linear-gradient(90deg,var(--brand),#7aa2ff 60%,transparent);margin:12mm 0}
-  .cover .meta{display:grid;grid-template-columns:28mm 1fr;gap:3mm 6mm;font-size:10pt;color:var(--muted)}
-  .cover .meta b{color:var(--ink);font-weight:600}
-  .cover .foot{font-size:9pt;color:#98a2b6;border-top:1px solid var(--line);padding-top:5mm}
-
-  /* ===== 目录 ===== */
-  .toc h2{font-size:19pt;margin:0 0 8mm;padding-bottom:3mm;border-bottom:2px solid var(--brand)}
-  .toc ol{list-style:none;margin:0;padding:0;counter-reset:toc}
-  .toc li{counter-increment:toc;display:flex;align-items:baseline;gap:4mm;padding:2.6mm 0;
-          border-bottom:1px dotted #dfe5f0;font-size:11pt}
-  .toc li::before{content:counter(toc);width:7mm;color:var(--brand);font-weight:700}
-  .toc li .sub{margin-left:auto;color:var(--muted);font-size:9pt}
-  .toc li a{flex:1;color:inherit;display:block}
-  .toc li a:hover{color:var(--brand)}
-
-  /* ===== 章节 ===== */
-  section.sec{padding-top:2mm}
-  section.sec + section.sec{border-top:1px solid var(--line);margin-top:7mm;padding-top:5mm}
-  h2{font-size:17pt;line-height:1.4;margin:0 0 4mm;display:flex;align-items:center;gap:3mm}
-  h2 .num{display:inline-flex;align-items:center;justify-content:center;min-width:11mm;height:11mm;
-          border-radius:4mm;background:var(--brand);color:#fff;font-size:13pt;padding:0 2mm}
-  h3{font-size:12.5pt;margin:5.5mm 0 1.6mm;color:#16224a}
-  h3::before{content:"";display:inline-block;width:3px;height:4.6mm;background:var(--brand);
-             border-radius:2px;margin-right:2.5mm;vertical-align:-1px}
-  p{margin:1.7mm 0}
-  .muted{color:var(--muted)}
-  .leadline{font-size:11pt;color:var(--muted);margin:0 0 4mm}
-
-  ul,ol{margin:2mm 0 2mm;padding-left:6mm}
-  li{margin:1.2mm 0}
-  ol.steps{counter-reset:step;list-style:none;padding-left:0}
-  ol.steps>li{counter-increment:step;position:relative;padding-left:9mm;margin:2.4mm 0}
-  ol.steps>li::before{content:counter(step);position:absolute;left:0;top:.2mm;width:6.2mm;height:6.2mm;
-        border-radius:50%;background:var(--brand-soft);color:var(--brand);font-weight:700;font-size:9pt;
-        display:flex;align-items:center;justify-content:center;border:1px solid #cfdcff}
-
-  /* ===== 图 ===== */
-  figure{margin:4mm 0 4.5mm;border:1px solid var(--line);border-radius:5px;overflow:hidden;
-         background:#fbfcff;break-inside:avoid;page-break-inside:avoid}
-  figure img{display:block;width:100%;height:auto}
-  figcaption{font-size:8.8pt;line-height:1.6;color:var(--muted);padding:2mm 3mm;
-             background:#f6f8fc;border-top:1px solid var(--line)}
-  figcaption b{color:var(--ink);font-weight:600}
-  figure.narrow{width:52%;margin-left:auto;margin-right:auto}
-  figure.w92{width:92%;margin-left:auto;margin-right:auto}
-  figure.w84{width:84%;margin-left:auto;margin-right:auto}
-  figure.w82{width:82%;margin-left:auto;margin-right:auto}
-  figure.w78{width:78%;margin-left:auto;margin-right:auto}
-  figure.w72{width:72%;margin-left:auto;margin-right:auto}
-  figure.w88{width:88%;margin-left:auto;margin-right:auto}
-  figure.w93{width:93%;margin-left:auto;margin-right:auto}
-  figure.w62{width:62%;margin-left:auto;margin-right:auto}
-  figure.w55{width:55%;margin-left:auto;margin-right:auto}
-  figure.narrow2{width:72%;margin-left:auto;margin-right:auto}
-
-  /* ===== 提示块 ===== */
-  .box{border-left:3px solid var(--tip);background:var(--tip-bg);border-radius:0 5px 5px 0;
-       padding:2.4mm 3.5mm;margin:3.4mm 0;font-size:10pt;break-inside:avoid;page-break-inside:avoid}
-  .box.warn{border-left-color:var(--warn);background:var(--warn-bg)}
-  .box .t{font-weight:700;display:block;margin-bottom:.6mm}
-  .box.warn .t{color:var(--warn)}
-  .box:not(.warn) .t{color:var(--brand)}
-
-  /* ===== 表格 ===== */
-  table{width:100%;border-collapse:collapse;margin:4mm 0;font-size:9.6pt;break-inside:avoid}
-  th,td{border:1px solid var(--line);padding:1.8mm 2.5mm;text-align:left;vertical-align:top}
-  th{background:#f4f7fd;font-weight:600}
-  td code{white-space:nowrap}
-
-  /* ===== FAQ ===== */
-  .qa{break-inside:avoid;page-break-inside:avoid;margin:0 0 4mm;padding:3mm 3.5mm;
-      border:1px solid var(--line);border-radius:5px;background:#fcfdff}
-  .qa .q{font-weight:700;color:#16224a;margin:0 0 1mm}
-  .qa .q::before{content:"Q";display:inline-flex;align-items:center;justify-content:center;
-      width:5mm;height:5mm;border-radius:50%;background:var(--brand);color:#fff;font-size:8pt;
-      margin-right:2mm;vertical-align:1px}
-  .qa .a{margin:0;color:#3b4557}
-  .qa .a::before{content:"A";display:inline-flex;align-items:center;justify-content:center;
-      width:5mm;height:5mm;border-radius:50%;background:#e8edf8;color:#5b6577;font-size:8pt;
-      margin-right:2mm;vertical-align:1px}
-
-  footer.doc{margin-top:12mm;padding-top:4mm;border-top:1px solid var(--line);
-             font-size:8.6pt;color:#98a2b6;display:flex;justify-content:space-between}
-
-  /* ===== 程序内 /help 页的顶部栏（屏幕与打印都保留返回入口） ===== */
-  .help-top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;
-    background:#fff;border-bottom:1px solid var(--line);padding:9px 16px;
-    font:14px/1.5 "Microsoft YaHei",system-ui,sans-serif;box-shadow:0 2px 10px rgba(20,35,70,.06)}
-  .help-back{display:inline-flex;align-items:center;gap:6px;background:#eef3ff;color:var(--brand);
-    border:1px solid #cfdcff;border-radius:9px;padding:6px 12px;text-decoration:none;font-weight:600}
-  .help-back:hover{background:#e2ebff}
-  .help-title{font-weight:700;color:var(--ink)}
-  .help-tip{margin-left:auto;color:#8b95a9;font-size:12.5px}
-  body{background:#f2f5fb}
-  .page{max-width:960px;margin:0 auto;padding:22px 26px 46px;border-radius:0 0 12px 12px}
-  .cover{min-height:auto;padding-bottom:6mm}
-  .cover h1{font-size:30pt;margin:10mm 0 3mm}
-  @media print{.help-top{position:static;box-shadow:none}.help-tip{display:none}}
-  @media print{
-    body{background:#fff}
-    .page{box-shadow:none;max-width:none;padding:0;margin:0}
-    .cover{min-height:auto;page-break-after:always}
-    .toc{page-break-after:always}
-    p,li{orphans:3;widows:3}
-    h2,h3{break-after:avoid;page-break-after:avoid}
-    a{color:inherit}
-  }
-  @page{size:A4;margin:14mm 13mm 16mm}
-</style>
+<link rel="icon" href="/static/favicon.ico" />
+{% include "_assets.html" %}
+<link rel="stylesheet" href="/static/css/pages/help.css?v=3.0.01">
 </head>
-<body>
-<div class="help-top">
-  <a class="help-back" href="/" title="回到叫号主界面">← 返回主页</a>
-  <span class="help-title">教师使用手册</span>
-  <span class="help-tip">按 Ctrl+P 可打印 / 另存为 PDF</span>
-</div>
+<body class="help-page">
+{% include "_shell.html" %}
+<header class="topbar topbar-sub">
+  <button id="btn-apps" class="btn ghost icon-only" type="button" title="应用列表" aria-label="应用列表"><svg><use href="#ic-apps"/></svg></button>
+  <button class="sub-back" id="sub-back" type="button"><svg><use href="#ic-arrow-left"/></svg>返回主页</button>
+  <span class="sub-title">使用说明</span>
+  <span class="help-tip">教师使用手册 · 按 Ctrl+P 可打印 / 另存为 PDF</span>
+</header>
 
 <div class="page">
 
   <!-- ================= 封面 ================= -->
   <div class="cover">
     <div>
-      <div class="brand"><span class="mark">叫</span><span>班级叫号器 · Class Caller</span></div>
+      <div class="cover-brand"><span class="mark">叫</span><span>班级叫号器 · Class Caller</span></div>
       <h1>教师使用手册
         <small>从开机到叫号，一节课就能学会</small>
       </h1>
@@ -162,10 +30,10 @@
         怎么让手机连上、怎么用插件和主题，以及出问题时先看哪儿。不需要懂代码，照着做就行。</p>
       <div class="rule"></div>
       <div class="meta">
-        <span>适用版本</span><span><b>2.0.37（本机版 / local-port 分支）</b></span>
+        <span>适用版本</span><span><b>3.0.01（本机版）</b></span>
         <span>适用对象</span><span>班主任、任课老师、机房与多媒体管理员</span>
         <span>运行环境</span><span>Windows 10 / 11 电脑一台；手机、平板可选</span>
-        <span>手册版本</span><span>2026 年 12 月 · 第 1 版</span>
+        <span>手册版本</span><span>2026 年 12 月 · 第 3 版（对应 v3.0.01）</span>
       </div>
     </div>
     <div class="foot">
@@ -183,11 +51,11 @@
       <li><a href="#sec3"><span>把学生名单建起来</span></a><span class="sub">手动添加 · 导入 CSV</span></li>
       <li><a href="#sec4"><span>叫号与语音播报</span></a><span class="sub">点名单 · 小键盘 · 备注 · 消息</span></li>
       <li><a href="#sec5"><span>手机、平板怎么连</span></a><span class="sub">同一 Wi-Fi · 地址 · 账号</span></li>
-      <li><a href="#sec6"><span>插件：给叫号器加功能</span></a><span class="sub">开关 · 设置 · 导入 · 市场</span></li>
-      <li><a href="#sec7"><span>课程表悬浮窗</span></a><span class="sub">课表文件 · 桌面小窗 · 主页卡片</span></li>
+      <li><a href="#sec6"><span>插件：给叫号器加功能</span></a><span class="sub">开关 · 设置 · 导入 · 市场 · 热重载</span></li>
+      <li><a href="#sec7"><span>课程表悬浮窗</span></a><span class="sub">课表文件 · 多档案 · 节假日调休 · 配色 · 桌面小窗</span></li>
       <li><a href="#sec8"><span>换个界面主题</span></a><span class="sub">原生样式 · 晨白 · 深色主题</span></li>
       <li><a href="#sec9"><span>备份、恢复与版本回退</span></a><span class="sub">自动备份 · 导出整包 · 回退版本</span></li>
-      <li><a href="#sec10"><span>常见问题（打不开 / 连不上 / 忘记密码）</span></a><span class="sub">10 个高频问题</span></li>
+      <li><a href="#sec10"><span>常见问题（打不开 / 连不上 / 忘记密码）</span></a><span class="sub">12 个高频问题</span></li>
       <li><a href="#sec11"><span>附录：文件在哪儿、常用地址</span></a><span class="sub">目录说明 · 地址速查</span></li>
     </ol>
   </div>
@@ -380,7 +248,7 @@
     <ul>
       <li><b>插件市场</b>：插件页下方列出可一键安装的插件（读取程序自带的 <code>catalog.json</code>），点「安装」即可。</li>
       <li><b>导入插件包</b>：拿到 <code>.zip</code> 插件包时，用页面上的「导入插件包」选择文件。</li>
-      <li>装完如果提示「需重启软件」，关掉程序重新双击启动就生效；插件升级会保留原有设置。</li>
+      <li>装完一般<b>立刻生效</b>（插件会自动热重载，见 6.4）；万一页面提示「需重启软件」，关掉程序重新双击启动就好。插件升级会保留原有设置。</li>
     </ul>
     <figure class="w88">
       <img src="/static/help/12-plugin-market.png" alt="插件市场">
@@ -393,6 +261,28 @@
       插件代码会以本机权限运行。只装从可信来源拿到的插件包，别装来路不明的 <code>.zip</code>。
       插件自己的数据放在 <code>data/plugin_data/插件名/</code>，删插件不会动别的数据。
     </div>
+
+    <h3>6.4 改完插件不用再重启（自动热重载）</h3>
+    <p>以前的规矩是：动了插件代码就得关掉程序再打开。现在<b>文件一保存就自动生效</b>，
+      程序不用重启，正在用的页面也不会中断。</p>
+    <ol class="steps">
+      <li>打开插件管理页（<code>/plugins</code>），先看顶上的按钮是不是 <b>「♻ 自动热重载：开」</b>。
+        如果写的是「关」，点一下就能打开。</li>
+      <li>照平常的方式改插件文件（比如替换 <code>data/plugins/插件名/</code> 里的某个文件），存盘后什么都不用做。
+        插件里的页面、按钮、主页卡片、样式都会跟着换新的。</li>
+      <li>大约 <b>2 秒</b>后，卡片上的「已加载」会重新亮一次，说明新的代码已经用上了。</li>
+      <li>不想等：点这张卡片上的 <b>「♻ 热重载」</b>，马上重载，屏幕上会提示「已热重载 xxx（不用重启程序）」。</li>
+    </ol>
+    <div class="box warn">
+      <span class="t">⚠ 代码写错了怎么办</span>
+      重载会失败：卡片上出现红色报错，但<b>旧版本还在正常用</b>（其它插件也照常工作）。
+      点卡片上的 <b>「📄 日志」</b>看最后一行写的是什么错，把文件改对再保存一次，它会自动重试。
+    </div>
+    <div class="box">
+      <span class="t">💡 给机房管理员</span>
+      自动热重载默认开着，点顶部「♻ 自动热重载：开 / 关」可以临时关掉；关掉之后手动点「♻ 热重载」照样能用。
+      一般只在两种情况下才需要关：几位老师同时改同一份插件，或者插件目录放在网络盘上被反复扫描。
+    </div>
   </section>
 
   <!-- ================= 7 ================= -->
@@ -401,7 +291,8 @@
     <p class="leadline">上课看时间不用切窗口：桌面右上角一个小窗，写着「第几节 / 还有几分钟下课」。</p>
 
     <h3>7.1 先把课表填进去</h3>
-    <p>课表是程序目录里的 <code>data/schedule.json</code>，用记事本按下面的格式改就行（改完保存，1 秒内自动重载）：</p>
+    <p>课表默认就是程序目录里的 <code>data/schedule.json</code>，用记事本按下面的格式改就行（改完保存，1 秒内自动重载）。
+      一个班、一个学期各存一份的做法见 7.3，节假日和调休见 7.4。</p>
     <table>
       <tr><th style="width:30mm">字段</th><th>含义</th></tr>
       <tr><td><code>term.start</code></td><td>学期第一周的任意一天（用来算「第几周」），例如 <code>2026-09-07</code></td></tr>
@@ -410,6 +301,11 @@
         <code>weeks</code>（如 <code>"1-16"</code>、<code>"1-16单"</code>）</td></tr>
       <tr><td><code>exceptions</code></td><td>临时停课 / 调课，如 <code>{"date":"2026-12-01","off":true,"note":"校运会"}</code></td></tr>
     </table>
+    <div class="box">
+      <span class="t">💡 不想手动改文件也行</span>
+      课程表页（<code>/x/coursetable/</code>）里能直接管档案、编节假日、换配色，不用碰记事本——
+      下面 7.3 到 7.5 就是这三块。两种方式改的是同一份文件，互相都认。
+    </div>
 
     <h3>7.2 打开与使用</h3>
     <figure class="w88">
@@ -427,6 +323,59 @@
       <span class="t">💡 不想看到农历？</span>
       插件「课程表悬浮窗 → 设置」里可以关掉「显示农历 / 节气」，也能关掉主页那张卡片。
     </div>
+
+    <h3>7.3 一个班 / 一个学期一份课程表（课程表档案）</h3>
+    <p>教两个班、或者下学期要换课表，不用再互相覆盖同一个文件：课程表页（<code>/x/coursetable/</code>）中间的
+      <b>「课程表档案」</b>一块，一个档案 = 一份课程表，随时切换。</p>
+    <ol class="steps">
+      <li>从下拉框里选一份档案，点 <b>「切换」</b>。页面、主页卡片、桌面小窗会一起换成这份课表，
+        几秒后页面自动刷新。</li>
+      <li>要新的一份：在右边输入框填个名字（如 <code>高一3班</code>，中文、字母、数字都可以，最多 32 个字），
+        点 <b>「＋ 新建副本」</b>。它会把下拉框里选中的那份课表复制过来，你怎么改都不会动到原来那份。</li>
+      <li>不要了：先切到 / 选中那份档案，点 <b>「🗑 删除当前档案」</b>，确认即可。
+        只删这份课程表文件，不动名单、记录、设置；如果删的是正在用的，会自动回到默认档案。</li>
+    </ol>
+    <div class="box">
+      <span class="t">💡 文件都在哪儿</span>
+      <b>默认档案</b>就是原来的 <code>data/schedule.json</code>（删不掉，也不用删）；
+      其它档案放在 <code>data/schedules/</code> 里，一个档案一个文件，比如 <code>高一3班.json</code>。
+      用记事本直接改这些文件也行，保存后课程表页和悬浮窗会自动认。
+    </div>
+
+    <h3>7.4 节假日与调休（放假、调课一次填清楚）</h3>
+    <p>页面最下面的 <b>「节假日与调休」</b> 块里是一个可以直接编辑的 JSON 文本，存的是 <code>data/calendar.json</code>。
+      改完点 <b>「💾 保存节假日规则」</b>，页面、主页卡片、桌面小窗立刻按新规则算——放假那天不再显示有课，
+      调休那天按调过去那天的课表上。旁边还会写着「今天的状态」（正常上课日 / 某个节日）。</p>
+    <table>
+      <tr><th style="width:30mm">项目</th><th>怎么写（照抄改数字就行）</th></tr>
+      <tr><td><code>holidays</code></td><td>具体哪天放假；<code>days</code> 是连着放几天。
+        例：<code>{"date":"2026-10-01","name":"国庆节","days":7}</code>（从 10 月 1 日起放 7 天）</td></tr>
+      <tr><td><code>makeups</code></td><td>调休<b>要上课</b>的那天，按周几的课表上；<code>follow</code> 是星期几（1=周一 … 7=周日）。
+        例：<code>{"date":"2026-10-10","name":"国庆调休","follow":4}</code>（10 月 10 日按周四上课）</td></tr>
+      <tr><td><code>rules</code></td><td>每年都一样的假，写一次以后年年有效。<b>公历</b>写 <code>month</code> + <code>day</code>；
+        <b>节气</b>写 <code>term</code>（如 <code>清明</code>）；<b>农历</b>写 <code>lunar</code>（月, 日）。
+        例：<code>{"name":"元旦","month":1,"day":1,"days":1}</code>、
+        <code>{"name":"中秋节","lunar":[8,15],"days":1}</code></td></tr>
+    </table>
+    <div class="box">
+      <span class="t">💡 别怕这个框，它有现成的样子</span>
+      第一次打开时框里已经填好一份示例（国庆、调休、元旦、劳动节、清明、中秋），照着改日期和名字就行。
+      注意每行末尾的逗号、双引号要成对；<b>保存时提示 JSON 格式错误</b>说明少了一个逗号或引号，改回来再保存。
+      实在改乱了：把 <code>data/calendar.json</code> 删掉，再打开课程表页，它会重新给你一份示例。
+    </div>
+
+    <h3>7.5 课程表界面配色</h3>
+    <p>课程表默认跟主程序主题一致；想让它单独一套颜色，去 <b>「插件 → 课程表悬浮窗 → ⚙ 设置 → 界面配色」</b>里选：</p>
+    <ul>
+      <li><b>跟随主程序</b>（默认）：主程序换主题，课程表跟着换，最省事。</li>
+      <li><b>浅色 / 深色</b>：两套现成预设。教室投影选「浅色」，晚自习、关灯讲解选「深色」。</li>
+      <li><b>自定义</b>：选它以后，下面 7 个颜色才会生效——背景、文字、次要文字、主色、分隔线、卡片底、光晕。
+        每项填一个颜色代码（如 <code>#ffffff</code>）或点色块挑颜色，改完点保存即可。</li>
+    </ul>
+    <div class="box">
+      <span class="t">💡 配色只影响课程表</span>
+      页面、主页那张卡片和桌面小窗会用同一套颜色；主程序其它页面不受影响，想全部换还是用第 8 章的「界面主题」。
+    </div>
   </section>
 
   <!-- ================= 8 ================= -->
@@ -435,8 +384,8 @@
     <p class="leadline">主题只改配色，不改功能；投影用浅色，关灯用深色，随时能换回来。</p>
     <figure>
       <img src="/static/help/07-theme.png" alt="界面主题">
-      <figcaption><b>图 11</b>　「设置 → 个性化 → 界面主题」。第一张是 <b>原生样式</b>（程序默认配色），后面 6 套是随程序附带或自己导入的主题：
-        <b>晨白 · Office Light</b>（浅色办公风，投影首选）、夜绒、奶油兽人、泳池、夜行、花间。
+      <figcaption><b>图 11</b>　「设置 → 个性化 → 界面主题」。第一张是 <b>原生样式</b>（程序默认配色），后面 7 套是随程序附带或自己导入的主题：
+        <b>晨白 · Office Light</b>（浅色办公风，投影首选）、夜绒、泳池、夜行、花间、<b>朱砂 · Cinnabar</b>（浅色红色系）、<b>夜玫 · Midnight Rose</b>（黑底粉色系）。
         点卡片立刻生效，正在使用的那张会显示「使用中」。</figcaption>
     </figure>
     <ul>
@@ -525,6 +474,16 @@
       <p class="a">点「设置 → 个性化 → 界面主题 → 原生样式」即可恢复默认。
         投影环境建议「晨白」，深色主题在明亮教室里对比度会不够。</p></div>
 
+    <div class="qa"><p class="q">改了插件代码，还要重启软件吗</p>
+      <p class="a">不用了。保存后大约 2 秒自动重载；想立刻生效就点这张卡片上的「♻ 热重载」。
+        如果卡片冒出红色报错，说明新代码有错——旧版本仍在正常用，点「📄 日志」看原因，
+        改好再存一次会自动重试。</p></div>
+
+    <div class="qa"><p class="q">今天放假，课程表还显示有课</p>
+      <p class="a">说明还没填节假日。打开课程表页 <code>/x/coursetable/</code>，在最下面「节假日与调休」里加上
+        放假的日期（<code>holidays</code>）和调休上课的日期（<code>makeups</code>），点「💾 保存节假日规则」即可；
+        每年固定放假的可以写进 <code>rules</code>，以后不用再填。</p></div>
+
     <div class="qa"><p class="q">想把整套东西交给下一位老师</p>
       <p class="a">「导出整包」→ 把 zip 和程序目录一起拷走；对方解压后把 <code>data/</code> 放进去，
         双击 <code>start.bat</code> 就能用，账号密码保持不变。</p></div>
@@ -545,7 +504,9 @@
       <tr><td><code>data\roster.json</code></td><td>学生名单</td><td>删了名单就空了</td></tr>
       <tr><td><code>data\calls.json</code></td><td>叫号记录</td><td>删了历史记录就没了</td></tr>
       <tr><td><code>data\backups\</code></td><td>自动 / 手动备份（保留最近 3 份）</td><td>可删旧的</td></tr>
-      <tr><td><code>data\schedule.json</code></td><td>课程表（课程表插件用）</td><td>删了悬浮窗没课表</td></tr>
+      <tr><td><code>data\schedule.json</code></td><td>课程表（<b>默认档案</b>，课程表插件用）</td><td>删了悬浮窗没课表</td></tr>
+      <tr><td><code>data\schedules\</code></td><td>课程表的其它档案，一个档案一个文件（如 <code>高一3班.json</code>）</td><td>可删不用的</td></tr>
+      <tr><td><code>data\calendar.json</code></td><td>节假日与调休规则（在课程表页里编辑、保存）</td><td>删了回到「正常上课日」</td></tr>
       <tr><td><code>docs\</code></td><td>说明文档：教师手册、环境与设备限制等</td><td>可删（不影响运行）</td></tr>
     </table>
 
@@ -554,7 +515,8 @@
       <tr><th style="width:44mm">地址</th><th>用途</th></tr>
       <tr><td><code>/</code></td><td>叫号主界面</td></tr>
       <tr><td><code>/roster</code></td><td>名条管理</td></tr>
-      <tr><td><code>/plugins</code></td><td>插件管理</td></tr>
+      <tr><td><code>/plugins</code></td><td>插件管理（含「♻ 自动热重载」开关）</td></tr>
+      <tr><td><code>/x/coursetable/</code></td><td>课程表页（档案切换、节假日调休、配色）</td></tr>
       <tr><td><code>/settings/personal</code></td><td>设置 · 个性化（叫号语、主题）</td></tr>
       <tr><td><code>/settings/network</code></td><td>设置 · 内网服务（主机名、端口）</td></tr>
       <tr><td><code>/settings/control</code></td><td>设置 · 监控和远控（含备份与回退）</td></tr>
@@ -574,7 +536,7 @@
   </section>
 
   <footer class="doc">
-    <span>班级叫号器 · 教师使用手册 · 适用 2.0.37</span>
+    <span>班级叫号器 · 教师使用手册 · 适用 3.0.01</span>
     <span>2026-12 · 图文版 · 在程序内可通过 /help 打开</span>
   </footer>
 </div>

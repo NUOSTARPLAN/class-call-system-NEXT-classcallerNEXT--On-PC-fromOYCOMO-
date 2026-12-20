@@ -90,7 +90,7 @@ def make_zip():
         os.remove(zp)
     t0 = time.time()
     n = 0
-    with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+    with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:   # v3.0.01: level 9 keeps installer < 100 MiB
         for dirpath, dirnames, filenames in os.walk(PAY):
             dirnames.sort()
             rel_dir = os.path.relpath(dirpath, PAY).replace(os.sep, "/")

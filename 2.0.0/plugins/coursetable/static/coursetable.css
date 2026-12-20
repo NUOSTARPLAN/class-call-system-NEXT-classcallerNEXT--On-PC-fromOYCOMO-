@@ -1,5 +1,9 @@
 /* 课程表悬浮窗插件样式：所有类都以 ccp-ct- 开头，避免和主程序/别的插件冲突
-   颜色一律走主程序的 CSS 变量，换主题时自动跟着变。 */
+   颜色一律走主程序的 CSS tokens（2.0.0/static/css/tokens.css），换主题时自动跟着变；
+   不再引用旧版 --row / --accent / --line，也不写死 Hex。
+
+   本文件会被插件系统注入到所有页面（主页卡片也用），所以只写 ccp-ct- 前缀的类；
+   独立页需要的 .panel-head / .admin-table 等骨架样式全部限定在 body.plugin-page 下。 */
 
 /* ---------- 主页卡片 & 页面状态块（共用一套排版） ---------- */
 .ccp-ct {
@@ -20,19 +24,19 @@
   font-size: 12.5px;
   font-weight: 600;
   letter-spacing: .04em;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   text-transform: uppercase;
 }
 
-.ccp-ct--in_class .ccp-ct-state { color: var(--primary, #2563eb); }
+.ccp-ct--in_class .ccp-ct-state { color: var(--primary); }
 .ccp-ct--break .ccp-ct-state,
-.ccp-ct--before_school .ccp-ct-state { color: #b45309; }
+.ccp-ct--before_school .ccp-ct-state { color: color-mix(in srgb, var(--warn) 72%, var(--text)); }
 .ccp-ct--after_school .ccp-ct-state,
-.ccp-ct--no_course .ccp-ct-state { color: var(--muted, #64748b); }
+.ccp-ct--no_course .ccp-ct-state { color: var(--muted); }
 
 .ccp-ct-week {
   font-size: 12.5px;
-  color: var(--muted, #64748b);
+  color: var(--muted);
 }
 
 .ccp-ct-title {
@@ -54,13 +58,13 @@
 .ccp-ct-remain strong {
   font-size: 22px;
   font-weight: 700;
-  color: var(--primary, #2563eb);
+  color: var(--primary);
   font-variant-numeric: tabular-nums;   /* 数字等宽，倒计时不跳 */
 }
 
 .ccp-ct-right {
   font-size: 12.5px;
-  color: var(--muted, #64748b);
+  color: var(--muted);
 }
 
 /* 进度条：外层浅底、内层主色，宽度由模板写成 style="width: NN%" */
@@ -68,7 +72,7 @@
   position: relative;
   height: 8px;
   border-radius: 999px;
-  background: var(--row, #f1f5f9);
+  background: var(--surface-3);
   overflow: hidden;
 }
 
@@ -76,7 +80,7 @@
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: var(--primary, #2563eb);
+  background: var(--primary);
   transition: width .4s ease;
 }
 
@@ -90,8 +94,8 @@
   flex-direction: column;
   gap: 10px;
   padding: 16px;
-  border-radius: 12px;
-  background: var(--row, #f8fafc);
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
 }
 
 .ccp-ct-actions {
@@ -102,54 +106,114 @@
 }
 
 .ccp-ct-table .ccp-ct-time {
-  font-family: Consolas, "Microsoft YaHei UI", monospace;
+  font-family: var(--font-mono);
   white-space: nowrap;
-  color: var(--muted, #64748b);
+  color: var(--muted);
 }
 
 .ccp-ct-table tr.ccp-ct-now td {
   font-weight: 600;
-  background: var(--row, #f8fafc);
+  background: var(--primary-soft);
+  color: var(--primary-soft-text);
 }
 
-.ccp-ct-table tr.ccp-ct-past td { color: var(--muted, #64748b); }
+.ccp-ct-table tr.ccp-ct-past td { color: var(--muted); }
 
-/* 页面右上角的小提示气泡（和随机点名的 toast 同一个套路） */
+/* 页面右下角的小提示气泡（和随机点名的 toast 同一个套路） */
 .ccp-ct-toast {
   position: fixed;
   left: 50%;
   bottom: 28px;
   transform: translateX(-50%);
-  background: rgba(15, 23, 42, .92);
-  color: #fff;
+  background: var(--toast-bg);
+  color: var(--toast-text);
   padding: 10px 16px;
-  border-radius: 10px;
+  border-radius: var(--r-md);
   font-size: 14px;
-  z-index: 9999;
+  z-index: var(--z-toast);
   pointer-events: none;
   opacity: 0;
   transition: opacity .18s ease;
+  max-width: min(92vw, 520px);
+  text-align: center;
+  box-shadow: var(--shadow);
 }
 
 .ccp-ct-toast.show { opacity: 1; }
 
 /* 多档案 / 节假日 / 配色 */
 .ccp-ct-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.ccp-ct-select, .ccp-ct-input {
-  padding: 8px 10px; border-radius: 8px; border: 1px solid #d7dee9;
-  background: #fff; color: #16213a; font-size: 14px;
-}
-.ccp-ct-input { min-width: 200px; }
+
+/* 组件层（components.css）已统一给 select / input / textarea 上色与描边；
+   这里只把「档案」这一行的宽度分配收回来，免得整行被 100% 宽的控件占满。 */
+.ccp-ct-row .ccp-ct-select { width: auto; flex: 0 1 220px; min-width: 150px; max-width: 100%; }
+.ccp-ct-row .ccp-ct-input { width: auto; flex: 1 1 200px; min-width: 160px; max-width: 320px; }
+
 .ccp-ct-textarea {
-  width: 100%; box-sizing: border-box; font-family: Consolas, "Courier New", monospace;
-  font-size: 13px; line-height: 1.5; padding: 10px; border-radius: 10px;
-  border: 1px solid #d7dee9; background: #fbfcfe; color: #16213a; resize: vertical;
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 10px 12px;
 }
+
+.plugin-page .hint b { color: var(--text-2); }
 .ccp-ct-palette { display: flex; gap: 12px; flex-wrap: wrap; }
 .ccp-ct-swatch {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 88px; height: 48px; border-radius: 10px; border: 1px solid;
+  width: 88px; height: 48px; border-radius: var(--r-md); border: 1px solid;
   font-size: 12px; font-weight: 600;
+}
+
+/* ---------- 插件独立页（body.plugin-page）的共用骨架 ----------
+   新设计系统把 .panel-head / .admin-table 留在 pages/index.css 与 pages/admin.css，
+   插件页不加载那两个页面 CSS，这里按 tokens 补一份等价规则；
+   全部限定在 body.plugin-page 下，不会影响主程序页面。 */
+body.plugin-page .panel-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; margin-bottom: 12px; flex-wrap: wrap;
+}
+body.plugin-page .panel-head h2 {
+  font-size: 18px; display: flex; align-items: center; gap: 8px;
+  flex-wrap: wrap; white-space: normal;
+}
+body.plugin-page .panel-head .hint { margin: 0; }
+
+body.plugin-page .admin-table-wrap {
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  overflow: auto;
+  max-height: 52vh;
+}
+body.plugin-page .admin-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+body.plugin-page .admin-table th,
+body.plugin-page .admin-table td {
+  padding: 9px 12px; border-bottom: 1px solid var(--border);
+  text-align: left; vertical-align: middle;
+}
+body.plugin-page .admin-table th {
+  background: var(--table-head-bg); position: sticky; top: 0; z-index: 1;
+  font-weight: 600; color: var(--table-head-text); white-space: nowrap;
+}
+body.plugin-page .admin-table tr:last-child td { border-bottom: none; }
+body.plugin-page .admin-table tbody tr:hover { background: var(--table-row-hover); }
+
+@media (max-width: 720px) {
+  body.plugin-page .admin-table-wrap { border: none; background: transparent; max-height: none; }
+  body.plugin-page .admin-table,
+  body.plugin-page .admin-table tbody,
+  body.plugin-page .admin-table tr,
+  body.plugin-page .admin-table td { display: block; width: 100%; }
+  body.plugin-page .admin-table thead { display: none; }
+  body.plugin-page .admin-table tr {
+    border: 1px solid var(--border); border-radius: var(--r-lg);
+    padding: 10px 12px; margin-bottom: 8px; background: var(--card);
+  }
+  body.plugin-page .admin-table td { border: none; padding: 3px 0; }
+  body.plugin-page .admin-table td:empty { display: none; }
+  /* 卡片模式下「现在」这一行整行高亮，而不是每个单元格各自一块底色 */
+  body.plugin-page .ccp-ct-table tr.ccp-ct-now { background: var(--primary-soft); }
+  body.plugin-page .ccp-ct-table tr.ccp-ct-now td { background: transparent; }
 }
 
 @media (max-width: 640px) {

@@ -1,0 +1,205 @@
+/* ==========================================================================
+   班级叫号器 · 设计令牌 Design Tokens（v3.0.01 UI 重构）
+   --------------------------------------------------------------------------
+   这一份文件是**唯一**的颜色 / 字体 / 尺寸来源。规则只有两条：
+
+   1. components.css / layout.css / pages/*.css 里**不许写死颜色**，一律 var(--…)。
+   2. 主题（plugins/<id>/theme.css）在 `html[data-theme="<id>"] { … }` 里
+      覆盖下面的令牌；需要的项目可以只覆盖核心色板，其余用默认派生值。
+
+   核心色板沿用 v2.x 的 10 个老名字（--primary/--bg/--card/--text/--muted/
+   --border/--danger/--primary-dark/--radius/--shadow），所以旧主题即使一个字
+   都不改，也能先把新组件「大致染上主题色」。新加的语义色都有中性的默认值，
+   主题逐条补齐就能做到和旧版像素级一致。
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* ---------------------------------------------------------------------
+     1) 核心色板（主题优先覆盖这一段）
+     --------------------------------------------------------------------- */
+  --primary: #2563eb;
+  --primary-dark: #1d4ed8;
+  --danger: #dc2626;
+  --bg: #f1f5f9;
+  --card: #ffffff;
+  --text: #0f172a;
+  --muted: #5c6c82;                  /* v3 对比度：原 #64748b 在 --bg 上 4.34，现 4.89 */
+  --border: #e2e8f0;
+  --radius: 14px;
+  --shadow: 0 4px 18px rgba(15, 23, 42, .08);
+
+  /* ---------------------------------------------------------------------
+     2) 语义色：文字
+     --------------------------------------------------------------------- */
+  --on-primary: #ffffff;              /* 主色（蓝底）上的文字 */
+  --text-strong: #0f172a;             /* 标题 */
+  --text-2: #334155;                  /* 表单标签、记录正文 */
+  --text-3: #475569;                  /* 更弱一档的说明 */
+  --placeholder: #94a3b8;             /* 输入框占位符 */
+  --link: var(--primary);
+
+  /* ---------------------------------------------------------------------
+     3) 语义色：面与线
+     --------------------------------------------------------------------- */
+  --surface-2: #f8fafc;               /* 卡内浅底：输入框、表头、代码块 */
+  --surface-3: #e2e8f0;               /* 次级按钮、悬停底 */
+  --surface-3-hover: #d7dde5;
+  --input-bg: #ffffff;
+  --input-border: var(--border);
+  --input-placeholder: var(--placeholder);
+  --table-head-bg: var(--surface-2);
+  --table-row-hover: var(--surface-2);
+  --code-bg: rgba(100, 116, 139, .14);
+  --modal-bg: #ffffff;                 /* 弹窗底色（可与 --card 不同） */
+  --modal-border: var(--border);
+  --card-inset: #ffffff;               /* 设置页内嵌卡 */
+  --card-inset-border: var(--border);
+  --table-head-text: var(--text-2);
+  --selection-bg: rgba(37, 99, 235, .22);
+  --selection-text: inherit;
+  --overlay: rgba(15, 23, 42, .45);            /* 弹窗遮罩 */
+  --overlay-strong: rgba(15, 23, 42, .55);     /* 更新锁屏遮罩 */
+  --drawer-mask: rgba(12, 20, 40, .38);
+
+  /* ---------------------------------------------------------------------
+     4) 语义色：状态
+     --------------------------------------------------------------------- */
+  --primary-soft: #eff6ff;            /* 主色浅底（提示条/选中项） */
+  --primary-soft-text: #1e40af;
+  --primary-soft-border: #bfdbfe;
+  --primary-ring: #2563eb;            /* 键盘焦点环（≥3:1 非文字对比） */
+  --primary-glow: rgba(37, 99, 235, .16);      /* 输入聚焦光晕 */
+  --accent-bright: #38bdf8;           /* 进度条渐变亮端 / 登录页渐变 */
+
+  --danger-soft: #fee2e2;
+  --danger-soft-text: #b91c1c;
+  --danger-border: #fecaca;
+  --danger-fade: #fef2f2;             /* 更淡的危险底（小键盘功能键） */
+
+  --success: #16a34a;
+  --success-soft: #f0fdf4;
+  --success-text: #15803d;
+  --success-border: #bbf7d0;
+
+  --warn: #d97706;
+  --warn-soft: #fffbeb;
+  --warn-text: #a16207;
+  --warn-border: #fde68a;
+
+  --flash: #fef9c3;                   /* 叫号横幅闪一下的底色 */
+
+  /* ---------------------------------------------------------------------
+     5) 语义色：媒体 / 浮层
+     --------------------------------------------------------------------- */
+  --toast-bg: #0f172a;
+  --toast-text: #ffffff;
+  --media-bg: #0f172a;                /* 监控/远控的黑底 */
+  --media-text: #94a3b8;              /* 黑底上的占位字 */
+  --video-black: #000000;
+  --scrollbar: #cbd5e1;
+  --scrollbar-hover: #94a3b8;
+
+  /* ---------------------------------------------------------------------
+     6) 顶栏（布局组件，主题可整套换掉）
+     --------------------------------------------------------------------- */
+  --topbar-bg: linear-gradient(120deg, #1e3a8a, #2563eb);
+  --topbar-text: #ffffff;
+  --topbar-muted: rgba(255, 255, 255, .85);
+  --topbar-border: transparent;
+  --topbar-shadow: 0 4px 18px rgba(15, 23, 42, .08);
+  --brand-icon-bg: #ffffff;                    /* 顶栏品牌小图标的底 */
+  --topbar-btn-bg: rgba(0, 0, 0, .14);        /* 压暗一点：白字 ≥ 4.5:1（原 .18 白只有 4.0） */
+  --topbar-btn-text: #ffffff;
+  --topbar-btn-border: transparent;
+  --topbar-btn-hover-bg: rgba(0, 0, 0, .24);
+  --topbar-input-bg: #ffffff;
+  --topbar-input-text: var(--text);
+
+  /* ---------------------------------------------------------------------
+     7) 抽屉（左侧应用列表）
+     --------------------------------------------------------------------- */
+  --drawer-bg: #ffffff;
+  --drawer-text: #1d2437;
+  --drawer-muted: var(--muted);       /* v3：原 #8b96ad 在抽屉白底仅 2.97，跟随 --muted */
+  --drawer-border: #eef2f9;
+  --drawer-hover: #f2f6ff;
+  --drawer-active-bg: #e8f0ff;
+  --drawer-active-text: #2a5bd7;
+  --drawer-active-icon: #1b47b8;
+  --drawer-icon: #2a5bd7;
+  --drawer-shadow: 6px 0 24px rgba(16, 28, 60, .16);
+  --edge-tab-bg: #dbe6ff;
+  --edge-tab-hover: #c7d8ff;
+  --edge-tab-text: #2a5bd7;
+
+  /* ---------------------------------------------------------------------
+     8) 字体与字号
+     --------------------------------------------------------------------- */
+  --font-sans: "Microsoft YaHei", "PingFang SC", "Segoe UI", system-ui, sans-serif;
+  --font-mono: Consolas, "Cascadia Mono", Menlo, monospace;
+
+  --fs-2xs: 11px;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-lg: 15px;
+  --fs-xl: 16px;
+  --fs-2xl: 18px;
+  --fs-3xl: 20px;
+  --fs-4xl: 24px;
+  --fs-5xl: 30px;
+  --fs-6xl: 32px;
+
+  /* ---------------------------------------------------------------------
+     9) 间距 / 圆角
+     --------------------------------------------------------------------- */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-10: 40px;
+  --sp-12: 48px;
+
+  --r-sm: 8px;
+  --r-md: 10px;
+  --r-lg: 12px;
+  --r-xl: 14px;
+  --r-pill: 999px;
+
+  /* ---------------------------------------------------------------------
+     9b) 登录页 / 首次设置（独立整页背景）
+     --------------------------------------------------------------------- */
+  --entry-gradient: linear-gradient(160deg, #e0f2fe 0%, #a7f3d0 60%, #bbf7d0 100%);
+  --login-gradient: linear-gradient(160deg, #1e3a8a 0%, #2563eb 45%, #38bdf8 100%);
+  --login-body-bg: #1e3a8a;
+
+  /* ---------------------------------------------------------------------
+     10) 层级 / 动效 / 布局
+     --------------------------------------------------------------------- */
+  --z-topbar: 20;
+  --z-modal: 50;
+  --z-edge-hot: 59;
+  --z-edge-tab: 58;
+  --z-drawer-mask: 60;
+  --z-drawer: 61;
+  --z-toast: 100;
+  --z-busy: 9998;
+
+  --dur-fast: .12s;
+  --dur: .18s;
+  --dur-slow: .26s;
+  --ease: cubic-bezier(.22, .8, .3, 1);
+
+  --topbar-h: 48px;
+  --drawer-w: 270px;
+  --layout-max: 1280px;
+  --page-max: 1080px;
+  --wrap-max: 880px;
+
+  /* 响应式断点（media query 里不能 var()，这里仅作文档；改断点请全局搜 1024px） */
+}

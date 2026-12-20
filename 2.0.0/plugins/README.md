@@ -118,11 +118,12 @@ html[data-theme="我的主题"] body { background: #fff; }
 | id | 名字 | 风格 |
 |---|---|---|
 | `office-light` | 晨白 · Office Light | 浅色办公风：白卡片 + 浅灰蓝底 + 单一蓝色主色，无纹理无兽耳，正式场合/投影首选 |
-| `fur-restrained` | 夜绒 · Midnight Plush | 克制版 furry：深色玻璃 + 暖琥珀主色 + 毛绒渐变与爪印点缀 |
-| `fur-full` | 奶油兽人 · Cream Furry | 重度 furry：奶油底 + 糖果渐变顶栏 + 看板猫水印，点按钮溅爪印（带 `theme.js`） |
+| `fur-restrained` | 夜绒 · Midnight Plush | 深色玻璃拟态 + 暖琥珀主色 + 毛绒渐变与爪印点缀，长时间投影也耐看 |
 | `poolside` | 泳池 · Poolside | 深海蓝：水下泳池插画背景 + 青蓝玻璃卡片，背景固定不滚动 |
 | `nightpack` | 夜行 · Night Pack | 暖调夜景插画背景 + 琥珀暗色玻璃卡片 |
 | `bloomcat` | 花间 · Bloom Cat | 明亮花猫插画背景 + 白玻璃卡片 + 蓝色主色 + 珊瑚点缀 |
+| `cinnabar` | 朱砂 · Cinnabar | 浅色红色系：暖白宣纸底 + 笺纸白卡 + 朱砂红主色 + 深朱金线顶栏，课堂投影明亮庄重 |
+| `midnight-rose` | 夜玫 · Midnight Rose | 深色黑底粉色系：近黑丝绒底 + 玫瑰粉主色 + 细碎微光花瓣，夜间投影从容 |
 
 抄一份改颜色是最快的上手方式。
 
@@ -495,8 +496,7 @@ random-picker-1.0.0.zip
 | 目录 | 类型 | 是什么 |
 |---|---|---|
 | `office-light/` | 主题 | 晨白 · Office Light，浅色办公风 |
-| `fur-restrained/` | 主题 | 夜绒 · Midnight Plush，深色玻璃 + 暖琥珀 |
-| `fur-full/` | 主题 | 奶油兽人 · Cream Furry，奶油底 + 糖果渐变（带 JS 特效） |
+| `fur-restrained/` | 主题 | 夜绒 · Midnight Plush，深色玻璃拟态 + 暖琥珀主色 |
 | `poolside/` | 主题 | 泳池 · Poolside，深海蓝插画背景 |
 | `nightpack/` | 主题 | 夜行 · Night Pack，夜景插画 + 琥珀暗色 |
 | `bloomcat/` | 主题 | 花间 · Bloom Cat，明亮花猫插画背景 |
@@ -507,7 +507,7 @@ random-picker-1.0.0.zip
 | `coursetable/` | 功能 | 📅 课程表悬浮窗：主页卡片显示「本节剩余 / 课间倒计时」，插件页面看今日课表，一键拉起桌面悬浮窗（tkinter 子进程，不阻塞 Flask）；农历节气可关（`ui:inject` + 子进程的例子） |
 | `webhook-notify/` | 功能 | 📮 叫号推送：把叫号结果 POST 到企业微信/钉钉/飞书机器人或任意 HTTP JSON 接口（`net` 权限示例） |
 
-共 **6 个主题 + 6 个功能插件**。
+共 **5 个主题 + 6 个功能插件**。
 
 另有 `catalog/` 目录，放**插件市场里的示例包**：既有源码目录
 （`catalog/bell-schedule/` 作息时间表、`catalog/daily-quote/` 每日一句），也有打好的

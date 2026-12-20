@@ -1,0 +1,218 @@
+/* ==========================================================================
+   首页（叫号主界面）页面样式
+   ---------------------------------------------------------------------------
+   组件（按钮/面板/徽标/弹窗/表单）在 components.css，这里只放首页自己的东西：
+   叫号横幅、学号小键盘、学生名单、叫号记录、全屏叫号模式。
+   ========================================================================== */
+
+/* 顶栏品牌（首页）：绝对居中，白色粗体字 */
+.topbar .brand {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.topbar .brand .brand-icon { width: 26px; height: 26px; border-radius: 7px; object-fit: contain; flex: none; }
+.topbar .brand .appname { font-weight: 600; font-size: 15.5px; letter-spacing: .5px; color: var(--topbar-text); }
+
+/* ---------- 叫号面板 ---------- */
+.call-meta { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; color: var(--muted); font-size: 14px; }
+.call-meta b { font-size: 20px; color: var(--primary); }
+.dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.dot.ok { background: var(--success); }
+.dot.err { background: var(--danger); }
+
+.banner {
+  background: var(--primary-soft);
+  border: 1px solid var(--primary-soft-border);
+  color: var(--primary-soft-text);
+  border-radius: var(--r-lg);
+  padding: 14px 16px;
+  font-size: 19px;
+  line-height: 1.5;
+  min-height: 58px;
+  margin-bottom: 14px;
+  word-break: break-all;
+}
+.banner.flash { animation: flash .8s ease; }
+@keyframes flash { 0% { background: var(--flash); } 100% { background: var(--primary-soft); } }
+
+.selected-line {
+  display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px;
+  font-size: 20px; flex-wrap: wrap;
+}
+.sel-label { color: var(--muted); font-size: 14px; }
+.sel-number { font-weight: 700; color: var(--primary); font-size: 30px; }
+.sel-name { font-weight: 600; font-size: 24px; }
+
+.call-controls { display: flex; gap: 20px; flex-wrap: wrap; }
+.numpad-wrap { flex: 1; min-width: 230px; }
+.num-display {
+  background: var(--surface-2);
+  border: 2px solid var(--border);
+  border-radius: var(--r-md);
+  padding: 12px 14px;
+  font-size: 32px;
+  letter-spacing: 3px;
+  text-align: right;
+  min-height: 60px;
+  margin-bottom: 10px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.numpad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.numpad button {
+  padding: 16px 0; font-size: 22px; border: 1px solid var(--border);
+  border-radius: var(--r-md); background: var(--surface-2); cursor: pointer; font-weight: 600;
+  color: var(--text);
+}
+.numpad button:hover { background: var(--surface-3); }
+.numpad button.fn { background: var(--danger-fade); color: var(--danger-soft-text); }
+/* 清除键文字为 Clean（比数字键长）：缩小字号并禁止换行，窄列/全屏下都完整显示 */
+.numpad button.fn[data-k="clear"] {
+  font-size: 17px;
+  letter-spacing: -.2px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.call-side { flex: 1; min-width: 210px; display: flex; flex-direction: column; gap: 12px; }
+.note-label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--muted); }
+.note-label input { width: 100%; }
+
+/* ---------- 学生名单 ---------- */
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+.panel-head h2 { font-size: 18px; display: flex; align-items: center; gap: 8px; }
+/* 叫号记录面板头：标题在左，刷新 + 清空记录作为一组靠右（刷新紧挨清空记录）。
+   只作用于 .records-actions，不影响学生名单等其他 .panel-head。 */
+.records-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+.panel-head input { padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--r-md); width: 220px; }
+.panel-head input { padding-left: 32px; }      /* .search-wrap 里的放大镜留位 */
+.student-list { list-style: none; max-height: 68vh; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+.student-list li {
+  display: flex; align-items: center; gap: 12px; padding: 11px 14px;
+  border: 1px solid var(--border); border-radius: var(--r-md); cursor: pointer;
+  transition: background .12s, border-color .12s;
+}
+.student-list li:hover { background: var(--surface-2); }
+.student-list li.active { background: var(--primary-soft); border-color: var(--primary); }
+.student-list .num { color: var(--muted); font-size: 13px; min-width: 90px; }
+.student-list .nm { font-weight: 600; }
+
+/* ---------- 叫号记录 ---------- */
+.call-list { list-style: none; max-height: 320px; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+.call-list li {
+  display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
+  padding: 9px 12px; border: 1px solid var(--border); border-radius: var(--r-md); font-size: 14px;
+}
+.call-list .ct { color: var(--muted); font-size: 12px; min-width: 70px; }
+.call-list .cn { font-weight: 700; color: var(--primary-soft-text); }
+.call-list .cp { color: var(--text-2); flex: 1; min-width: 0; }
+
+/* ---------- 文本消息 ---------- */
+.msg-row { display: flex; gap: 10px; margin-top: 16px; }
+.msg-row input { flex: 1; min-width: 0; font-size: 15px; }
+
+/* ---------- 全屏叫号模式：一屏放完，不出现滚动条 ---------- */
+body.fs { overflow: hidden; height: 100dvh; }
+body.fs .topbar { display: none; }
+body.fs .layout {
+  height: 100dvh;
+  max-width: none;
+  margin: 0;
+  padding: 8px 10px;
+  box-sizing: border-box;
+  grid-template-columns: 1.4fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 10px;
+}
+body.fs .call-panel { grid-column: 1; grid-row: 1 / span 2; }
+body.fs .student-panel { grid-column: 2; grid-row: 1; min-height: 0; overflow: auto; }
+body.fs .records-panel { grid-column: 2; grid-row: 2; min-height: 0; overflow: auto; }
+body.fs .panel { padding: 10px 12px; }
+body.fs .call-panel { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+body.fs .call-meta { font-size: 13px; }
+body.fs .banner { font-size: 13px; padding: 6px 10px; }
+body.fs .selected-line { padding: 4px 0; }
+body.fs .sel-number { font-size: 30px; }
+body.fs .call-controls { flex: 1; min-height: 0; gap: 12px; }
+body.fs .numpad-wrap { display: flex; flex-direction: column; min-height: 0; }
+body.fs .num-display { font-size: 26px; min-height: 42px; padding: 6px 12px; margin-bottom: 6px; }
+body.fs .numpad { flex: 1; grid-auto-rows: 1fr; gap: 6px; }
+body.fs .numpad button { font-size: 24px; padding: 0; }
+body.fs .numpad button.fn[data-k="clear"] { font-size: 20px; }
+body.fs .call-side { gap: 8px; justify-content: flex-start; }
+body.fs .call-side .btn.big { padding: 16px; font-size: 22px; }
+body.fs .call-side .hint { display: none; }
+body.fs .msg-row { margin-top: 8px; gap: 8px; }
+body.fs .msg-row input { padding: 10px 12px; }
+body.fs .plugin-widgets { display: none; }
+@media (max-height: 620px) {
+  body.fs .numpad button { font-size: 19px; }
+  body.fs .numpad button.fn[data-k="clear"] { font-size: 17px; }
+  body.fs .num-display { font-size: 22px; min-height: 36px; }
+  body.fs .sel-number { font-size: 24px; }
+  body.fs .call-side .btn.big { padding: 12px; font-size: 19px; }
+}
+@media (max-width: 900px) {
+  body.fs .layout { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  body.fs .call-panel { grid-column: 1; grid-row: 1; }
+  body.fs .student-panel, body.fs .records-panel { display: none; }
+}
+
+/* ---------- 首页响应式 ---------- */
+@media (max-width: 900px) {
+  .call-controls { gap: 14px; }
+  .numpad-wrap { min-width: 0; flex: 1 1 300px; max-width: 460px; }
+  .call-side { min-width: 0; flex: 1 1 240px; }
+  .banner { font-size: 17px; padding: 12px 14px; min-height: 52px; }
+  .sel-number { font-size: 26px; }
+  .sel-name { font-size: 21px; }
+  .num-display { font-size: 28px; min-height: 54px; }
+  .numpad button { padding: 14px 0; font-size: 20px; }
+  .student-list { max-height: 52vh; }
+  .student-list .num { min-width: 78px; }
+  .msg-row { flex-wrap: wrap; }
+  .msg-row .btn { flex: 0 0 auto; }
+  .call-list { max-height: 46vh; }
+  .call-list .ct { min-width: 58px; }
+}
+
+@media (max-width: 640px) {
+  .panel-head { gap: 8px; }
+  .panel-head input { width: 100%; }
+  .panel-head h2 { font-size: 16px; }
+  .btn.big { font-size: 19px; padding: 14px 22px; }
+  .numpad button { font-size: 19px; }
+  .num-display { font-size: 26px; }
+}
+
+/* 窄屏（手机 / 折叠屏外屏）：两栏会挤得字都断行、名单只露半列 → 改单列纵向排。
+   768px 竖屏平板两栏实测仍舒适（见 resp 截图），所以断点取 720px。 */
+@media (max-width: 720px) {
+  .layout { grid-template-columns: 1fr; gap: 12px; }
+  .student-list { max-height: 46vh; }
+  .call-list { max-height: 40vh; }
+}
+
+@media (max-width: 560px) {
+  .call-side { flex-basis: 100%; }
+}
+
+@media (max-width: 400px) {
+  .call-meta { font-size: 13px; }
+  .call-meta b { font-size: 18px; }
+  .numpad button.fn[data-k="clear"] { font-size: 16px; }
+}

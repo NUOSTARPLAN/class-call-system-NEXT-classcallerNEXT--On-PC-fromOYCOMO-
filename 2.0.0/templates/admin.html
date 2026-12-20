@@ -7,12 +7,13 @@
 <link rel="apple-touch-icon" href="/static/icon.png">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>管理员后台 · 班级叫号器</title>
-<link rel="stylesheet" href="/static/style.css?v=20261127a">
+{% include "_assets.html" %}
+<link rel="stylesheet" href="/static/css/pages/admin.css?v=3.0.01">
 </head>
 <body>
 {% include "_shell.html" %}
-{% include "_icons.html" %}
 <header class="topbar">
+  <button id="btn-apps" class="btn ghost icon-only" title="应用列表" aria-label="应用列表"><svg><use href="#ic-apps"/></svg></button>
   <div class="brand"><img class="brand-icon" src="/static/icon.png" alt="">管理员后台</div>
   <div class="topbar-right">
     <a href="/" class="btn ghost">← 返回主页</a>

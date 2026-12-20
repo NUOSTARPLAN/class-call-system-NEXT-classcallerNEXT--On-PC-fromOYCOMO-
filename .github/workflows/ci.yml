@@ -1,5 +1,9 @@
-# GitHub Actions CI：单元测试 + 静态检查；打 tag 时留一个打包占位。
+# GitHub Actions CI：单元测试 + 静态检查。
 # 说明文档见 docs/工程化说明.md。
+#
+# 本流水线**不构建 Windows 安装包**：安装器依赖系统自带 .NET Framework 的 csc.exe，
+# 还要打进几百 MB 的便携运行环境 payload，在 runner 上跑又慢又容易碎；
+# 安装包仍按 build_tools/ 的流程在本机构建，再手工挂到 Release 附件。
 name: CI
 
 on:
@@ -15,17 +19,21 @@ permissions:
 
 # 同一分支上的新提交会取消上一次还在跑的流水线，节省额度。
 concurrency:
-  group: "ci-${{ github.ref }}"
+  group: "ci-${{ github.workflow }}-${{ github.ref }}"
   cancel-in-progress: true
+
+defaults:
+  run:
+    # 显式写死 pwsh（windows-latest 的默认 shell），避免 runner 默认 shell 变更带来的行为差异。
+    shell: pwsh
 
 jobs:
   test:
-    name: "测试（Python ${{ matrix.python-version }}）"
+    name: "测试（windows-latest / Python 3.12）"
     runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.10", "3.12"]
+    # 依赖安装（约 2–4 分钟）+ 299 个用例（本机约 30 秒），20 分钟足够；
+    # 超过这个时长基本可以判定卡在 pip 网络上，早失败早重试。
+    timeout-minutes: 20
     env:
       # Windows runner 默认代码页不是 UTF-8，统一强制 UTF-8，避免测试里的中文断言/日志乱码。
       PYTHONUTF8: "1"
@@ -34,17 +42,22 @@ jobs:
       - name: 检出代码
         uses: actions/checkout@v4
 
-      - name: 安装 Python ${{ matrix.python-version }}
+      - name: 安装 Python 3.12
         uses: actions/setup-python@v5
         with:
-          python-version: "${{ matrix.python-version }}"
+          python-version: "3.12"
           cache: pip
           cache-dependency-path: |
             2.0.0/requirements.txt
             requirements-dev.txt
 
       - name: 安装运行依赖（2.0.0/requirements.txt）
-        timeout-minutes: 15
+        # 用 2.0.0/requirements.txt：运行期固定版本清单（Flask / flask-sock / pywin32 /
+        # cryptography / Werkzeug …），测试 import 到的东西一次装齐，比单独挑几个包更稳。
+        # 不用 requirements.lock：那是开发机 pip freeze 的全量快照，多出 pycaw /
+        # comtypes / edge-tts / sounddevice 这些只给随身环境用的包，装它更慢、
+        # 也更容易被某个版本的网络波动拖垮；两个文件版本一致时以 2.0.0/requirements.txt 为准。
+        timeout-minutes: 10
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r 2.0.0/requirements.txt
@@ -53,60 +66,28 @@ jobs:
             exit 1
           }
 
+      - name: 安装开发依赖（requirements-dev.txt：ruff / pre-commit）
+        # pre-commit 只在本地提交时用，CI 里实际只用到里面的 ruff；这里按文件整体安装，
+        # 保证"本地能过 = CI 能过"（同一份版本约束）。
+        timeout-minutes: 3
+        run: python -m pip install -r requirements-dev.txt
+
       - name: 单元测试
-        timeout-minutes: 20
-        run: python -m unittest discover -s tests -t tests
+        # 用例只用标准库 unittest，不需要 pytest；-p "test_*.py" 显式限定文件名前缀，
+        # 避免把 tests/ 里的辅助模块（dbpin.py、stubs/ 等）当成用例收集。
+        timeout-minutes: 5
+        run: python -m unittest discover -s tests -p "test_*.py"
 
       - name: ruff 静态检查
-        # continue-on-error：历史代码里还有一批遗留告警，现阶段让检查结果“可见但不阻断”。
-        # 等告警清理到 0 之后删掉这一行，让新问题真正卡住流水线。
+        # ruff 由 requirements-dev.txt 提供，规则见 ruff.toml（只开 E9/F63/F7/F82/I，
+        # 专门拦"跑起来就崩"的问题）。仓库里没有 ruff.toml 时自动跳过，不额外装东西。
+        # continue-on-error：历史代码里还有遗留告警，现阶段让结果"可见但不阻断"，
+        # 等告警清到 0 之后删掉这一行，让新问题真正卡住流水线。
         continue-on-error: true
+        timeout-minutes: 2
         run: |
-          python -m pip install "ruff>=0.6,<1.0"
-          if ($LASTEXITCODE -ne 0) {
-            Write-Host "::warning::ruff 安装失败（离线或网络问题），本次跳过静态检查。"
+          if (-not (Test-Path ruff.toml)) {
+            Write-Host "::notice::仓库里没有 ruff.toml，跳过静态检查。"
             exit 0
           }
           ruff check . --output-format=concise
-
-  package:
-    name: 打包（仅 push tag）
-    # 只有打 tag（v*）时才进入这个 job；普通提交和 PR 不打包。
-    if: startsWith(github.ref, 'refs/tags/')
-    runs-on: windows-latest
-    env:
-      PYTHONUTF8: "1"
-    steps:
-      - name: 检出代码
-        uses: actions/checkout@v4
-
-      - name: 安装 Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: 打包说明（占位）
-        run: |
-          Write-Host "本仓库只保证运行时代码可用；安装器构建脚本没有纳入版本库（目前留在开发机的临时目录里），"
-          Write-Host "所以这个 job 只输出说明，不产出安装包。"
-          Write-Host ""
-          Write-Host "构建安装包的前置条件："
-          Write-Host "  * 需要系统自带的 csc.exe（C# 编译器，windows-latest 自带 .NET Framework 4.x，已在 PATH 里）；"
-          Write-Host "  * 不需要 NSIS：安装向导/卸载信息由随包附带的 C# 小程序完成。"
-          Write-Host ""
-          Write-Host "接入方式：把构建脚本挪进 build_tools/installer/ 后，启用下方注释掉的步骤。"
-          exit 0
-
-      # TODO(打包)：安装器构建脚本尚未进仓库，下面的步骤先注释保留；
-      # 脚本进仓库后取消注释即可，注意替换成仓库内的相对路径，不要写死本机绝对路径。
-      #
-      # - name: 构建安装包
-      #   timeout-minutes: 30
-      #   run: powershell -NoProfile -ExecutionPolicy Bypass -File build_tools/installer/build_installer.ps1
-      #
-      # - name: 上传安装包产物
-      #   uses: actions/upload-artifact@v4
-      #   with:
-      #     name: installer
-      #     path: build/*.exe
-      #     if-no-files-found: warn

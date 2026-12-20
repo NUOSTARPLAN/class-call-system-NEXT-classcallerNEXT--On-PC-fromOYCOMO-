@@ -1000,18 +1000,48 @@ PALETTES = {
                          line="#e4e9f1", row="#f8fafc", glow="#dbeafe"),
     "fur-restrained": dict(bg="#131a27", fg="#e8edf9", muted="#93a1bb", accent="#f0b45f",
                            line="#2a3346", row="#1b2434", glow="#3a2f1a"),
-    "fur-full": dict(bg="#fffaf4", fg="#3f2e29", muted="#9d8378", accent="#ff7d57",
-                     line="#ffe2d2", row="#fff4ec", glow="#ffe6d8"),
     "poolside": dict(bg="#08202f", fg="#eaf6ff", muted="#9dc4d8", accent="#22d3ee",
                      line="#123a4f", row="#0d2a3b", glow="#0e4256"),
     "nightpack": dict(bg="#201410", fg="#f8ece5", muted="#bfa294", accent="#f59e0b",
                       line="#3a2620", row="#2a1a14", glow="#3d2a14"),
     "bloomcat": dict(bg="#fffdfb", fg="#33283f", muted="#7c6f86", accent="#3b82f6",
                      line="#f0e7ef", row="#f7f4ff", glow="#e8efff"),
+    "cinnabar": dict(bg="#fffaf4", fg="#2b1c16", muted="#6a5243", accent="#b02a1b",
+                     line="#ecdccc", row="#faf2e7", glow="#fdece5"),
+    "midnight-rose": dict(bg="#160e18", fg="#fdeef6", muted="#c4a3b4", accent="#f472b6",
+                          line="#3a2234", row="#211422", glow="#4a2038"),
 }
 
 PALETTE_MODES = ("跟随主程序", "浅色", "深色", "自定义")
 PALETTE_KEYS = ("bg", "fg", "muted", "accent", "line", "row", "glow")
+
+
+def _hex_lum(value):
+    """#rgb/#rrggbb 的相对亮度；不是合法 hex 时返回 None。"""
+    h = str(value or "").strip().lstrip("#")
+    if len(h) == 3:
+        h = "".join(ch * 2 for ch in h)
+    if len(h) != 6:
+        return None
+    try:
+        parts = [int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
+    except ValueError:
+        return None
+    lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in parts]
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
+def _accent_text(accent):
+    """"主色"色块（背景是 palette.accent，不随主题主按钮走）上的文字色。
+    不能用 var(--on-primary)：bloomcat 的 accent #3b82f6 配白字只有 3.68。
+    这里在白/深墨之间选对比度更高的一个，自定义 accent 也适用。
+    """
+    l = _hex_lum(accent)
+    if l is None:
+        return "#ffffff"
+    white = 1.05 / (l + 0.05)
+    dark = (l + 0.05) / (0.0098 + 0.05)     # #111827 的相对亮度约 0.0098
+    return "#ffffff" if white >= dark else "#111827"
 
 
 def current_palette(settings=None):
@@ -1022,15 +1052,20 @@ def current_palette(settings=None):
     s = merge_settings(settings)
     mode = s.get("palette") or "跟随主程序"
     if mode == "浅色":
-        return dict(PALETTES["light"])
+        out = dict(PALETTES["light"])
+        out["accent_fg"] = _accent_text(out["accent"])
+        return out
     if mode == "深色":
-        return dict(PALETTES["dark"])
+        out = dict(PALETTES["dark"])
+        out["accent_fg"] = _accent_text(out["accent"])
+        return out
     if mode == "自定义":
         base = dict(PALETTES["light"])
         for key in PALETTE_KEYS:
             value = str(s.get("custom_" + key) or "").strip()
             if re.match(r"^#[0-9a-fA-F]{3,8}$", value):
                 base[key] = value
+        base["accent_fg"] = _accent_text(base["accent"])
         return base
     name = ""
     try:
@@ -1038,7 +1073,9 @@ def current_palette(settings=None):
             name = str(json.load(f).get("theme") or "")
     except Exception:
         name = ""
-    return dict(PALETTES.get(name) or PALETTES[""])
+    out = dict(PALETTES.get(name) or PALETTES[""])
+    out["accent_fg"] = _accent_text(out["accent"])
+    return out
 
 
 # ---------------------------------------------------------------------------

@@ -541,5 +541,223 @@ class ShellTest(unittest.TestCase):
         self.assertIn("程序设计", ct.FloatingBoard._footer_text(fake_self, ph))
 
 
+# ---------------------------------------------------------------------------
+# 7) 1.2.0 新接口：多档案 / 节假日调休 / 配色
+# ---------------------------------------------------------------------------
+class NewApiTest(Base):
+    """`register(ctx)` 里新挂的三组接口：/profiles、/calendar、/palette。
+
+    新建档案会真的往 `core.SCHEDULES_DIR` 写文件——Sandbox 已经把 data 指到
+    临时目录，所以每个用例都断言自己只写了临时目录，绝不碰仓库里的 data/。
+    """
+
+    NAME = "高二1班"
+
+    def setUp(self):
+        super(NewApiTest, self).setUp()
+        self.load_plugin()
+        self.http = self.box.client()
+
+    # -- 小工具 --------------------------------------------------------
+    def get_ok(self, path):
+        resp = self.http.get(path)
+        self.assertEqual(resp.status_code, 200, path)
+        data = resp.get_json()
+        self.assertTrue(data["ok"], data)
+        return data
+
+    def post(self, path, payload):
+        return self.http.post(path, json=payload)
+
+    def profile_ids(self):
+        return [p["id"] for p in self.get_ok("/x/coursetable/profiles")["profiles"]]
+
+    def profile_entry(self, pid):
+        for item in self.get_ok("/x/coursetable/profiles")["profiles"]:
+            if item["id"] == pid:
+                return item
+        self.fail("档案列表里没有 %r" % pid)
+
+    def assert_in_sandbox(self, path):
+        """任何被写的文件都必须落在临时 data 目录里。"""
+        self.assertTrue(os.path.abspath(path).startswith(
+            os.path.abspath(self.box.data) + os.sep), path)
+
+    # -- 1) 列表 -------------------------------------------------------
+    def test_profiles_list_has_default_profile(self):
+        data = self.get_ok("/x/coursetable/profiles")
+        self.assertEqual(data["active"], "")          # 默认档案的 id 就是空串
+        profiles = data["profiles"]
+        self.assertEqual([p["id"] for p in profiles], [""])
+        default = profiles[0]
+        self.assertIn("默认", default["name"])
+        self.assertEqual(os.path.abspath(default["path"]),
+                         os.path.abspath(CORE.SCHEDULE_PATH))
+        self.assertTrue(default["exists"])            # Sandbox 写了一份 schedule.json
+        self.assert_in_sandbox(default["path"])
+
+    # -- 2) 新建 → 切换 → 删除 -----------------------------------------
+    def test_create_switch_and_delete_profile(self):
+        created = self.post("/x/coursetable/profiles/create", {"name": self.NAME})
+        self.assertEqual(created.status_code, 200)
+        body = created.get_json()
+        self.assertTrue(body["ok"], body)
+        self.assertEqual(body["id"], self.NAME)
+
+        self.assertEqual(self.profile_ids(), ["", self.NAME])
+        entry = self.profile_entry(self.NAME)
+        self.assertTrue(entry["exists"])
+        self.assertTrue(os.path.isfile(entry["path"]))
+        self.assert_in_sandbox(entry["path"])
+        self.assertEqual(os.path.dirname(os.path.abspath(entry["path"])),
+                         os.path.abspath(CORE.SCHEDULES_DIR))
+        # 没给 copy_from：复制当前默认档案的内容
+        with open(entry["path"], "r", encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["term"]["name"], "测试学期")
+
+        switched = self.post("/x/coursetable/profiles/switch", {"id": self.NAME})
+        self.assertEqual(switched.status_code, 200)
+        self.assertTrue(switched.get_json()["ok"])
+        self.assertEqual(ps.read_settings("coursetable")["profile"], self.NAME)
+        self.assertEqual(self.get_ok("/x/coursetable/profiles")["active"], self.NAME)
+
+        deleted = self.post("/x/coursetable/profiles/delete", {"id": self.NAME})
+        self.assertEqual(deleted.status_code, 200)
+        self.assertTrue(deleted.get_json()["ok"])
+        self.assertEqual([p["id"] for p in deleted.get_json()["profiles"]], [""])
+        self.assertFalse(os.path.isfile(entry["path"]))
+        self.assertEqual(self.profile_ids(), [""])
+        # 删掉的正好是当前档案：设置回落成默认（空串），页面不会找不到文件
+        self.assertEqual(ps.read_settings("coursetable")["profile"], "")
+
+    def test_create_accepts_copy_from_other_profile(self):
+        base = self.post("/x/coursetable/profiles/create", {"name": "原档案"})
+        self.assertEqual(base.status_code, 200)
+        copy = self.post("/x/coursetable/profiles/create",
+                         {"name": "副本", "copy_from": "原档案"})
+        self.assertEqual(copy.status_code, 200)
+        self.assertTrue(copy.get_json()["ok"], copy.get_json())
+        self.assertEqual(self.profile_ids(), ["", "副本", "原档案"])
+        with open(self.profile_entry("副本")["path"], "r", encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["term"]["name"], "测试学期")
+
+    # -- 3) 重名 / 空名字 ----------------------------------------------
+    def test_create_rejects_duplicate_and_empty_name(self):
+        self.assertEqual(
+            self.post("/x/coursetable/profiles/create", {"name": self.NAME}).status_code,
+            200)
+
+        dup = self.post("/x/coursetable/profiles/create", {"name": self.NAME})
+        self.assertEqual(dup.status_code, 409)
+        self.assertFalse(dup.get_json()["ok"])
+
+        for payload in ({"name": ""}, {"name": "   "}, {}):
+            empty = self.post("/x/coursetable/profiles/create", payload)
+            self.assertEqual(empty.status_code, 400, payload)
+            self.assertFalse(empty.get_json()["ok"], payload)
+
+        # 带路径分隔符/点的名字一律拒绝，别让它写出 data/ 之外
+        for bad in ("../../逃出去", "a/b", ".."):
+            resp = self.post("/x/coursetable/profiles/create", {"name": bad})
+            self.assertEqual(resp.status_code, 400, bad)
+
+        self.assertEqual(self.profile_ids(), ["", self.NAME])
+
+    # -- 4) 默认档案不可删 ---------------------------------------------
+    def test_delete_default_profile_is_rejected(self):
+        for payload in ({"id": ""}, {}, {"id": "   "}):
+            resp = self.post("/x/coursetable/profiles/delete", payload)
+            self.assertEqual(resp.status_code, 400, payload)
+            self.assertFalse(resp.get_json()["ok"], payload)
+        # 默认档案的 schedule.json 还在
+        self.assertTrue(os.path.isfile(CORE.SCHEDULE_PATH))
+        self.assertEqual(self.profile_ids(), [""])
+
+    def test_switch_to_missing_profile_is_400(self):
+        resp = self.post("/x/coursetable/profiles/switch", {"id": "根本没有这个档案"})
+        self.assertEqual(resp.status_code, 400)
+        self.assertFalse(resp.get_json()["ok"])
+        self.assertEqual(ps.read_settings("coursetable")["profile"], "")
+
+    # -- 5) 节假日 / 调休 ----------------------------------------------
+    def test_calendar_get_returns_text(self):
+        data = self.get_ok("/x/coursetable/calendar")
+        self.assertEqual(os.path.abspath(data["path"]),
+                         os.path.abspath(CORE.CALENDAR_PATH))
+        self.assert_in_sandbox(data["path"])
+        # 文件还不存在时给的是带示例的空模板
+        self.assertIn("holidays", data["text"])
+        self.assertIn("makeups", data["text"])
+        self.assertIn("rules", data["text"])
+        # 模板本身就得是合法 JSON（页面上的编辑器直接打开它）
+        template = json.loads(data["text"])
+        self.assertIsInstance(template["holidays"], list)
+        self.assertFalse(os.path.isfile(CORE.CALENDAR_PATH))
+
+    def test_calendar_post_saves_valid_json(self):
+        raw = json.dumps({
+            "holidays": [{"date": "2026-10-01", "name": "国庆节", "days": 7}],
+            "makeups": [{"date": "2026-10-10", "name": "国庆调休", "follow": 4}],
+            "rules": [{"name": "元旦", "month": 1, "day": 1, "days": 1}],
+        }, ensure_ascii=False, indent=2)
+        saved = self.post("/x/coursetable/calendar", {"text": raw})
+        self.assertEqual(saved.status_code, 200)
+        self.assertTrue(saved.get_json()["ok"], saved.get_json())
+        self.assert_in_sandbox(saved.get_json()["path"])
+        self.assertTrue(os.path.isfile(CORE.CALENDAR_PATH))
+        with open(CORE.CALENDAR_PATH, "r", encoding="utf-8") as f:
+            self.assertEqual(f.read(), raw)
+        # 再 GET 回来就是刚存的原文
+        self.assertEqual(self.get_ok("/x/coursetable/calendar")["text"], raw)
+        # 存下来的内容 core 也能解析：国庆 7 天假
+        calendar = CORE.load_calendar()
+        self.assertEqual(len(calendar.holidays), 7)
+
+    def test_calendar_post_rejects_invalid_json(self):
+        good = json.dumps({"holidays": [], "makeups": [], "rules": []})
+        self.assertEqual(
+            self.post("/x/coursetable/calendar", {"text": good}).status_code, 200)
+
+        bad_texts = [
+            json.dumps({"holidays": [{"date": "bad"}]}),      # 日期不是 YYYY-MM-DD
+            json.dumps({"holidays": [{"date": "2026-10-01", "days": "x"}]}),
+            "{不是 JSON",
+            "[1, 2, 3]",                                     # 根节点不是对象
+        ]
+        for text in bad_texts:
+            resp = self.post("/x/coursetable/calendar", {"text": text})
+            self.assertEqual(resp.status_code, 400, text)
+            self.assertFalse(resp.get_json()["ok"], text)
+
+        # 没带 text 也 400
+        self.assertEqual(self.post("/x/coursetable/calendar", {}).status_code, 400)
+
+        # 校验失败的内容不能覆盖掉已经存好的文件
+        with open(CORE.CALENDAR_PATH, "r", encoding="utf-8") as f:
+            self.assertEqual(f.read(), good)
+
+    # -- 6) 配色 -------------------------------------------------------
+    def test_palette_returns_modes_and_presets(self):
+        data = self.get_ok("/x/coursetable/palette")
+        self.assertEqual(len(data["modes"]), 4)
+        self.assertEqual(data["modes"], list(CORE.PALETTE_MODES))
+        self.assertIn("浅色", data["modes"])
+        self.assertIn("深色", data["modes"])
+
+        presets = data["presets"]
+        self.assertIn("light", presets)          # 浅色预设
+        self.assertIn("dark", presets)           # 深色预设
+        self.assertNotIn("", presets)            # 「跟随主程序」不算预设
+        for name in ("light", "dark"):
+            for key in ("bg", "fg", "muted", "accent", "line"):
+                self.assertIn(key, presets[name], (name, key))
+                self.assertRegex(presets[name][key], r"^#[0-9a-fA-F]{3,6}$")
+
+        palette = data["palette"]
+        for key in CORE.PALETTE_KEYS:
+            self.assertIn(key, palette, key)
+        self.assertRegex(palette["accent"], r"^#[0-9a-fA-F]{3,6}$")
+
+
 if __name__ == "__main__":
     unittest.main()

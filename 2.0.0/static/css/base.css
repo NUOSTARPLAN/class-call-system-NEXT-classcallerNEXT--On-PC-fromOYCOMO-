@@ -1,0 +1,145 @@
+/* ==========================================================================
+   基础层 Base（v3.0.01 UI 重构）
+   只做 reset、排版、可访问性、滚动条这类「全局默认」，不含任何页面/组件样式。
+   颜色全部来自 tokens.css。
+   ========================================================================== */
+
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+* { margin: 0; padding: 0; }
+
+html {
+  -webkit-text-size-adjust: 100%;        /* iOS 横屏不要自己放大字 */
+  text-size-adjust: 100%;
+}
+
+body {
+  font-family: var(--font-sans);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+}
+
+a { color: var(--link); }
+
+::selection { background: var(--selection-bg); color: var(--selection-text); }
+
+code {
+  font-family: var(--font-mono);
+  background: var(--code-bg);
+  color: var(--text);
+  padding: 1px 5px;
+  border-radius: 5px;
+}
+
+hr { border: none; border-top: 1px solid var(--border); }
+
+button, input, select, textarea { font-family: inherit; }
+
+/* 未使用的辅助类 */
+.hidden { display: none !important; }
+.inline { display: inline-block; }
+.muted { opacity: .85; font-size: 13px; }
+
+.hint {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.hint a { color: var(--link); }
+
+::selection { background: var(--selection-bg); color: var(--selection-text); }
+
+/* 长文本（尤其带 https 地址）不要撑出屏幕 */
+.hint, .qr-url, .qr-hint, .pw-id, .up-row span { overflow-wrap: anywhere; }
+
+/* 只有键盘聚焦才显示焦点环；触摸/鼠标点击不显示 */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--primary-ring);
+  outline-offset: 2px;
+}
+.btn:focus-visible,
+.numpad button:focus-visible,
+button.mini:focus-visible,
+.key-btn:focus-visible,
+.kb-line button:focus-visible,
+a.btn:focus-visible,
+.modal .close:focus-visible {
+  outline: 2px solid var(--primary-ring);
+  outline-offset: 2px;
+}
+
+.btn, .numpad button, .key-btn, .kb-line button,
+button.mini, .key-row button, .app-item, .drawer-close, .edge-tab {
+  touch-action: manipulation;            /* 去掉移动端 300ms 点击延迟 */
+}
+
+/* 细滚动条（Windows 默认太粗，会压到圆角） */
+.student-list, .call-list, .manage-list, .preview-box, .fs-list-wrap,
+.modal, .update-notes, .lic-box, .screen-box {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar) transparent;
+}
+.student-list::-webkit-scrollbar,
+.call-list::-webkit-scrollbar,
+.manage-list::-webkit-scrollbar,
+.preview-box::-webkit-scrollbar,
+.fs-list-wrap::-webkit-scrollbar,
+.modal::-webkit-scrollbar,
+.update-notes::-webkit-scrollbar {
+  width: 8px; height: 8px;
+}
+.student-list::-webkit-scrollbar-thumb,
+.call-list::-webkit-scrollbar-thumb,
+.manage-list::-webkit-scrollbar-thumb,
+.preview-box::-webkit-scrollbar-thumb,
+.fs-list-wrap::-webkit-scrollbar-thumb,
+.modal::-webkit-scrollbar-thumb,
+.update-notes::-webkit-scrollbar-thumb {
+  background: var(--scrollbar);
+  border-radius: var(--r-pill);
+}
+.student-list::-webkit-scrollbar-thumb:hover,
+.call-list::-webkit-scrollbar-thumb:hover,
+.fs-list-wrap::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-hover); }
+.student-list::-webkit-scrollbar-track,
+.call-list::-webkit-scrollbar-track,
+.fs-list-wrap::-webkit-scrollbar-track { background: transparent; }
+
+/* 文件选择控件：把系统原生的灰按钮换成与界面一致的样子 */
+input[type="file"] {
+  max-width: 100%;
+  font-size: 13.5px;
+  color: var(--muted);
+  padding: 5px 8px;
+  line-height: 1.6;
+}
+input[type="file"]::file-selector-button {
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 7px 13px;
+  margin-right: 10px;
+  border: 1px solid var(--input-border);
+  border-radius: 9px;
+  background: var(--surface-3);
+  color: var(--text);
+  cursor: pointer;
+  transition: background .15s ease;
+}
+input[type="file"]::file-selector-button:hover { background: var(--surface-3-hover); }
+
+/* 页面滚动锁（更新进行中 / 全屏叫号） */
+body.ui-locked { overflow: hidden; }
+
+/* 减少动效偏好：把动画/过渡压到最短 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

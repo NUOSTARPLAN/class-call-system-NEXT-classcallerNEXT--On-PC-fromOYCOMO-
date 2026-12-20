@@ -1,0 +1,337 @@
+/* ==========================================================================
+   布局层 Layout（v3.0.01 UI 重构）
+   顶栏、抽屉、页面骨架、栅格。颜色全部来自 tokens.css。
+   ========================================================================== */
+
+/* ---------------------------------------------------------------------- *
+ * 顶栏
+ * ---------------------------------------------------------------------- */
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 10px 10px;
+  padding: 8px 14px;
+  background: var(--topbar-bg);
+  color: var(--topbar-text);
+  box-shadow: var(--topbar-shadow);
+  position: sticky;
+  top: 0;
+  z-index: var(--z-topbar);
+  flex-wrap: wrap;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: .5px;
+}
+.brand-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  display: block;
+  background: var(--brand-icon-bg);
+}
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.topbar-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+}
+.topbar-actions > * { flex: 0 0 auto; }
+.topbar .btn {
+  padding: 5px 8px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+#server-url {
+  max-width: 186px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+
+/* —— 子页面顶栏（返回主页 + 页面标题） —— */
+.sub-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--topbar-btn-bg);
+  border: 1px solid var(--topbar-btn-border);
+  color: var(--topbar-btn-text);
+  border-radius: 9px;
+  padding: 7px 12px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.sub-back:hover { background: var(--topbar-btn-hover-bg); }
+.sub-back svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sub-title { font-weight: 600; }
+.topbar-sub .sub-title { margin-left: 2px; }
+
+/* ---------------------------------------------------------------------- *
+ * 页面骨架：主栅格 / 普通页 / 设置类子页
+ * ---------------------------------------------------------------------- */
+.layout {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 18px;
+  padding: 18px 22px;
+  max-width: var(--layout-max);
+  margin: 0 auto;
+}
+/* grid/flex 子项的 min-width 默认 auto，内容（小键盘、文件表）会把轨道撑宽，
+   手机上整页横向溢出。这里统一放开收缩。 */
+.layout > * { min-width: 0; }
+
+.page-wrap {
+  padding: 18px 22px;
+  max-width: var(--page-max);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.page-wrap h2 { font-size: 18px; }
+
+/* 设置类子页用的窄栏 */
+.wrap {
+  max-width: var(--wrap-max);
+  margin: 18px auto 60px;
+  padding: 0 16px;
+}
+
+/* ---------------------------------------------------------------------- *
+ * 左侧应用抽屉（悬停 + 按钮都能开）
+ * ---------------------------------------------------------------------- */
+.drawer-mask {
+  position: fixed;
+  inset: 0;
+  background: var(--drawer-mask);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .22s ease;
+  z-index: var(--z-drawer-mask);
+}
+body.edge-open .drawer-mask, body.drawer-open .drawer-mask { opacity: 1; pointer-events: auto; }
+
+.app-drawer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: auto;
+  height: 100%;
+  width: var(--drawer-w);
+  max-width: 86vw;
+  z-index: var(--z-drawer);
+  background: var(--drawer-bg);
+  color: var(--drawer-text);
+  box-shadow: var(--drawer-shadow);
+  display: flex;
+  flex-direction: column;
+  transform: translateX(-104%);
+  transition: transform .26s var(--ease);
+  font-size: 14px;
+  line-height: 1.6;
+}
+body.edge-open .app-drawer, body.drawer-open .app-drawer { transform: translateX(0); }
+
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--drawer-border);
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--drawer-text);
+}
+.drawer-close {
+  background: var(--drawer-hover);
+  border: 0;
+  border-radius: var(--r-sm);
+  padding: 5px 10px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--drawer-text);
+  cursor: pointer;
+}
+.drawer-list {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow: auto;
+  flex: 1;
+}
+.app-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  background: transparent;
+  border: 0;
+  text-decoration: none;
+  border-radius: 11px;
+  padding: 11px 12px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--drawer-text);
+  cursor: pointer;
+  text-align: left;
+  transition: background .15s ease;
+}
+.app-item:hover { background: var(--drawer-hover); }
+.app-item.active { background: var(--drawer-active-bg); color: var(--drawer-active-text); font-weight: 600; }
+.app-item.active .ic { stroke: var(--drawer-active-icon); }
+.app-item:active { background: var(--drawer-active-bg); }
+.app-item .ic {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  fill: none;
+  stroke: var(--drawer-icon);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.app-item.home { border-bottom: 1px solid var(--drawer-border); margin-bottom: 4px; border-radius: 0 0 11px 11px; }
+.drawer-sep { height: 1px; background: var(--drawer-border); margin: 8px 12px; }
+.drawer-foot {
+  padding: 12px 16px;
+  border-top: 1px solid var(--drawer-border);
+  color: var(--drawer-muted);
+  font-size: 12px;
+}
+
+/* 首页抽屉里的「外网地址 / 局域网 / 老师名称」 */
+.drawer-info { padding: 12px 14px 8px; border-bottom: 1px solid var(--drawer-border); }
+.di-row { display: flex; gap: 8px; font-size: 12.5px; line-height: 1.9; }
+.di-k { color: var(--drawer-muted); flex: none; width: 56px; }
+.di-v { color: var(--drawer-text); word-break: break-all; }
+.di-v a { color: var(--primary-soft-text); text-decoration: none; }
+.drawer-teacher { padding: 12px 14px 10px; border-bottom: 1px solid var(--drawer-border); }
+.drawer-teacher label { display: block; font-size: 12.5px; color: var(--drawer-muted); margin-bottom: 6px; }
+.drawer-teacher input {
+  font: inherit;
+  font-size: 13.5px;
+  padding: 7px 9px;
+  border: 1px solid var(--input-border);
+  border-radius: 9px;
+  width: 100%;
+}
+
+/* 左边缘热区 & 把手：鼠标移到最左边就弹出（触屏没有 hover，用按钮） */
+.edge-hot {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 16px;
+  height: 100%;
+  z-index: var(--z-edge-hot);
+}
+.edge-tab {
+  position: fixed;
+  left: 0;
+  top: 46%;
+  width: 14px;
+  height: 56px;
+  border-radius: 0 10px 10px 0;
+  background: var(--edge-tab-bg);
+  color: var(--edge-tab-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  cursor: pointer;
+  z-index: var(--z-edge-tab);
+  box-shadow: 2px 0 6px rgba(20, 40, 90, .12);
+}
+.edge-tab:hover { background: var(--edge-tab-hover); }
+
+/* ---------------------------------------------------------------------- *
+ * 响应式：顶栏 / 页面骨架
+ * ≤1024 平板（竖屏 / 折叠屏展开）
+ * ≤640  手机
+ * ≤400  超窄（折叠屏外屏）
+ * ---------------------------------------------------------------------- */
+@media (max-width: 1024px) {
+  .layout { padding: 16px; gap: 16px; }
+  .page-wrap { padding: 16px; gap: 16px; }
+}
+
+@media (max-width: 900px) {
+  /* 顶栏压成两行：① 品牌 + 老师 ② 可横滑的动作条 */
+  .topbar { padding: 9px 14px; gap: 8px 10px; }
+  .brand { font-size: 17px; letter-spacing: 0; }
+  .brand-icon { width: 22px; height: 22px; border-radius: 5px; }
+  .topbar-info { flex: 1 1 auto; justify-content: flex-end; gap: 8px; }
+  #server-url { display: none; }
+  .topbar-actions {
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    justify-content: flex-start;
+    margin: 0 -14px;
+    padding: 2px 14px 4px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .topbar-actions::-webkit-scrollbar { display: none; }
+  .topbar .btn { padding: 8px 12px; font-size: 13px; }
+
+  .layout { padding: 14px; gap: 14px; }
+  .panel { padding: 16px; border-radius: 12px; }
+  .page-wrap { padding: 14px; gap: 14px; }
+  .wrap { margin: 14px auto 46px; padding: 0 12px; }
+}
+
+@media (max-width: 640px) {
+  .layout { padding: 12px 10px calc(16px + env(safe-area-inset-bottom, 0px)); }
+  .panel { padding: 14px; }
+  .page-wrap { padding: 12px 10px calc(16px + env(safe-area-inset-bottom, 0px)); }
+}
+
+@media (max-width: 400px) {
+  .brand { font-size: 16px; }
+  .topbar .btn { padding: 7px 10px; font-size: 13px; }
+  .sub-back { padding: 6px 9px; font-size: 12.5px; }
+}
+
+
+/* 触屏：左缘把手从 14px 加宽到 24px；悬停热区没有意义，直接不显示 */
+@media (pointer: coarse) {
+  .edge-hot { display: none; }
+  .edge-tab { width: 24px; height: 64px; font-size: 14px; }
+  .app-item { min-height: 48px; }
+}

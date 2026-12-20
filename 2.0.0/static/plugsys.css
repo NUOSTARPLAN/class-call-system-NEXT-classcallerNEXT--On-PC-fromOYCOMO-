@@ -32,21 +32,5 @@ body.fs .plugin-widgets { display: none; }
 }
 .pls-app-item .pls-ico { font-family: "Segoe UI Emoji", "Apple Color Emoji", sans-serif; }
 
-/* ---- 2.0.37 应用抽屉：跟随主题（保留半透明），只修可读性 ----
-   深色主题下抽屉是半透明深色，叠在浅色页面/面板上时白字会看不清。这里不动背景，
-   只按"抽屉底色偏暗"给它加 .pls-dark（由 plugsys.js 用 getComputedStyle 判定），
-   在深色下把这几类文字换色；浅色主题不加这个类，完全保持原样。 */
-#app-drawer.pls-dark .di-k { color: rgba(226, 235, 255, .72) !important; }
-#app-drawer.pls-dark .di-v,
-#app-drawer.pls-dark .di-v a { color: #9cc5ff !important; }
-#app-drawer.pls-dark .app-item:hover,
-#app-drawer.pls-dark .app-item:hover span,
-#app-drawer.pls-dark .app-item:hover .pls-label { color: #ffc2d8 !important; }
-#app-drawer.pls-dark .app-item:hover .ic,
-#app-drawer.pls-dark .app-item:hover svg { stroke: #ffc2d8 !important; }
-#app-drawer.pls-dark .app-item.active,
-#app-drawer.pls-dark .app-item.active span { color: #1b47b8 !important; }
-#app-drawer.pls-dark .app-item.active .ic,
-#app-drawer.pls-dark .app-item.active svg { stroke: #1b47b8 !important; }
-#app-drawer.pls-dark .drawer-teacher label { color: rgba(226, 235, 255, .78) !important; }
-#app-drawer.pls-dark .drawer-foot { color: rgba(226, 235, 255, .55) !important; }
+/* 抽屉配色已统一由 tokens（--drawer-*）驱动（v3.0.01），
+   原先按亮度切换抽屉文字配色的 JS 补丁已删除。 */

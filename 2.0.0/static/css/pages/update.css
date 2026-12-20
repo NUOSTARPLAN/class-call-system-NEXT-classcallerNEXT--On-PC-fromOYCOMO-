@@ -1,0 +1,33 @@
+/* ==========================================================================
+   软件更新页
+   ========================================================================== */
+
+.update-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+
+.update-progress-bar { background: var(--surface-3); border-radius: var(--r-pill); height: 20px; overflow: hidden; }
+.update-progress-bar > div {
+  height: 100%; width: 0;
+  background: linear-gradient(90deg, var(--primary), var(--accent-bright));
+  border-radius: var(--r-pill);
+  transition: width .45s ease;
+}
+#progress-fill {
+  width: 0%; height: 100%;
+  background: linear-gradient(90deg, var(--primary), var(--success));
+  transition: width .3s ease; border-radius: var(--r-pill);
+}
+
+.update-notes { display: flex; flex-direction: column; gap: 4px; max-height: 40vh; overflow: auto; }
+.update-notes div {
+  padding: 8px 10px; border-left: 3px solid var(--primary);
+  background: var(--surface-2); border-radius: 6px; font-size: 14px;
+}
+
+.menu-pop { position: fixed; top: 60px; right: 16px; z-index: 90; }
+.menu-pop-box {
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, .15); padding: 14px;
+  display: flex; flex-direction: column; gap: 10px; width: 260px;
+}
+.menu-pop-box label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.menu-pop-box select { padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r-md); }

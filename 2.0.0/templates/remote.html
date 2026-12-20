@@ -7,12 +7,13 @@
 <link rel="apple-touch-icon" href="/static/icon.png">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>远程控制</title>
-<link rel="stylesheet" href="/static/style.css?v=20261127a">
+{% include "_assets.html" %}
+<link rel="stylesheet" href="/static/css/pages/monitor-remote.css?v=3.0.01">
 </head>
 <body>
 {% include "_shell.html" %}
-{% include "_icons.html" %}
 <header class="topbar">
+  <button id="btn-apps" class="btn ghost icon-only" title="应用列表" aria-label="应用列表"><svg><use href="#ic-apps"/></svg></button>
   <div class="brand"><img class="brand-icon" src="/static/icon.png" alt="">远程控制</div>
   <div class="topbar-right">
     <button id="btn-fullscreen" class="btn ghost"><svg class="ic-inline"><use href="#ic-expand"/></svg> 全屏</button>

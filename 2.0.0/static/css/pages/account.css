@@ -1,0 +1,34 @@
+/* ==========================================================================
+   我的账号 / 密码管理页
+   ========================================================================== */
+
+.pw-row { display: flex; gap: 8px; align-items: center; }
+.pw-row input { flex: 1; min-width: 0; }
+.pw-row .btn { white-space: nowrap; }
+
+.pw-list { display: flex; flex-direction: column; gap: 10px; }
+.pw-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-md); flex-wrap: wrap;
+  background: var(--card);
+}
+.pw-main { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.pw-id { font-family: var(--font-mono); color: var(--muted); font-size: 13px; }
+.pw-name { font-weight: 700; font-size: 15px; }
+.pw-time { color: var(--muted); font-size: 12.5px; }
+
+.acct-row {
+  display: flex; align-items: baseline; gap: 12px;
+  padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 15px;
+}
+.acct-row:last-child { border-bottom: none; }
+.acct-label { color: var(--muted); font-size: 13.5px; min-width: 74px; }
+.acct-actions { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+
+@media (max-width: 640px) {
+  .pw-row { flex-wrap: wrap; }
+  .pw-row .btn { flex: 1 1 auto; }
+}
+@media (max-width: 720px) {
+  .acct-row { flex-wrap: wrap; gap: 6px; }
+}

@@ -1,0 +1,70 @@
+/* ==========================================================================
+   文件传输页
+   ========================================================================== */
+
+.fs-toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.fs-toolbar select { padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r-md); }
+
+.fs-list-wrap { border: 1px solid var(--border); border-radius: var(--r-md); max-height: 64vh; overflow: auto; }
+.fs-list-wrap.drag { border-color: var(--primary); background: var(--primary-soft); }
+.fs-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.fs-table th, .fs-table td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+.fs-table th { background: var(--table-head-bg); position: sticky; top: 0; }
+.fs-name { font-weight: 600; }
+.fs-mtime { color: var(--muted); font-size: 12.5px; }
+.fs-actions { white-space: nowrap; }
+
+button.mini {
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  border-radius: var(--r-sm);
+  padding: 4px 9px;
+  font-size: 12.5px;
+  cursor: pointer;
+  margin-right: 4px;
+}
+button.mini.danger { background: var(--danger-soft); color: var(--danger-soft-text); border-color: var(--danger-border); }
+button.mini:active { transform: scale(.96); }
+
+/* ==========================================================================
+   窄屏：表格转卡片（4 列在 390px 上必然挤成一条缝）
+   ========================================================================== */
+@media (max-width: 720px) {
+  .fs-list-wrap { max-height: 58vh; border: none; background: transparent; }
+  .fs-list-wrap.drag { background: var(--primary-soft); border: 1px dashed var(--primary); }
+  .fs-table, .fs-table tbody, .fs-table tr, .fs-table td { display: block; width: 100%; }
+  .fs-table thead { display: none; }
+  .fs-table tr {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 12px;
+    margin: 0 0 8px;
+    background: var(--card);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+  }
+  .fs-table td { border: none; padding: 0; }
+  .fs-table td.fs-name { font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+  /* 目录没有大小/时间，空单元格不再占一行高度 */
+  .fs-table td:nth-child(2):empty, .fs-table td.fs-mtime:empty { display: none; }
+  .fs-table td:nth-child(2) {
+    color: var(--muted); font-size: 12.5px; display: inline-block; width: auto;
+  }
+  .fs-table td:nth-child(2):not(:empty)::before { content: "大小 "; }
+  .fs-table td.fs-mtime {
+    color: var(--muted); font-size: 12.5px; display: inline-block; width: auto; margin-left: 10px;
+  }
+  .fs-table td.fs-mtime:not(:empty)::before { content: "修改 "; }
+  /* 四个操作按钮排一行，卡片更矮，列表能一屏看更多 */
+  .fs-table td.fs-actions {
+    margin-top: 9px; white-space: normal;
+    display: flex; flex-wrap: wrap; gap: 6px;
+  }
+  .fs-table td.fs-actions button.mini {
+    margin-right: 0; flex: 1 1 calc(25% - 5px); min-width: 0;
+    padding: 7px 2px; font-size: 12.5px; text-align: center;
+  }
+  .fs-toolbar { gap: 8px; }
+  .fs-toolbar .btn, .fs-toolbar select { font-size: 13.5px; padding: 8px 11px; }
+  .fs-toolbar select { flex: 0 1 auto; min-width: 90px; }
+}

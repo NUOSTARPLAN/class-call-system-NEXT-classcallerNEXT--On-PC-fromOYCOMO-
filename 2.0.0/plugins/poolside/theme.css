@@ -1,32 +1,109 @@
 /* ==========================================================================
-   泳池 · Poolside  ——  背景图主题（插件 poolside）
+   泳池 · Poolside —— 背景图主题（插件 poolside）
    --------------------------------------------------------------------------
    背景图：plugins/poolside/bg.jpg（经 /theme/poolside/bg.jpg 提供）
-   做法：两层背景叠加——上层半透明色罩保证可读性，下层 cover 固定背景图；
-        卡片一律"半透明 + 毛玻璃"，既能看到图又不影响看字。
+   做法：深蓝底 + 固定水下泳池图（上层半透明色罩）+ 青蓝玻璃卡片。
+   本文件只保留两块：
+     1) html[data-theme="poolside"] 的 token 覆盖（只写与 tokens.css 默认不同的值）；
+     2) chrome：无法 token 化的装饰规则（背景图、毛玻璃、发光、渐变、圆角等）。
+   通用组件、抽屉、设置页外壳均由共享 CSS + token 驱动，这里不再重写。
    ========================================================================== */
 
+/* ==========================================================================
+   1) Tokens
+   ========================================================================== */
 html[data-theme="poolside"] {
+  color-scheme: dark;
 
+  /* 核心色板 */
   --primary: #22d3ee;
   --primary-dark: #0e9fb5;
   --danger: #fb7185;
   --bg: #04121d;
-  --card: rgba(7, 24, 39, .60);
+  --card: rgba(7, 24, 39, .80);          /* α .60 → .80：亮图区也要托得住 muted 小字 */
   --text: #eaf6ff;
   --muted: #9dc4d8;
   --border: rgba(120, 220, 255, .18);
   --radius: 16px;
   --shadow: 0 18px 40px rgba(0, 10, 20, .45);
-  --ps-cyan: #22d3ee;
-  --ps-deep: #04121d;
-  --ps-line: rgba(120, 220, 255, .18);
 
+  /* 文字 */
+  --on-primary: #04202b;
+  --text-strong: #eaf6ff;
+  --text-2: #c4e2ef;
+  --text-3: var(--muted);                /* 必须覆盖：默认 #475569 在暗底仅 2.42 */
+  --placeholder: #7ba6bb;
+
+  /* 面与线 */
+  --surface-2: rgba(255, 255, 255, .06);
+  --surface-3: rgba(255, 255, 255, .07);
+  --surface-3-hover: rgba(34, 211, 238, .16);
+  --input-bg: rgba(3, 18, 30, .68);
+  --input-border: rgba(255, 255, 255, .12);
+  --input-placeholder: #7ba6bb;
+  --table-head-bg: rgba(255, 255, 255, .06);
+  --table-row-hover: rgba(255, 255, 255, .06);  /* 必须覆盖：默认浅色悬停底会白闪 */
+  --code-bg: rgba(127, 127, 127, .16);
+  --modal-bg: #08202f;
+  --modal-border: rgba(34, 211, 238, .18);
+  --card-inset: rgba(255, 255, 255, .06);
+  --card-inset-border: rgba(255, 255, 255, .10);
+  --table-head-text: #bfe6f4;
+  --selection-bg: rgba(34, 211, 238, .35);
+  --selection-text: #ffffff;
+  --overlay: rgba(2, 10, 18, .68);
+
+  /* 状态色（success / warn 沿用默认 soft + text 配对） */
+  --primary-soft: rgba(34, 211, 238, .20);
+  --primary-soft-text: #a5f3fc;
+  --primary-soft-border: rgba(34, 211, 238, .35);
+  --primary-ring: rgba(34, 211, 238, .60);
+  --primary-glow: rgba(34, 211, 238, .16);
+  --accent-bright: #a5f3fc;
+  --danger-soft: rgba(251, 113, 133, .14);
+  --danger-soft-text: #fda4af;
+  --danger-border: rgba(251, 113, 133, .30);
+  --danger-fade: rgba(251, 113, 133, .14);
+  --flash: rgba(34, 211, 238, .35);
+
+  /* 浮层 / 媒体 / 滚动条 */
+  --toast-bg: rgba(34, 211, 238, .95);
+  --toast-text: #04202b;
+  --scrollbar: rgba(34, 211, 238, .40);
+  --scrollbar-hover: rgba(34, 211, 238, .60);
+
+  /* 顶栏 */
+  --topbar-bg: linear-gradient(100deg, rgba(10, 42, 64, .66), rgba(4, 20, 34, .50));
+  --topbar-border: rgba(120, 220, 255, .18);
+  --topbar-shadow: 0 12px 30px rgba(0, 10, 20, .45);
+  --topbar-btn-bg: rgba(255, 255, 255, .08);
+  --topbar-btn-text: #eaf6ff;
+  --topbar-btn-border: rgba(255, 255, 255, .14);
+  --topbar-btn-hover-bg: rgba(255, 255, 255, .16);
+  --topbar-input-bg: rgba(3, 18, 30, .68);
+  --topbar-input-text: #eaf6ff;
+
+  /* 抽屉 */
+  --drawer-bg: var(--card);
+  --drawer-text: var(--text);
+  --drawer-border: var(--border);
+  --drawer-hover: rgba(127, 127, 127, .12);
+  --drawer-icon: var(--primary);
+  --drawer-shadow: 0 12px 40px rgba(0, 0, 0, .55);
+
+  /* 登录页（图片层在 chrome 里叠加） */
+  --login-gradient: linear-gradient(180deg, rgba(3, 16, 28, .20), rgba(3, 16, 28, .70));
+  --login-body-bg: var(--bg);
 }
 
+/* chrome */
+/* ==========================================================================
+   2) Chrome —— 固定泳池背景、青蓝玻璃、发光与渐变
+   ========================================================================== */
 
+/* ---------- chrome-bg：深蓝底 + 固定水下泳池图 + 可读性色罩 ---------- */
 html[data-theme="poolside"] body {
-  background-color: var(--ps-deep);
+  background-color: var(--bg);
   background-image:
     linear-gradient(180deg, rgba(3, 16, 28, .22) 0%, rgba(3, 16, 28, .44) 55%, rgba(3, 16, 28, .66) 100%),
     url("/theme/poolside/bg.jpg");
@@ -38,194 +115,185 @@ html[data-theme="poolside"] body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* 顶栏 */
+/* chrome-login-bg：登录页自己的渐变罩 + 居中固定背景图 */
+html[data-theme="poolside"] body.login-body {
+  background-color: var(--login-body-bg);
+  background-image:
+    var(--login-gradient),
+    url("/theme/poolside/bg.jpg");
+  background-size: cover, cover;
+  background-position: center, center;
+  background-attachment: fixed, fixed;
+  background-repeat: no-repeat, no-repeat;
+}
+html[data-theme="poolside"] body.login-body .login-wrap { background: transparent; }
+
+/* ---------- chrome-topbar：毛玻璃顶栏 + 品牌发光 ---------- */
 html[data-theme="poolside"] .topbar {
-  background: linear-gradient(100deg, rgba(10, 42, 64, .66), rgba(4, 20, 34, .5));
+  border-bottom: 1px solid var(--topbar-border);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
   backdrop-filter: blur(14px) saturate(1.2);
-  border-bottom: 1px solid var(--ps-line);
-  box-shadow: 0 12px 30px rgba(0, 10, 20, .45);
 }
-html[data-theme="poolside"] .brand { font-weight: 800; letter-spacing: .6px; text-shadow: 0 2px 14px rgba(34, 211, 238, .35); }
-html[data-theme="poolside"] .brand-icon { border-radius: 8px; box-shadow: 0 0 0 1px rgba(34, 211, 238, .5), 0 6px 18px rgba(34, 211, 238, .25); }
+html[data-theme="poolside"] .brand {
+  font-weight: 800;
+  letter-spacing: .6px;
+  text-shadow: 0 2px 14px rgba(34, 211, 238, .35);
+}
+html[data-theme="poolside"] .topbar .brand .appname {
+  font-weight: 800;
+  letter-spacing: .6px;
+}
+html[data-theme="poolside"] .brand-icon,
+html[data-theme="poolside"] .topbar .brand .brand-icon {
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--primary-ring), 0 6px 18px var(--primary-glow);
+}
 
-/* 按钮 */
-html[data-theme="poolside"] .btn {
-  background: rgba(255, 255, 255, .07);
-  border: 1px solid var(--ps-line);
-  color: var(--text);
-  border-radius: 11px;
-}
-html[data-theme="poolside"] .btn:hover { background: rgba(34, 211, 238, .16); border-color: rgba(34, 211, 238, .45); filter: none; }
-html[data-theme="poolside"] .btn.primary {
-  background: linear-gradient(135deg, #67e8f9, #22d3ee);
-  border-color: rgba(103, 232, 249, .7);
-  color: #04202b;
-  font-weight: 700;
-  box-shadow: 0 10px 26px rgba(34, 211, 238, .3);
-}
-html[data-theme="poolside"] .btn.primary:hover { background: linear-gradient(135deg, #a5f3fc, #38d9ef); }
-html[data-theme="poolside"] .btn.danger { background: rgba(251, 113, 133, .14); border-color: rgba(251, 113, 133, .3); color: #fda4af; }
-html[data-theme="poolside"] .btn.ghost,
-html[data-theme="poolside"] .topbar .btn.ghost { background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .14); color: #eaf6ff; }
-html[data-theme="poolside"] .panel .btn.ghost,
-html[data-theme="poolside"] .page-wrap .btn.ghost,
-html[data-theme="poolside"] .modal .btn.ghost { background: rgba(255, 255, 255, .07); color: var(--text); }
-html[data-theme="poolside"] button.mini { background: rgba(255, 255, 255, .07); border: 1px solid var(--ps-line); color: var(--text); }
-
-/* 面板 */
+/* ---------- chrome-glass：面板 / 弹窗 / 登录卡的毛玻璃与阴影 ---------- */
 html[data-theme="poolside"] .panel {
-  background: var(--card);
-  border: 1px solid var(--ps-line);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
+  border: 1px solid var(--border);
+  -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
 }
-html[data-theme="poolside"] .badge { background: rgba(34, 211, 238, .2); color: #a5f3fc; border: 1px solid rgba(34, 211, 238, .35); }
+html[data-theme="poolside"] .modal-mask {
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+html[data-theme="poolside"] .modal {
+  border-radius: 18px;
+  box-shadow: 0 30px 70px rgba(0, 0, 0, .60);
+}
+html[data-theme="poolside"] .login-card {
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  box-shadow: 0 30px 70px rgba(0, 0, 0, .55);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
 
-/* 横幅 */
+/* ---------- chrome-primary-grad：主按钮 / 登录按钮的青色渐变与光晕 ---------- */
+html[data-theme="poolside"] .btn.primary,
+html[data-theme="poolside"] .login-btn {
+  background: linear-gradient(135deg, var(--primary-soft-text), var(--primary));
+  border: 1px solid var(--primary-soft-border);
+  color: var(--on-primary);
+  font-weight: 700;
+  box-shadow: 0 10px 26px rgba(34, 211, 238, .30);
+}
+html[data-theme="poolside"] .btn.primary:hover,
+html[data-theme="poolside"] .login-btn:hover {
+  background: linear-gradient(135deg, var(--primary-soft-text), var(--primary));
+  filter: brightness(1.08);
+}
+
+/* ---------- chrome-banner：深海玻璃叫号横幅 + 青色闪光 ---------- */
 html[data-theme="poolside"] .banner {
-  background: rgba(8, 34, 52, .72);
-  border: 1px solid rgba(34, 211, 238, .3);
-  border-left: 4px solid var(--ps-cyan);
-  color: #d8f6ff;
-  border-radius: 12px;
+  background: var(--card);
+  border: 1px solid var(--primary-soft-border);
+  border-left: 4px solid var(--primary);
+  color: var(--primary-soft-text);
+  border-radius: var(--r-lg);
+  -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
 }
 html[data-theme="poolside"] .banner.flash { animation: ps-flash .9s ease; }
-@keyframes ps-flash { 0% { background: rgba(34, 211, 238, .35); } 100% { background: rgba(8, 34, 52, .72); } }
+@keyframes ps-flash {
+  0% { background: var(--flash); }
+  100% { background: var(--card); }
+}
 
-/* 选号 / 键盘 */
-html[data-theme="poolside"] .sel-number { color: var(--ps-cyan); }
-html[data-theme="poolside"] .sel-label { color: var(--muted); }
+/* ---------- chrome-tiles：数字显示、小键盘、名单 / 记录瓦片 ---------- */
 html[data-theme="poolside"] .num-display {
-  background: rgba(3, 18, 30, .72);
-  border: 1px solid rgba(34, 211, 238, .3);
-  border-radius: 12px;
-  color: #b8f4ff;
-  box-shadow: inset 0 2px 12px rgba(0, 0, 0, .5);
+  background: var(--input-bg);
+  border: 1px solid var(--primary-soft-border);
+  border-radius: var(--r-lg);
+  color: var(--primary-soft-text);
+  box-shadow: inset 0 2px 12px rgba(0, 0, 0, .50);
   letter-spacing: 4px;
 }
 html[data-theme="poolside"] .numpad button {
-  background: rgba(255, 255, 255, .06);
-  border: 1px solid rgba(255, 255, 255, .1);
-  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--card-inset-border);
+  border-radius: var(--r-lg);
   color: var(--text);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08);
   transition: background .16s, border-color .16s, transform .07s;
 }
-html[data-theme="poolside"] .numpad button:hover { background: rgba(34, 211, 238, .18); border-color: rgba(34, 211, 238, .5); transform: translateY(-1px); }
+html[data-theme="poolside"] .numpad button:hover {
+  background: var(--primary-soft);
+  border-color: var(--primary-ring);
+  transform: translateY(-1px);
+}
 html[data-theme="poolside"] .numpad button:active { transform: translateY(1px) scale(.985); }
-html[data-theme="poolside"] .numpad button.fn { background: rgba(251, 113, 133, .14); border-color: rgba(251, 113, 133, .28); color: #fda4af; }
-
-/* 列表 */
+html[data-theme="poolside"] .numpad button.fn { border-color: var(--danger-border); }
+html[data-theme="poolside"] .numpad button.fn:hover { background: var(--danger-fade); }
 html[data-theme="poolside"] .student-list li,
 html[data-theme="poolside"] .call-list li {
-  background: rgba(255, 255, 255, .05);
-  border: 1px solid rgba(255, 255, 255, .08);
+  background: var(--card-inset);
+  border: 1px solid var(--card-inset-border);
   border-radius: 11px;
 }
-html[data-theme="poolside"] .student-list li:hover { background: rgba(34, 211, 238, .12); border-color: rgba(34, 211, 238, .32); }
+html[data-theme="poolside"] .student-list li:hover {
+  background: var(--primary-glow);
+  border-color: var(--primary-soft-border);
+}
 html[data-theme="poolside"] .student-list li.active {
-  background: linear-gradient(100deg, rgba(34, 211, 238, .24), rgba(255, 255, 255, .05));
-  border-color: rgba(34, 211, 238, .6);
-  box-shadow: inset 0 0 0 1px rgba(34, 211, 238, .25);
+  background: linear-gradient(100deg, var(--primary-soft), var(--surface-2));
+  border-color: var(--primary-ring);
+  box-shadow: inset 0 0 0 1px var(--primary-soft-border);
 }
-html[data-theme="poolside"] .student-list .num { color: var(--muted); }
-html[data-theme="poolside"] .call-list .cn { color: var(--ps-cyan); }
-html[data-theme="poolside"] .call-list .cp { color: #cfe9f5; }
 
-/* 表单 / 弹窗 */
-html[data-theme="poolside"] input,
-html[data-theme="poolside"] textarea,
-html[data-theme="poolside"] select {
-  background: rgba(3, 18, 30, .68);
-  border: 1px solid rgba(255, 255, 255, .12);
-  border-radius: 10px;
-  color: var(--text);
-}
-html[data-theme="poolside"] input:focus,
+/* ---------- chrome-details：表单聚焦光晕、内嵌玻璃、分组标题兜底 ---------- */
+html[data-theme="poolside"] input:not([type="checkbox"]):not([type="radio"]):focus,
 html[data-theme="poolside"] textarea:focus,
-html[data-theme="poolside"] select:focus { outline: none; border-color: rgba(34, 211, 238, .6); box-shadow: 0 0 0 3px rgba(34, 211, 238, .16); }
-html[data-theme="poolside"] ::placeholder { color: #7ba6bb; }
-html[data-theme="poolside"] .form-row label,
-html[data-theme="poolside"] .form-grid label { color: #c4e2ef; }
-html[data-theme="poolside"] .hint { color: var(--muted); }
-html[data-theme="poolside"] hr { border: none; border-top: 1px solid rgba(255, 255, 255, .1); }
-html[data-theme="poolside"] .modal-mask { background: rgba(2, 10, 18, .68); backdrop-filter: blur(6px); }
-html[data-theme="poolside"] .modal { background: #08202f; border: 1px solid rgba(34, 211, 238, .18); border-radius: 18px; box-shadow: 0 30px 70px rgba(0, 0, 0, .6); }
-html[data-theme="poolside"] .modal-head, html[data-theme="poolside"] .modal-foot { border-color: rgba(255, 255, 255, .08); }
-html[data-theme="poolside"] .close { color: var(--muted); }
-
-/* 表格 */
-html[data-theme="poolside"] .admin-table-wrap,
-html[data-theme="poolside"] .fs-list-wrap { border: 1px solid rgba(255, 255, 255, .1); border-radius: 12px; background: rgba(255, 255, 255, .04); }
+html[data-theme="poolside"] select:focus {
+  box-shadow: 0 0 0 3px var(--primary-glow);
+}
 html[data-theme="poolside"] .admin-table th,
-html[data-theme="poolside"] .admin-table td,
-html[data-theme="poolside"] .fs-table th,
-html[data-theme="poolside"] .fs-table td { border-bottom: 1px solid rgba(255, 255, 255, .07); }
-html[data-theme="poolside"] .admin-table th,
-html[data-theme="poolside"] .fs-table th { background: rgba(255, 255, 255, .06); color: #bfe6f4; }
+html[data-theme="poolside"] .fs-table th { color: var(--table-head-text); }
+@media (min-width: 721px) {
+  html[data-theme="poolside"] .admin-table-wrap,
+  html[data-theme="poolside"] .fs-list-wrap {
+    background: var(--card-inset);
+    border-radius: var(--r-lg);
+  }
+}
 html[data-theme="poolside"] .acct-row,
-html[data-theme="poolside"] .manage-list li { background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .08); border-radius: 12px; }
-
-/* 登录页 / 更新 / 向导 */
-html[data-theme="poolside"] body.login-body {
-  background-color: var(--ps-deep);
-  background-image:
-    linear-gradient(180deg, rgba(3, 16, 28, .2), rgba(3, 16, 28, .7)),
-    url("/theme/poolside/bg.jpg");
-  background-size: cover, cover;
-  background-position: center, center;
+html[data-theme="poolside"] .manage-list li {
+  background: var(--card-inset);
+  border: 1px solid var(--card-inset-border);
+  border-radius: var(--r-lg);
 }
-html[data-theme="poolside"] .login-wrap { background: transparent; }
-html[data-theme="poolside"] .login-card { background: rgba(8, 26, 40, .74); border: 1px solid rgba(34, 211, 238, .2); border-radius: 20px; box-shadow: 0 30px 70px rgba(0, 0, 0, .55); backdrop-filter: blur(14px); }
-html[data-theme="poolside"] .login-sub, html[data-theme="poolside"] .login-foot { color: var(--muted); }
-html[data-theme="poolside"] .login-field span { color: #bfe0ee; }
-html[data-theme="poolside"] .login-btn { background: linear-gradient(135deg, #67e8f9, #22d3ee); color: #04202b; font-weight: 700; box-shadow: 0 10px 26px rgba(34, 211, 238, .28); }
-html[data-theme="poolside"] .login-link { color: var(--ps-cyan); }
-html[data-theme="poolside"] .up-bar { background: rgba(255, 255, 255, .1); }
-html[data-theme="poolside"] .up-bar > div { background: linear-gradient(90deg, #22d3ee, #a5f3fc); }
-html[data-theme="poolside"] .toast { background: rgba(34, 211, 238, .95); color: #04202b; font-weight: 600; }
-html[data-theme="poolside"] .scene { filter: hue-rotate(160deg) saturate(.7) brightness(.55); }
-html[data-theme="poolside"] .wiz { background: rgba(6, 22, 34, .92); border: 1px solid rgba(34, 211, 238, .18); }
-html[data-theme="poolside"] .card { background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .1); }
-
-/* 滚动条 / 选区 / 主题卡 */
-html[data-theme="poolside"] ::-webkit-scrollbar { width: 10px; }
-html[data-theme="poolside"] ::-webkit-scrollbar-thumb { background: rgba(34, 211, 238, .4); border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
-html[data-theme="poolside"] ::selection { background: rgba(34, 211, 238, .35); color: #fff; }
-html[data-theme="poolside"] .theme-card { background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .12); border-radius: 12px; }
-html[data-theme="poolside"] .theme-card.active { border-color: rgba(34, 211, 238, .7); box-shadow: 0 0 0 2px rgba(34, 211, 238, .2); }
-
-/* ---------- 新版设置页外壳（2.0.30+ 的 /settings/* 页面） ---------- */
-html[data-theme="poolside"] .sub-top {
+html[data-theme="poolside"] .acct-row { padding: 10px 12px; }
+/* 亮图区兜底：直接压在页面底上的设置分组标题（其余内容由 .card 承载） */
+html[data-theme="poolside"] .wrap > .set-group {
+  width: fit-content;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
   background: var(--card);
-  color: var(--text);
-  border-bottom: 1px solid var(--border);
-  backdrop-filter: blur(10px);
 }
-html[data-theme="poolside"] .sub-back {
-  background: rgba(127, 127, 127, .14);
-  color: var(--text);
-  border-radius: 9px;
+html[data-theme="poolside"] .wrap > .set-group::after { display: none; }
+
+/* ---------- chrome-atoms：滚动条、向导滤镜 / 底、主题卡激活环 ---------- */
+html[data-theme="poolside"] ::-webkit-scrollbar { width: 10px; height: 10px; }
+html[data-theme="poolside"] ::-webkit-scrollbar-thumb {
+  background: var(--scrollbar);
+  border-radius: var(--r-pill);
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
-html[data-theme="poolside"] .sub-back:hover { background: rgba(127, 127, 127, .24); }
-html[data-theme="poolside"] .sub-title { color: var(--text); }
-html[data-theme="poolside"] .wrap { color: var(--text); }
-html[data-theme="poolside"] .set-group { color: var(--primary); }
-html[data-theme="poolside"] .set-group::after { background: var(--border); }
-html[data-theme="poolside"] .sub-save {
-  background: linear-gradient(var(--bg) 0%, transparent 100%);
+html[data-theme="poolside"] ::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-hover);
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
-html[data-theme="poolside"] .drawer-head { border-color: var(--border); color: var(--text); }
-html[data-theme="poolside"] .app-drawer { background: var(--card); color: var(--text); }
-html[data-theme="poolside"] .app-item { color: var(--text); }
-html[data-theme="poolside"] .app-item:hover { background: rgba(127, 127, 127, .12); }
-html[data-theme="poolside"] .drawer-close {
-  background: rgba(127, 127, 127, .14); color: var(--text);
+html[data-theme="poolside"] .scene { filter: hue-rotate(160deg) saturate(.7) brightness(.55); }
+html[data-theme="poolside"] .wiz {
+  background: var(--modal-bg, #08202f);
+  border: 1px solid var(--modal-border, rgba(34, 211, 238, .18));
 }
-html[data-theme="poolside"] .badge { border: 1px solid var(--border); }
-html[data-theme="poolside"] code {
-  background: rgba(127, 127, 127, .16); color: var(--text);
-  padding: 1px 5px; border-radius: 5px;
+html[data-theme="poolside"] .theme-card.active {
+  border-color: var(--primary-ring);
+  box-shadow: 0 0 0 2px var(--primary-soft);
 }

@@ -1,10 +1,14 @@
 {
   "bloomcat": {
-    "tree_sha256": "54fedbf615234cc2dedc0e4135d54f6d8189f1b60c45638d80858e1dcc10b5f9",
+    "tree_sha256": "577ddee431c54fdd571054e52823032441bc06c2787ff16837069897f2d0fdee",
     "version": "1.0.0"
   },
   "call-stats": {
-    "tree_sha256": "df92981100186b8009e1fe1428cdf3b46f94490489981b3099bcb13a70a15406",
+    "tree_sha256": "c23a6301456f1374e4f62c4f20cb9b53d77574d30932ba6ce57f10c3b4bf52d5",
+    "version": "1.0.0"
+  },
+  "cinnabar": {
+    "tree_sha256": "6f2d3f7ba5571c2530e54a010355c345ffa56218c820cba10cf649b477f75e98",
     "version": "1.0.0"
   },
   "countdown-card": {
@@ -12,27 +16,27 @@
     "version": "1.0.0"
   },
   "coursetable": {
-    "tree_sha256": "9945b2805aaa8977e3ad2dd877a2589078d9577b07925b039b50b2e6726e827e",
+    "tree_sha256": "c5dc7db4163226d8efdc972aab00d5ed21ec144f6333d4326c4afef8fc7ff2b5",
     "version": "1.2.0"
   },
-  "fur-full": {
-    "tree_sha256": "f156153d4df60d112ee9b42bac157183fa2b3bc5cbaae4425ab453ca667ea0b2",
+  "fur-restrained": {
+    "tree_sha256": "2fa86eda507b81518531893e743688b97e976870179b0f4e9a6d2db7c961ee64",
     "version": "1.0.0"
   },
-  "fur-restrained": {
-    "tree_sha256": "b8bb32be759be0f61b29eef4d0385c9b4f5abe5e63def2ad85173eeeebc463ff",
+  "midnight-rose": {
+    "tree_sha256": "a3854320f31472c4fbea0436adf973aad9caea25035eace5c1c8c7cd9866b165",
     "version": "1.0.0"
   },
   "nightpack": {
-    "tree_sha256": "c7116976ad953da43c5bb1b09b6d3dac8cfdcbda1830e337c80ec96f9e36127c",
+    "tree_sha256": "776ed6c05412be057c885056f3c13d4443fba0d41602b650a12e762de08691ae",
     "version": "1.0.0"
   },
   "office-light": {
-    "tree_sha256": "6df8728a4364d39974c1073bc921f2a07fad6e33f8e5e94eb543d0ba24933bb3",
+    "tree_sha256": "56dbea8188a67110b9c69b1cb989327f1660571d41484586fb965619a2720cd9",
     "version": "1.0.0"
   },
   "poolside": {
-    "tree_sha256": "2b37fc3b4a530fccc526ff9c326a67340087ebda9b689fe0f7ff65bc1996f055",
+    "tree_sha256": "5951e630c4fdd3ebb726e91810bb6b8383a7cddbb95828a57df0e86068f0bf00",
     "version": "1.0.0"
   },
   "quiet-hours": {
@@ -40,11 +44,11 @@
     "version": "1.0.0"
   },
   "random-picker": {
-    "tree_sha256": "80349a09c88031488695c6d70dc07181a4855950deea834b5d2ac8e13e8a9b83",
+    "tree_sha256": "1b4001bcb4de29662b5dca4e84f2f11a24c8801c452b72fdeed3ba491da551ca",
     "version": "1.0.0"
   },
   "webhook-notify": {
-    "tree_sha256": "2215efa2a1e9f4bfff86ec5876c0bcbb540dad87c78db78fe61bab7e923b2583",
+    "tree_sha256": "91ead0abe94c7601fdf8ea8a03d099ecd1c71996cf50568847819c04add7fe67",
     "version": "1.0.0"
   }
 }

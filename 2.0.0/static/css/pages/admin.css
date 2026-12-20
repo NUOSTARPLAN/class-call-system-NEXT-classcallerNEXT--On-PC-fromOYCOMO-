@@ -1,0 +1,54 @@
+/* ==========================================================================
+   管理员后台（账号 / 会话 / 审计 / 设备）
+   ========================================================================== */
+
+.admin-form {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  padding: 16px;
+  margin-bottom: 14px;
+}
+.admin-actions { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+
+.admin-table-wrap {
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  overflow: auto;
+  max-height: 52vh;
+}
+.admin-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.admin-table th, .admin-table td {
+  padding: 9px 12px; border-bottom: 1px solid var(--border);
+  text-align: left; vertical-align: middle;
+}
+.admin-table th {
+  background: var(--table-head-bg); position: sticky; top: 0; z-index: 1;
+  font-weight: 600; color: var(--text-2); white-space: nowrap;
+}
+.admin-table tr:last-child td { border-bottom: none; }
+.admin-table tbody tr:hover { background: var(--table-row-hover); }
+.admin-mono { font-family: var(--font-mono); font-size: 12.5px; }
+.admin-ua {
+  color: var(--muted); font-size: 12.5px; max-width: 220px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.admin-ops { white-space: nowrap; }
+.admin-ops .mini { margin-right: 4px; }
+.admin-ops .mini:last-child { margin-right: 0; }
+
+/* 窄屏：表格转卡片 */
+@media (max-width: 720px) {
+  .admin-table-wrap { border: none; background: transparent; max-height: none; }
+  .admin-table, .admin-table tbody, .admin-table tr, .admin-table td { display: block; width: 100%; }
+  .admin-table thead { display: none; }
+  .admin-table tr {
+    border: 1px solid var(--border); border-radius: 12px;
+    padding: 10px 12px; margin-bottom: 8px; background: var(--card);
+  }
+  .admin-table td { border: none; padding: 3px 0; }
+  .admin-table td:empty { display: none; }
+  .admin-ops { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .admin-ops .mini { flex: 1 1 calc(50% - 3px); margin-right: 0; padding: 8px 4px; }
+  .admin-ua { max-width: none; white-space: normal; }
+}

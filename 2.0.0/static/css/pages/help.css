@@ -1,0 +1,497 @@
+/* ==========================================================================
+   使用说明 / 教师手册（/help） · v3.0.01
+   --------------------------------------------------------------------------
+   · 屏幕：全部颜色取自 tokens.css，并跟随当前主题（plugins/<id>/theme.css）
+     对令牌的覆盖；不写死任何亮色/暗色。
+   · 阅读承托：.page 用「--bg 实底 + --card 叠层」合成不透明纸面，
+     所以 nightpack / poolside / bloomcat / fur-restrained 的半透明 --card
+     不会把花背景/夜景图透到正文底下，同时仍保留主题色调。
+   · 打印：@media print 里把 --h-* 换回原手册的纸白/墨色变量，保留
+     封面、目录、分页、@page A4 版式，并隐藏顶栏 / 抽屉。
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1) 手册调色板（语义 → 设计令牌）
+   -------------------------------------------------------------------------- */
+body.help-page {
+  --h-ink: var(--text);
+  --h-strong: var(--text-strong);
+  --h-muted: var(--muted);
+  --h-link: var(--link);
+  --h-text-2: var(--text-2);
+
+  --h-brand: var(--primary);
+  --h-on-brand: var(--on-primary);
+  --h-soft: var(--primary-soft);
+  --h-soft-text: var(--primary-soft-text);
+  --h-soft-line: var(--primary-soft-border);
+  --h-accent: var(--accent-bright);
+
+  --h-line: color-mix(in srgb, var(--text) 16%, transparent);
+  --h-card: var(--card);
+  --h-base: var(--bg);
+  --h-figure-bg: var(--surface-2);
+  --h-caption-bg: var(--surface-2);
+  --h-qa-bg: var(--surface-2);
+  --h-code: var(--code-bg);
+  --h-th-bg: var(--table-head-bg);
+  --h-th-text: var(--table-head-text);
+
+  /* 警告色：--warn 在亮/暗主题里都是琥珀色，和 --text 按比例混合后
+     亮底变深、暗底变亮，两种主题都能达到 AA；警告底色只做淡染色。 */
+  --h-warn: color-mix(in srgb, var(--warn) 62%, var(--text));
+  --h-warn-bg: color-mix(in srgb, var(--warn) 12%, transparent);
+  --h-shadow: var(--shadow);
+
+  /* 手册正文的 10.5pt 字号只放在 .page 上，顶栏 / 抽屉沿用全局 14–16px 的字号体系 */
+  color: var(--h-ink);
+}
+
+html {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+/* --------------------------------------------------------------------------
+   2) 手册纸面（不透明承托）
+   -------------------------------------------------------------------------- */
+.help-page .page {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 22px 26px 46px;
+  border-radius: 0 0 var(--radius) var(--radius);
+  /* 先铺 --bg 实底，再把 --card 叠上去：--card 即使是 rgba()，合成结果也不透明 */
+  background-color: var(--h-base);
+  background-image: linear-gradient(var(--h-card), var(--h-card));
+  color: var(--h-ink);
+  font: 10.5pt/1.75 var(--font-sans);
+  box-shadow: var(--h-shadow);
+  overflow-wrap: break-word;
+}
+
+.help-page .page a { color: var(--h-link); text-decoration: none; }
+.help-page .page a:hover { text-decoration: underline; }
+
+.help-page .page code,
+.help-page .page kbd {
+  font-family: var(--font-mono);
+  font-size: .92em;
+  background: var(--h-code);
+  color: var(--h-ink);
+  border: 1px solid var(--h-line);
+  border-radius: 4px;
+  padding: .5px 5px;
+}
+.help-page .page kbd { box-shadow: 0 1px 0 var(--h-line); }
+
+/* --------------------------------------------------------------------------
+   3) 封面
+   -------------------------------------------------------------------------- */
+.help-page .page .cover {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: auto;
+  padding-bottom: 6mm;
+}
+/* 封面品牌行用自己的类名，避开全局/主题对 .brand 的装饰（爪印、字重、配色） */
+.help-page .page .cover-brand {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12pt;
+  color: var(--h-muted);
+}
+.help-page .page .cover-brand .mark {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 10px;
+  background: var(--h-brand);
+  color: var(--h-on-brand);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17pt;
+  font-weight: 700;
+  line-height: 1;
+}
+.help-page .page .cover h1 {
+  font-size: 30pt;
+  line-height: 1.25;
+  margin: 10mm 0 3mm;
+  letter-spacing: 1px;
+  color: var(--h-strong);
+}
+.help-page .page .cover h1 small {
+  display: block;
+  font-size: 16pt;
+  color: var(--h-link);
+  font-weight: 600;
+  margin-top: 4mm;
+  letter-spacing: 0;
+}
+.help-page .page .cover .lead {
+  font-size: 12pt;
+  color: var(--h-muted);
+  max-width: 135mm;
+  line-height: 1.9;
+}
+.help-page .page .cover .rule {
+  height: 3px;
+  background: linear-gradient(90deg, var(--h-brand), var(--h-accent) 60%, transparent);
+  margin: 12mm 0;
+}
+.help-page .page .cover .meta {
+  display: grid;
+  grid-template-columns: 28mm 1fr;
+  gap: 3mm 6mm;
+  font-size: 10pt;
+  color: var(--h-muted);
+}
+.help-page .page .cover .meta b { color: var(--h-ink); font-weight: 600; }
+.help-page .page .cover .foot {
+  font-size: 9pt;
+  color: var(--h-muted);
+  border-top: 1px solid var(--h-line);
+  padding-top: 5mm;
+}
+
+/* --------------------------------------------------------------------------
+   4) 目录
+   -------------------------------------------------------------------------- */
+.help-page .page .toc h2 {
+  display: block;
+  font-size: 19pt;
+  margin: 0 0 8mm;
+  padding-bottom: 3mm;
+  border-bottom: 2px solid var(--h-brand);
+}
+.help-page .page .toc ol { list-style: none; margin: 0; padding: 0; counter-reset: toc; }
+.help-page .page .toc li {
+  counter-increment: toc;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4mm;
+  padding: 2.6mm 0;
+  border-bottom: 1px dotted var(--h-line);
+  font-size: 11pt;
+}
+.help-page .page .toc li::before {
+  content: counter(toc);
+  width: 7mm;
+  flex: none;
+  color: var(--h-link);
+  font-weight: 700;
+}
+.help-page .page .toc li .sub { margin-left: auto; color: var(--h-muted); font-size: 9pt; }
+.help-page .page .toc li a { flex: 1; min-width: 0; color: inherit; display: block; }
+.help-page .page .toc li a:hover { color: var(--h-link); }
+
+/* --------------------------------------------------------------------------
+   5) 章节
+   -------------------------------------------------------------------------- */
+.help-page .page section.sec { padding-top: 2mm; }
+.help-page .page section.sec + section.sec {
+  border-top: 1px solid var(--h-line);
+  margin-top: 7mm;
+  padding-top: 5mm;
+}
+.help-page .page h2 {
+  font-size: 17pt;
+  line-height: 1.4;
+  margin: 0 0 4mm;
+  display: flex;
+  align-items: center;
+  gap: 3mm;
+  color: var(--h-strong);
+}
+.help-page .page h2 .num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 11mm;
+  height: 11mm;
+  flex: none;
+  border-radius: 4mm;
+  background: var(--h-brand);
+  color: var(--h-on-brand);
+  font-size: 13pt;
+  padding: 0 2mm;
+}
+.help-page .page h3 { font-size: 12.5pt; margin: 5.5mm 0 1.6mm; color: var(--h-strong); }
+.help-page .page h3::before {
+  content: "";
+  display: inline-block;
+  width: 3px;
+  height: 4.6mm;
+  background: var(--h-brand);
+  border-radius: 2px;
+  margin-right: 2.5mm;
+  vertical-align: -1px;
+}
+.help-page .page p { margin: 1.7mm 0; }
+.help-page .page .muted { color: var(--h-muted); font-size: inherit; opacity: 1; }
+.help-page .page .leadline { font-size: 11pt; color: var(--h-muted); margin: 0 0 4mm; }
+
+.help-page .page ul,
+.help-page .page ol { margin: 2mm 0 2mm; padding-left: 6mm; }
+.help-page .page li { margin: 1.2mm 0; }
+.help-page .page ol.steps { counter-reset: step; list-style: none; padding-left: 0; }
+.help-page .page ol.steps > li {
+  counter-increment: step;
+  position: relative;
+  padding-left: 9mm;
+  margin: 2.4mm 0;
+}
+.help-page .page ol.steps > li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: .2mm;
+  width: 6.2mm;
+  height: 6.2mm;
+  border-radius: 50%;
+  background: var(--h-soft);
+  color: var(--h-soft-text);
+  font-weight: 700;
+  font-size: 9pt;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--h-soft-line);
+}
+
+/* --------------------------------------------------------------------------
+   6) 插图
+   -------------------------------------------------------------------------- */
+.help-page .page figure {
+  margin: 4mm 0 4.5mm;
+  border: 1px solid var(--h-line);
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--h-figure-bg);
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.help-page .page figure img { display: block; width: 100%; height: auto; }
+.help-page .page figcaption {
+  font-size: 8.8pt;
+  line-height: 1.6;
+  color: var(--h-muted);
+  padding: 2mm 3mm;
+  background: var(--h-caption-bg);
+  border-top: 1px solid var(--h-line);
+}
+.help-page .page figcaption b { color: var(--h-ink); font-weight: 600; }
+.help-page .page figure.narrow { width: 52%; margin-left: auto; margin-right: auto; }
+.help-page .page figure.w92 { width: 92%; margin-left: auto; margin-right: auto; }
+.help-page .page figure.w84 { width: 84%; margin-left: auto; margin-right: auto; }
+.help-page .page figure.w82 { width: 82%; margin-left: auto; margin-right: auto; }
+.help-page .page figure.w78 { width: 78%; margin-left: auto; margin-right: auto; }
+.help-page .page figure.w72 { width: 72%; margin-left: auto; margin-right: auto; }
+.help-page .page figure.w88 { width: 88%; margin-left: auto; margin-right: auto; }
+.help-page .page figure.w93 { width: 93%; margin-left: auto; margin-right: auto; }
+.help-page .page figure.w62 { width: 62%; margin-left: auto; margin-right: auto; }
+.help-page .page figure.w55 { width: 55%; margin-left: auto; margin-right: auto; }
+.help-page .page figure.narrow2 { width: 72%; margin-left: auto; margin-right: auto; }
+
+/* --------------------------------------------------------------------------
+   7) 提示块
+   -------------------------------------------------------------------------- */
+.help-page .page .box {
+  border-left: 3px solid var(--h-brand);
+  background: var(--h-soft);
+  border-radius: 0 5px 5px 0;
+  padding: 2.4mm 3.5mm;
+  margin: 3.4mm 0;
+  font-size: 10pt;
+  color: var(--h-ink);
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.help-page .page .box.warn { border-left-color: var(--h-warn); background: var(--h-warn-bg); }
+.help-page .page .box .t { font-weight: 700; display: block; margin-bottom: .6mm; }
+.help-page .page .box.warn .t { color: var(--h-warn); }
+.help-page .page .box:not(.warn) .t { color: var(--h-link); }
+
+/* --------------------------------------------------------------------------
+   8) 表格
+   -------------------------------------------------------------------------- */
+.help-page .page table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 4mm 0;
+  font-size: 9.6pt;
+  break-inside: avoid;
+}
+.help-page .page th,
+.help-page .page td {
+  border: 1px solid var(--h-line);
+  padding: 1.8mm 2.5mm;
+  text-align: left;
+  vertical-align: top;
+}
+.help-page .page th { background: var(--h-th-bg); color: var(--h-th-text); font-weight: 600; }
+.help-page .page td code { white-space: nowrap; }
+
+/* --------------------------------------------------------------------------
+   9) 常见问题
+   -------------------------------------------------------------------------- */
+.help-page .page .qa {
+  break-inside: avoid;
+  page-break-inside: avoid;
+  margin: 0 0 4mm;
+  padding: 3mm 3.5mm;
+  border: 1px solid var(--h-line);
+  border-radius: 5px;
+  background: var(--h-qa-bg);
+}
+.help-page .page .qa .q { font-weight: 700; color: var(--h-strong); margin: 0 0 1mm; }
+.help-page .page .qa .q::before {
+  content: "Q";
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 5mm;
+  height: 5mm;
+  border-radius: 50%;
+  background: var(--h-brand);
+  color: var(--h-on-brand);
+  font-size: 8pt;
+  margin-right: 2mm;
+  vertical-align: 1px;
+}
+.help-page .page .qa .a { margin: 0; color: var(--h-text-2); }
+.help-page .page .qa .a::before {
+  content: "A";
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 5mm;
+  height: 5mm;
+  border-radius: 50%;
+  background: var(--h-soft);
+  color: var(--h-soft-text);
+  font-size: 8pt;
+  margin-right: 2mm;
+  vertical-align: 1px;
+}
+
+.help-page .page footer.doc {
+  margin-top: 12mm;
+  padding-top: 4mm;
+  border-top: 1px solid var(--h-line);
+  font-size: 8.6pt;
+  color: var(--h-muted);
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2mm 4mm;
+}
+
+/* --------------------------------------------------------------------------
+   10) 顶栏提示（顶栏/抽屉/按钮本身用 layout.css + components.css）
+   -------------------------------------------------------------------------- */
+.help-page .help-tip {
+  margin-left: auto;
+  color: var(--topbar-text);   /* v3 复测：topbar-muted(.85 white) 在默认蓝渐变右端 4.47 → topbar-text 通过 */
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+/* --------------------------------------------------------------------------
+   11) 手机 / 窄屏：宽表格自身横向滚动，不再把整页撑宽；打印与桌面不受影响
+   -------------------------------------------------------------------------- */
+@media screen and (max-width: 640px) {
+  .help-page .page { padding: 14px 12px 30px; }
+  .help-page .page table {
+    display: block;
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .help-page .page td code { white-space: normal; overflow-wrap: anywhere; }
+  .help-page .page figure.narrow,
+  .help-page .page figure.w92,
+  .help-page .page figure.w84,
+  .help-page .page figure.w82,
+  .help-page .page figure.w78,
+  .help-page .page figure.w72,
+  .help-page .page figure.w88,
+  .help-page .page figure.w93,
+  .help-page .page figure.w62,
+  .help-page .page figure.w55,
+  .help-page .page figure.narrow2 { width: 100%; }
+  .help-page .help-tip { display: none; }
+}
+
+/* --------------------------------------------------------------------------
+   12) 打印：回到原手册的纸白 / 墨色，保留 A4 封面、目录、分页
+   -------------------------------------------------------------------------- */
+@media print {
+  /* 即使当前是暗色主题，打印也使用浅色 UA 默认（画布 / 滚动条等） */
+  html { color-scheme: light !important; }
+
+  /* 换回原来的纸白配色变量（同时压掉主题给 body 的夜景/花背景图） */
+  html body.help-page {
+    --h-ink: #1d2437;
+    --h-strong: #16224a;
+    --h-muted: #5b6577;
+    --h-link: #2a5bd7;
+    --h-text-2: #3b4557;
+    --h-brand: #2a5bd7;
+    --h-on-brand: #ffffff;
+    --h-soft: #eef3ff;
+    --h-soft-text: #2a5bd7;
+    --h-soft-line: #cfdcff;
+    --h-accent: #7aa2ff;
+    --h-line: #e3e8f2;
+    --h-card: #ffffff;
+    --h-base: #eef1f6;
+    --h-figure-bg: #fbfcff;
+    --h-caption-bg: #f6f8fc;
+    --h-qa-bg: #fcfdff;
+    --h-code: #f3f5fa;
+    --h-th-bg: #f4f7fd;
+    --h-th-text: #1d2437;
+    --h-warn: #b45309;
+    --h-warn-bg: #fff8ec;
+    --h-shadow: none;
+
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #1d2437 !important;
+  }
+
+  /* 打印不显示顶栏、抽屉、遮罩与左缘把手 */
+  .help-page .topbar,
+  .help-page .app-drawer,
+  .help-page .drawer-mask,
+  .help-page .edge-hot,
+  .help-page .edge-tab { display: none !important; }
+
+  .help-page .page {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #1d2437;
+  }
+  .help-page .page .cover { min-height: auto; page-break-after: always; break-after: page; }
+  .help-page .page .toc { page-break-after: always; break-after: page; }
+  .help-page .page p,
+  .help-page .page li { orphans: 3; widows: 3; }
+  .help-page .page h2,
+  .help-page .page h3 { break-after: avoid; page-break-after: avoid; }
+  .help-page .page a { color: inherit; text-decoration: none; }
+  /* 原打印版 FAQ 的 A 圆标是灰蓝底深灰字，与屏幕版的主题色分开保留 */
+  .help-page .page .qa .a::before { background: #e8edf8; color: #5b6577; }
+}
+
+@page { size: A4; margin: 14mm 13mm 16mm; }

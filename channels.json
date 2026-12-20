@@ -1,6 +1,6 @@
 {
   "stable": {
-    "version": "2.1.02",
+    "version": "3.0.01",
     "env_asset": "env-2.0.11.zip",
     "env_tag": "v2.0.11",
     "env_files": 3366,
@@ -161,14 +161,14 @@
       ]
     ],
     "channel": "stable",
-    "notes": "- 【正式版】2.0.21\n- 修复：设置向导第 3 步填的设备名以前要到最后一步才保存，mDNS 根本没注册这个新名字，手机扫第 6 步的二维码会解析不到 —— 现在点「下一步」就立刻保存并切换 mDNS，二维码里的地址马上可用\n- 修复：改过设备名后，完成页会提示「https 需要重启一次才生效」并提供「🔄 现在重启」按钮\n- 修复：自签证书以前只写电脑名，改了主机名后手机访问 https 会一直提示「证书不安全」；现在证书会自动按新名字重签（重启后生效）\n- 更新：「设置」里改主机名后会提示「http 立刻可用、https 需重启一次」\n- 沿用 2.0.20 的其余功能（设置向导 7 步、NSIS 向导式安装包、OTA 智能环境更新等）",
-    "zip_url": "https://github.com/NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-/releases/download/v2.1.02/classcaller-2.1.02.zip",
-    "zip_asset": "classcaller-2.1.02.zip",
-    "tag": "v2.1.02",
-    "info_url": "https://github.com/NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-/releases/download/v2.1.02/release-info.json"
+    "notes": "- 【正式版】3.0.01（接替 2.1.03）—— UI 组件化重构（方案 B）\n- 设计系统：新增 tokens.css / base.css / components.css / layout.css，10 个核心 token + 语义 token；所有页面改用共享组件与 token，不再各页内联一份写死颜色的样式\n- 左侧应用抽屉统一：保留左缘悬停呼出，新增顶栏左上角开关按钮（可点开/再点关闭），遮罩 / 关闭按钮 / Esc 可关；键盘焦点与 aria-expanded / aria-hidden / inert 同步\n- 主题：内置主题升级为 7 套（office-light / fur-restrained / poolside / nightpack / bloomcat / cinnabar / midnight-rose），全部迁到同一套 token 契约 + 主题 chrome；新增浅色红色系「朱砂 · Cinnabar」与黑底粉色系「夜玫 · Midnight Rose」；按要求移除奶油兽人 · Cream Furry（fur-full）主题\n- 插件与帮助页：课程表 / 随机点名 / 叫号统计 / 叫号推送 等独立插件页与 /help 全部跟随主题并接入统一左侧抽屉；修复插件页未注入主题/插件资源的问题\n- 主页优化：叫号记录「刷新」按钮移到右侧与「清空记录」对齐；小键盘清除键 C → Clean；左侧抽屉和按钮在触屏上更好点\n- 对比度：对照 WCAG AA 审计 7 套内置主题 × 12 个页面 + 抽屉打开态，修复深色主题在设置/名条/插件页的硬编码浅色与对比度缺口（详见 docs/UI-重构说明.md）\n- 响应式：手机 / 折叠屏外屏（≤720px）首页改单列；插件页 280–600px 溢出修复；触屏按钮、抽屉开关、开关控件点按区域放大；所有页面 280–1920px 无横向溢出\n- 修复设置页（个性化 / 内网服务 / 监控和远控 / 内网穿透 / 总设置）卡片容器提前闭合导致字段掉出卡片、网络服务页字段标签挤在一行的问题；修复未写 type 的输入框原生样式问题\n- 回归：新增 UI 系统 / 模板 / 抽屉 / 响应式契约测试；unittest 全套 328 项通过；课程表插件 1.2.0 沿用并适配新主题配色\n- 安装包：Windows 10/11 64 位，内置便携 Python 运行时；未做代码签名，SmartScreen 提示时选「更多信息 → 仍要运行」；MIT 许可，授权依据见仓库根目录 著作权许可授权声明.pdf",
+    "zip_url": "https://github.com/NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-/releases/download/v3.0.01/classcaller-3.0.01.zip",
+    "zip_asset": "classcaller-3.0.01.zip",
+    "tag": "v3.0.01",
+    "info_url": "https://github.com/NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-/releases/download/v3.0.01/release-info.json"
   },
   "beta": {
-    "version": "2.1.02",
+    "version": "3.0.01",
     "env_asset": "env-2.0.11.zip",
     "env_tag": "v2.0.11",
     "env_files": 3366,
@@ -329,14 +329,14 @@
       ]
     ],
     "channel": "beta",
-    "notes": "- 【内测版】2.0.37 —— 云端门户（P2P）\n- 新增：老师用手机打开 call.xhzx.qzz.io 就能看到教室电脑；同一个 WiFi 点「同网直连」秒开（不经过任何服务器）\n- 新增：不在同网时可点「远程」，走 WebRTC 直连；打洞失败时仍可用原来的微软隧道\n- 新增：屏幕监控（约 6fps）与远控（点击 / 键盘 / 滚轮）\n- 新增：传文件——手机上选文件直接传到教室电脑（分片走 DataChannel，不经过服务器）\n- 新增：叫号、名条、记录等原站界面在门户里直接可用\n- 修复：管理员后台 / 我的账号 / 日志页整页空白（模板里 JS 字符串引号没转义）\n- 修复：退出登录后又立刻被「本机免登录」登回管理员；现在退出后需要重新登录\n- 说明：未使用 TURN 中继（学校是对称型 NAT，中继不可靠且会跑流量）；同网请优先用「同网直连」\n",
-    "zip_url": "https://github.com/NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-/releases/download/v2.1.02/classcaller-2.1.02.zip",
-    "zip_asset": "classcaller-2.1.02.zip",
-    "tag": "v2.1.02",
-    "info_url": "https://github.com/NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-/releases/download/v2.1.02/release-info.json"
+    "notes": "- 【正式版】3.0.01（接替 2.1.03）—— UI 组件化重构（方案 B）\n- 设计系统：新增 tokens.css / base.css / components.css / layout.css，10 个核心 token + 语义 token；所有页面改用共享组件与 token，不再各页内联一份写死颜色的样式\n- 左侧应用抽屉统一：保留左缘悬停呼出，新增顶栏左上角开关按钮（可点开/再点关闭），遮罩 / 关闭按钮 / Esc 可关；键盘焦点与 aria-expanded / aria-hidden / inert 同步\n- 主题：内置主题升级为 7 套（office-light / fur-restrained / poolside / nightpack / bloomcat / cinnabar / midnight-rose），全部迁到同一套 token 契约 + 主题 chrome；新增浅色红色系「朱砂 · Cinnabar」与黑底粉色系「夜玫 · Midnight Rose」；按要求移除奶油兽人 · Cream Furry（fur-full）主题\n- 插件与帮助页：课程表 / 随机点名 / 叫号统计 / 叫号推送 等独立插件页与 /help 全部跟随主题并接入统一左侧抽屉；修复插件页未注入主题/插件资源的问题\n- 主页优化：叫号记录「刷新」按钮移到右侧与「清空记录」对齐；小键盘清除键 C → Clean；左侧抽屉和按钮在触屏上更好点\n- 对比度：对照 WCAG AA 审计 7 套内置主题 × 12 个页面 + 抽屉打开态，修复深色主题在设置/名条/插件页的硬编码浅色与对比度缺口（详见 docs/UI-重构说明.md）\n- 响应式：手机 / 折叠屏外屏（≤720px）首页改单列；插件页 280–600px 溢出修复；触屏按钮、抽屉开关、开关控件点按区域放大；所有页面 280–1920px 无横向溢出\n- 修复设置页（个性化 / 内网服务 / 监控和远控 / 内网穿透 / 总设置）卡片容器提前闭合导致字段掉出卡片、网络服务页字段标签挤在一行的问题；修复未写 type 的输入框原生样式问题\n- 回归：新增 UI 系统 / 模板 / 抽屉 / 响应式契约测试；unittest 全套 328 项通过；课程表插件 1.2.0 沿用并适配新主题配色\n- 安装包：Windows 10/11 64 位，内置便携 Python 运行时；未做代码签名，SmartScreen 提示时选「更多信息 → 仍要运行」；MIT 许可，授权依据见仓库根目录 著作权许可授权声明.pdf",
+    "zip_url": "https://github.com/NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-/releases/download/v3.0.01/classcaller-3.0.01.zip",
+    "zip_asset": "classcaller-3.0.01.zip",
+    "tag": "v3.0.01",
+    "info_url": "https://github.com/NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-/releases/download/v3.0.01/release-info.json"
   },
   "dev": {
-    "version": "2.1.02",
+    "version": "3.0.01",
     "env_asset": "env-2.0.11.zip",
     "env_tag": "v2.0.11",
     "env_files": 3366,
@@ -497,10 +497,10 @@
       ]
     ],
     "channel": "dev",
-    "notes": "- 【内测版】2.0.37 —— 云端门户（P2P）\n- 新增：老师用手机打开 call.xhzx.qzz.io 就能看到教室电脑；同一个 WiFi 点「同网直连」秒开（不经过任何服务器）\n- 新增：不在同网时可点「远程」，走 WebRTC 直连；打洞失败时仍可用原来的微软隧道\n- 新增：屏幕监控（约 6fps）与远控（点击 / 键盘 / 滚轮）\n- 新增：传文件——手机上选文件直接传到教室电脑（分片走 DataChannel，不经过服务器）\n- 新增：叫号、名条、记录等原站界面在门户里直接可用\n- 修复：管理员后台 / 我的账号 / 日志页整页空白（模板里 JS 字符串引号没转义）\n- 修复：退出登录后又立刻被「本机免登录」登回管理员；现在退出后需要重新登录\n- 说明：未使用 TURN 中继（学校是对称型 NAT，中继不可靠且会跑流量）；同网请优先用「同网直连」\n",
-    "zip_url": "https://github.com/NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-/releases/download/v2.1.02/classcaller-2.1.02.zip",
-    "zip_asset": "classcaller-2.1.02.zip",
-    "tag": "v2.1.02",
-    "info_url": "https://github.com/NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-/releases/download/v2.1.02/release-info.json"
+    "notes": "- 【正式版】3.0.01（接替 2.1.03）—— UI 组件化重构（方案 B）\n- 设计系统：新增 tokens.css / base.css / components.css / layout.css，10 个核心 token + 语义 token；所有页面改用共享组件与 token，不再各页内联一份写死颜色的样式\n- 左侧应用抽屉统一：保留左缘悬停呼出，新增顶栏左上角开关按钮（可点开/再点关闭），遮罩 / 关闭按钮 / Esc 可关；键盘焦点与 aria-expanded / aria-hidden / inert 同步\n- 主题：内置主题升级为 7 套（office-light / fur-restrained / poolside / nightpack / bloomcat / cinnabar / midnight-rose），全部迁到同一套 token 契约 + 主题 chrome；新增浅色红色系「朱砂 · Cinnabar」与黑底粉色系「夜玫 · Midnight Rose」；按要求移除奶油兽人 · Cream Furry（fur-full）主题\n- 插件与帮助页：课程表 / 随机点名 / 叫号统计 / 叫号推送 等独立插件页与 /help 全部跟随主题并接入统一左侧抽屉；修复插件页未注入主题/插件资源的问题\n- 主页优化：叫号记录「刷新」按钮移到右侧与「清空记录」对齐；小键盘清除键 C → Clean；左侧抽屉和按钮在触屏上更好点\n- 对比度：对照 WCAG AA 审计 7 套内置主题 × 12 个页面 + 抽屉打开态，修复深色主题在设置/名条/插件页的硬编码浅色与对比度缺口（详见 docs/UI-重构说明.md）\n- 响应式：手机 / 折叠屏外屏（≤720px）首页改单列；插件页 280–600px 溢出修复；触屏按钮、抽屉开关、开关控件点按区域放大；所有页面 280–1920px 无横向溢出\n- 修复设置页（个性化 / 内网服务 / 监控和远控 / 内网穿透 / 总设置）卡片容器提前闭合导致字段掉出卡片、网络服务页字段标签挤在一行的问题；修复未写 type 的输入框原生样式问题\n- 回归：新增 UI 系统 / 模板 / 抽屉 / 响应式契约测试；unittest 全套 328 项通过；课程表插件 1.2.0 沿用并适配新主题配色\n- 安装包：Windows 10/11 64 位，内置便携 Python 运行时；未做代码签名，SmartScreen 提示时选「更多信息 → 仍要运行」；MIT 许可，授权依据见仓库根目录 著作权许可授权声明.pdf",
+    "zip_url": "https://github.com/NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-/releases/download/v3.0.01/classcaller-3.0.01.zip",
+    "zip_asset": "classcaller-3.0.01.zip",
+    "tag": "v3.0.01",
+    "info_url": "https://github.com/NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-/releases/download/v3.0.01/release-info.json"
   }
 }

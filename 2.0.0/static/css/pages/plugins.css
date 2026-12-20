@@ -1,0 +1,127 @@
+/* ==========================================================================
+   插件管理页（pl- 前缀）
+   ---------------------------------------------------------------------------
+   v3.0.01 起本页**跟随主题**：不再用 !important 强行锁定浅色。
+   所有颜色都走 tokens，主题只要覆盖 token 就行；文字对比度由 token 保证。
+   ========================================================================== */
+
+.pl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+.pl-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  background: var(--card);
+  color: var(--text);
+  display: flex; flex-direction: column; gap: 8px;
+  transition: box-shadow .16s ease;
+}
+.pl-card:hover { box-shadow: 0 6px 20px rgba(15, 23, 42, .08); }
+.pl-card.is-off { opacity: .74; }
+.pl-card.is-bad { border-color: var(--danger); }
+
+.pl-head { display: flex; align-items: flex-start; gap: 10px; }
+.pl-icon { font-size: 24px; line-height: 1.1; }
+.pl-title { flex: 1; min-width: 0; }
+.pl-title h3 { margin: 0; font-size: 16px; color: var(--text); }
+.pl-title h3 small { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 4px; }
+.pl-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.pl-desc { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-2); }
+
+.pl-perms { display: flex; flex-wrap: wrap; gap: 4px; }
+.pl-perm {
+  font-size: 11px; padding: 2px 7px; border-radius: var(--r-pill);
+  background: var(--surface-2); border: 1px solid var(--border); color: var(--text-3);
+}
+.pl-perm.is-risk { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger-soft-text); }
+
+.pl-badges { display: flex; flex-wrap: wrap; gap: 5px; }
+.pl-badge { font-size: 11px; padding: 2px 7px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--text-3); }
+.pl-badge.ok { background: var(--success-soft); color: var(--success-text); }
+.pl-badge.off { background: var(--surface-2); color: var(--text-3); }
+.pl-badge.warn { background: var(--warn-soft); color: var(--warn-text); }
+.pl-badge.err { background: var(--danger-soft); color: var(--danger-soft-text); }
+
+.pl-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 4px; }
+
+/* 启用开关：纯 CSS 小滑块 */
+.pl-switch { position: relative; flex: 0 0 auto; width: 44px; height: 24px; cursor: pointer; }
+.pl-switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.pl-switch::before {
+  content: ""; position: absolute; inset: 0; border-radius: var(--r-pill);
+  background: var(--surface-4, var(--placeholder)); transition: background .16s ease;
+}
+.pl-switch::after {
+  content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px;
+  border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(15, 23, 42, .25);
+  transition: transform .16s ease;
+}
+.pl-switch:has(input:checked)::before { background: var(--primary); }
+.pl-switch:has(input:checked)::after { transform: translateX(20px); }
+.pl-switch:has(input:disabled) { opacity: .35; cursor: not-allowed; }
+
+.pl-msg { margin: 8px 0; font-size: 13px; }
+.pl-msg.ok { color: var(--success-text); }
+.pl-msg.err { color: var(--danger-soft-text); }
+
+/* 顶部"有 N 个可用更新"提示条 */
+.pl-update-bar {
+  margin: 10px 0; padding: 10px 12px; border-radius: var(--r-md);
+  background: var(--primary-soft); border: 1px solid var(--primary-soft-border); color: var(--primary-soft-text);
+  font-size: 13px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.pl-update-bar b { color: var(--primary-soft-text); }
+
+/* 依赖未满足：卡片里的黄色说明 */
+.pl-dep {
+  margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--warn-text);
+  background: var(--warn-soft); border: 1px solid var(--warn-border); border-radius: 9px;
+  padding: 7px 9px;
+}
+
+.pl-empty { padding: 18px; text-align: center; color: var(--muted); }
+.pl-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.pl-reg-input {
+  flex: 1 1 240px; min-width: 180px; max-width: 420px; padding: 6px 10px;
+  border-radius: 9px; border: 1px solid var(--input-border); background: var(--input-bg);
+  color: var(--text); font-size: 12.5px;
+}
+.pl-reg-input::placeholder { color: var(--placeholder); }
+
+/* 弹窗表单 */
+.pl-modal-body { max-height: 62vh; overflow: auto; }
+.pl-field { margin-bottom: 12px; }
+.pl-field > label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: var(--text); }
+.pl-field .pl-hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.pl-field input[type="text"], .pl-field input[type="number"], .pl-field input[type="password"],
+.pl-field select, .pl-field textarea {
+  width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 9px;
+  border: 1px solid var(--input-border); background: var(--input-bg); color: var(--text); font: inherit;
+}
+.pl-field textarea { min-height: 84px; resize: vertical; font-family: var(--font-mono); }
+.pl-field input[type="color"] { width: 56px; height: 34px; padding: 0; border-radius: 8px; border: 1px solid var(--input-border); }
+.pl-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
+.pl-log {
+  font: 12px/1.5 var(--font-mono); white-space: pre-wrap; word-break: break-all;
+  background: var(--media-bg); color: #e2e8f0; padding: 12px; border-radius: var(--r-md); margin: 0;
+}
+.pl-kv { width: 100%; border-collapse: collapse; font-size: 13px; color: var(--text); }
+.pl-kv td { padding: 5px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.pl-kv td:first-child { width: 120px; color: var(--muted); }
+
+/* 顶部工具条：导入/覆盖等同名控件 */
+.pl-tools .btn.primary { color: var(--on-primary); }
+
+@media (max-width: 600px) {
+  .pl-grid { grid-template-columns: 1fr; }
+  .pl-card { padding: 12px; }
+  .pl-head { flex-wrap: wrap; }
+  .pl-title { flex: 1 1 60%; }
+}
+
+
+/* 触屏：44×24 的开关放大到 52×32，滑块同步放大 */
+@media (pointer: coarse) {
+  .pl-switch { width: 52px; height: 32px; }
+  .pl-switch::after { left: 4px; top: 4px; width: 24px; height: 24px; }
+  .pl-switch:has(input:checked)::after { transform: translateX(20px); }
+}

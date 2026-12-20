@@ -1,10 +1,17 @@
-/* 叫号推送插件样式（wh- 前缀，避免和主程序/其它插件冲突） */
+/* 叫号推送插件样式（wh- 前缀，避免和主程序/其它插件冲突）
+   颜色一律走主程序 tokens（2.0.0/static/css/tokens.css），不再引用旧版 --row / --danger，
+   也不写死 Hex；本文件会注入到所有页面，所以只写 wh- 前缀的类，独立页骨架限定在 body.plugin-page 下。 */
 .wh-flash {
-  padding: 10px 14px; border-radius: 12px; font-size: 14px;
-  border: 1px solid var(--border, #dde3ea); background: #f1f5f9;
+  padding: 10px 14px; border-radius: var(--r-lg); font-size: 14px;
+  border: 1px solid var(--primary-soft-border);
+  background: var(--primary-soft); color: var(--primary-soft-text);
 }
-.wh-flash.is-ok { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
-.wh-flash.is-bad { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+.wh-flash.is-ok {
+  background: var(--success-soft); border-color: var(--success-border); color: var(--success-text);
+}
+.wh-flash.is-bad {
+  background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger-soft-text);
+}
 
 .wh-grid {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -12,9 +19,10 @@
 }
 .wh-kv {
   display: flex; flex-direction: column; gap: 4px; padding: 10px 12px;
-  border-radius: 12px; background: var(--row, #f8fafc); min-width: 0;
+  border-radius: var(--r-lg); background: var(--surface-2);
+  border: 1px solid var(--border); min-width: 0;
 }
-.wh-kv span { font-size: 12px; opacity: .7; }
+.wh-kv span { font-size: 12px; color: var(--muted); }
 .wh-kv b { font-size: 14px; overflow-wrap: anywhere; }
 
 .wh-tpl { margin: 0 0 10px; }
@@ -23,15 +31,63 @@
 .wh-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .wh-actions form { margin: 0; }
 
-.wh-time { font: 12.5px Consolas, "Microsoft YaHei UI", monospace; white-space: nowrap; }
+.wh-time { font-family: var(--font-mono); font-size: 12.5px; white-space: nowrap; }
 .wh-text { max-width: 420px; overflow-wrap: anywhere; }
-.wh-err { max-width: 220px; overflow-wrap: anywhere; color: var(--danger, #b91c1c); font-size: 12.5px; }
+.wh-err { max-width: 220px; overflow-wrap: anywhere; color: var(--danger-soft-text); font-size: 12.5px; }
 
 .wh-form { display: flex; flex-direction: column; gap: 14px; align-items: flex-start; }
 .wh-form .form-row, .wh-form .form-grid { width: 100%; }
-.wh-form textarea { font: 13px Consolas, "Microsoft YaHei UI", monospace; }
+.wh-form textarea { font-family: var(--font-mono); font-size: 13px; }
 .wh-doc { margin: 0; padding-left: 20px; }
 .wh-doc li { margin-bottom: 4px; overflow-wrap: anywhere; }
+
+/* ---------- 插件独立页（body.plugin-page）的共用骨架 ----------
+   新设计系统把 .panel-head / .admin-table 留在 pages/index.css 与 pages/admin.css，
+   插件页不加载那两个页面 CSS，这里按 tokens 补一份等价规则；
+   全部限定在 body.plugin-page 下，不会影响主程序页面。 */
+body.plugin-page .panel-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; margin-bottom: 12px; flex-wrap: wrap;
+}
+body.plugin-page .panel-head h2 {
+  font-size: 18px; display: flex; align-items: center; gap: 8px;
+  flex-wrap: wrap; white-space: normal;
+}
+body.plugin-page .panel-head .hint { margin: 0; }
+
+body.plugin-page .admin-table-wrap {
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  overflow: auto;
+  max-height: 52vh;
+}
+body.plugin-page .admin-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+body.plugin-page .admin-table th,
+body.plugin-page .admin-table td {
+  padding: 9px 12px; border-bottom: 1px solid var(--border);
+  text-align: left; vertical-align: middle;
+}
+body.plugin-page .admin-table th {
+  background: var(--table-head-bg); position: sticky; top: 0; z-index: 1;
+  font-weight: 600; color: var(--table-head-text); white-space: nowrap;
+}
+body.plugin-page .admin-table tr:last-child td { border-bottom: none; }
+body.plugin-page .admin-table tbody tr:hover { background: var(--table-row-hover); }
+
+@media (max-width: 720px) {
+  body.plugin-page .admin-table-wrap { border: none; background: transparent; max-height: none; }
+  body.plugin-page .admin-table,
+  body.plugin-page .admin-table tbody,
+  body.plugin-page .admin-table tr,
+  body.plugin-page .admin-table td { display: block; width: 100%; }
+  body.plugin-page .admin-table thead { display: none; }
+  body.plugin-page .admin-table tr {
+    border: 1px solid var(--border); border-radius: var(--r-lg);
+    padding: 10px 12px; margin-bottom: 8px; background: var(--card);
+  }
+  body.plugin-page .admin-table td { border: none; padding: 3px 0; }
+  body.plugin-page .admin-table td:empty { display: none; }
+}
 
 @media (max-width: 620px) {
   .wh-text, .wh-err { max-width: none; }

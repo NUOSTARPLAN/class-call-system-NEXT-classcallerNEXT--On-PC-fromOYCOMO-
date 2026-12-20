@@ -1,0 +1,43 @@
+{# 左侧应用抽屉（所有页面共用，v3.0.01）。
+   页面 include 之前可以 {% set drawer_mode = 'index' %}，会多出首页的「外网地址 / 老师名称」两块。
+   打开方式：鼠标移到屏幕最左边（悬停）· 顶栏左上角的开关按钮 · 左侧边缘的小把手。 #}
+<div id="drawer-mask" class="drawer-mask"></div>
+<aside id="app-drawer" class="app-drawer" aria-hidden="true">
+  <div class="drawer-head">
+    <span>应用</span>
+    <button class="drawer-close" id="drawer-close" title="关闭">关闭</button>
+  </div>
+  {% if drawer_mode == 'index' %}
+  <div class="drawer-info">
+    <div class="di-row"><span class="di-k">外网地址</span>
+      <span class="di-v" id="drawer-public-url">未开启</span></div>
+    <div class="di-row"><span class="di-k">局域网</span>
+      <span class="di-v" id="server-url"></span></div>
+  </div>
+  <div class="drawer-teacher">
+    <label for="teacher-name">老师名称</label>
+    <div style="display:flex;gap:8px">
+      <input id="teacher-name" maxlength="20" placeholder="老师姓名" style="flex:1" />
+      <button id="btn-save-teacher" class="btn ghost small">保存</button>
+    </div>
+  </div>
+  {% endif %}
+  <div class="drawer-list">
+    <a class="app-item home" href="/"><svg class="ic"><use href="#ic-call"/></svg><span>叫号主界面</span></a>
+    <a class="app-item" href="/monitor"><svg class="ic"><use href="#ic-monitor"/></svg><span>屏幕监控</span></a>
+    <a class="app-item" href="/roster"><svg class="ic"><use href="#ic-roster"/></svg><span>名条管理</span></a>
+    <a class="app-item" href="/files"><svg class="ic"><use href="#ic-files"/></svg><span>文件传输</span></a>
+    <a class="app-item" href="/remote"><svg class="ic"><use href="#ic-remote"/></svg><span>手机远控</span></a>
+    <a class="app-item" href="/admin"><svg class="ic"><use href="#ic-admin"/></svg><span>管理员后台</span></a>
+    <a class="app-item" href="/help"><svg class="ic"><use href="#ic-spark"/></svg><span>使用说明</span></a>
+    <a class="app-item" href="/update"><svg class="ic"><use href="#ic-upload"/></svg><span>软件更新</span></a>
+    <div class="drawer-sep"></div>
+    <a class="app-item" href="/settings/personal"><svg class="ic"><use href="#ic-personal"/></svg><span>个性化</span></a>
+    <a class="app-item" href="/settings/network"><svg class="ic"><use href="#ic-network"/></svg><span>内网服务</span></a>
+    <a class="app-item" href="/settings/control"><svg class="ic"><use href="#ic-control"/></svg><span>监控和远控</span></a>
+    <a class="app-item" href="/settings/tunnel"><svg class="ic"><use href="#ic-tunnel"/></svg><span>内网穿透</span></a>
+  </div>
+  <div class="drawer-foot">版本 {{ app_version }} · 构建 {{ app_build }}</div>
+</aside>
+<div class="edge-hot" id="edge-hot" title="鼠标移到最左侧可打开应用列表"></div>
+<div class="edge-tab" id="edge-tab" title="应用列表">‹</div>

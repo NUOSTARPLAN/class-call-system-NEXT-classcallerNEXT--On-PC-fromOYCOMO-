@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "midnight-rose",
+  "name": "夜玫 · Midnight Rose",
+  "version": "1.0.0",
+  "description": "近黑丝绒底 + 玫瑰粉主色 + 细碎微光花瓣：暗场里醒目但不刺眼，夜间投影也从容。",
+  "author": "本地主题",
+  "license": "MIT",
+  "css": "theme.css",
+  "preview": {
+    "bg": "#0b0710",
+    "panel": "#180f1a",
+    "accent": "#f472b6",
+    "text": "#fdeef6"
+  },
+  "order": 34
+}

@@ -1,0 +1,460 @@
+/* ==========================================================================
+   夜玫 · Midnight Rose —— 深色黑底粉色系主题（插件 midnight-rose）
+   --------------------------------------------------------------------------
+   设计：近黑丝绒底（微紫调）+ 玫瑰粉主色 + 细碎星点 / 四瓣小花点缀。
+   暗场里主色醒目但不刺眼：粉白正文、灰玫瑰次级字、深梅子色按钮字；
+   黑玻璃卡片只透一点底色，夜间投影与长时间盯屏都从容。
+   结构：
+     ① html[data-theme="midnight-rose"]  ——  token 覆盖（核心 10 项 + 全部会
+        残留浅色默认值的语义令牌；与 tokens.css 默认相同的布局/字号不动）。
+     ② chrome  ——  只做无法 token 化的装饰：丝绒星点背景、黑玻璃、玫瑰渐变
+        按钮、花瓣横幅、暗场小键盘、内嵌瓦片与主题卡细节。
+     全部选择器以 html[data-theme="midnight-rose"] 限定，卸载即恢复原生样式。
+   ========================================================================== */
+
+html[data-theme="midnight-rose"] {
+  color-scheme: dark;
+
+  /* ---------- 1) 核心色板 ---------- */
+  --primary: #f472b6;
+  --primary-dark: #e2579c;
+  --danger: #ff6b81;
+  --bg: #0b0710;
+  --card: rgba(26, 16, 27, .88);
+  --text: #fdeef6;
+  --muted: #c4a3b4;
+  --border: rgba(255, 196, 222, .12);
+  --radius: 18px;
+  --shadow: 0 18px 48px rgba(0, 0, 0, .56), 0 6px 20px rgba(70, 14, 46, .20);
+
+  /* ---------- 2) 文字 ---------- */
+  --on-primary: #24091a;                 /* 深梅子字 on 玫瑰粉：主色 7.02 / 渐变最深端 5.88 */
+  --text-strong: #fff2f9;
+  --text-2: #e8cbdb;
+  --text-3: var(--muted);                /* 默认 #475569 在卡上仅 2.30 → 8.24 */
+  --placeholder: #ab8ba1;                /* 输入占位：输入底上 6.55，留足余量 */
+  --link: #ff9cc9;                       /* 比主色亮半档，卡上 9.67 / 软粉底上 7.31 */
+
+  /* ---------- 3) 面与线 ---------- */
+  --surface-2: rgba(255, 255, 255, .05);
+  --surface-3: rgba(255, 255, 255, .065);
+  --surface-3-hover: rgba(255, 140, 196, .16);
+  --input-bg: rgba(9, 5, 12, .72);
+  --input-border: rgba(255, 196, 222, .16);
+  --input-placeholder: var(--placeholder);
+  --table-head-bg: rgba(244, 114, 182, .09);
+  --table-row-hover: rgba(244, 114, 182, .08);   /* 必须覆盖：默认 #f8fafc 在深色下白闪 */
+  --table-head-text: #f3d6e4;
+  --code-bg: rgba(244, 114, 182, .13);
+  --modal-bg: #150d19;
+  --modal-border: rgba(244, 114, 182, .20);
+  --card-inset: rgba(255, 255, 255, .04);
+  --card-inset-border: rgba(255, 214, 234, .09);
+  --selection-bg: rgba(244, 114, 182, .38);
+  --selection-text: #fff5fa;
+  --overlay: rgba(8, 3, 10, .72);
+  --overlay-strong: rgba(6, 2, 8, .86);
+  --drawer-mask: rgba(5, 2, 7, .58);
+
+  /* ---------- 4) 状态色 ---------- */
+  --primary-soft: rgba(244, 114, 182, .18);
+  --primary-soft-text: #ffd9e8;          /* 软粉底上 11.01 / 卡上 14.57 */
+  --primary-soft-border: rgba(244, 114, 182, .36);
+  --primary-ring: rgba(244, 114, 182, .80);      /* 焦点环叠卡后非文字 >3 */
+  --primary-glow: rgba(244, 114, 182, .22);
+  --accent-bright: #ffc2e0;              /* 进度条 / 封面装饰亮端 */
+
+  --danger-soft: rgba(255, 107, 129, .15);
+  --danger-soft-text: #ffb8c4;           /* 危险软底上 9.28 */
+  --danger-border: rgba(255, 107, 129, .34);
+  --danger-fade: rgba(255, 107, 129, .15);       /* 小键盘功能键 / 叫号键 */
+
+  --success: #34d399;
+  --success-soft: rgba(52, 211, 153, .14);
+  --success-text: #7eecc0;               /* 薄荷绿软底上 10.30（暗底重配，避免默认深绿发闷） */
+  --success-border: rgba(52, 211, 153, .34);
+
+  --warn: #fbbf24;
+  --warn-soft: rgba(251, 191, 36, .14);
+  --warn-text: #fcd970;                  /* 琥珀软底上 10.33 */
+  --warn-border: rgba(251, 191, 36, .34);
+
+  --flash: rgba(244, 114, 182, .32);     /* 叫号横幅闪动底色 */
+
+  /* ---------- 5) 媒体 / 浮层 ---------- */
+  --toast-bg: #2a1222;                   /* 深酒红黑底 + 粉白字：14.29 */
+  --toast-text: #ffe1ef;
+  --media-bg: #08050c;
+  --media-text: #cdadbf;                 /* 黑底占位字 9.95 */
+  --video-black: #000000;
+  --scrollbar: rgba(244, 114, 182, .38);
+  --scrollbar-hover: rgba(244, 114, 182, .64);
+
+  /* ---------- 6) 顶栏（黑玻璃 + 粉紫细线） ---------- */
+  --topbar-bg: linear-gradient(100deg, rgba(40, 20, 36, .92), rgba(20, 11, 24, .90) 55%, rgba(44, 18, 36, .92));
+  --topbar-text: #fdeef6;
+  --topbar-muted: rgba(253, 238, 246, .82);
+  --topbar-border: rgba(244, 114, 182, .30);
+  --topbar-shadow: 0 12px 32px rgba(0, 0, 0, .55), 0 1px 0 rgba(255, 190, 222, .06);
+  --brand-icon-bg: #ffe1ef;
+  --topbar-btn-bg: rgba(255, 220, 236, .075);
+  --topbar-btn-text: #fdeef6;
+  --topbar-btn-border: rgba(255, 200, 224, .17);
+  --topbar-btn-hover-bg: rgba(244, 114, 182, .24);
+  --topbar-input-bg: rgba(10, 5, 13, .72);
+  --topbar-input-text: #fdeef6;
+
+  /* ---------- 7) 抽屉（近黑丝绒） / 左缘页签 ---------- */
+  --drawer-bg: #140d18;
+  --drawer-text: #fdeef6;
+  --drawer-muted: #c9abb9;               /* 抽屉底上 9.10 */
+  --drawer-border: rgba(244, 114, 182, .16);
+  --drawer-hover: rgba(244, 114, 182, .12);
+  --drawer-active-bg: rgba(244, 114, 182, .20);
+  --drawer-active-text: #ffe1ef;         /* 活动项上 9.75 */
+  --drawer-active-icon: #ffb3d3;
+  --drawer-icon: var(--primary);         /* 默认 #2a5bd7 在暗底仅 2.4 → 玫瑰粉 7.20 */
+  --drawer-shadow: 0 14px 44px rgba(0, 0, 0, .62);
+  --edge-tab-bg: var(--primary);
+  --edge-tab-hover: var(--primary-dark);
+  --edge-tab-text: var(--on-primary);    /* 7.02 / hover 5.38 */
+
+  /* ---------- 8) 圆角 ---------- */
+  --r-sm: 9px;
+  --r-md: 11px;
+  --r-lg: 14px;
+  --r-xl: 16px;
+
+  /* ---------- 9) 登录页 / 首次设置 / 入口类整页 ---------- */
+  --login-body-bg: #0a0610;
+  --login-gradient:
+    radial-gradient(900px 620px at 18% 6%, rgba(244, 114, 182, .22), transparent 62%),
+    radial-gradient(820px 600px at 86% 94%, rgba(150, 96, 255, .15), transparent 64%),
+    radial-gradient(620px 460px at 82% 10%, rgba(255, 178, 216, .10), transparent 62%),
+    linear-gradient(160deg, #1a0c1a 0%, #0b0610 58%, #120816 100%);
+  --entry-gradient:
+    radial-gradient(900px 640px at 14% 0%, rgba(244, 114, 182, .18), transparent 62%),
+    radial-gradient(780px 560px at 90% 100%, rgba(150, 96, 255, .13), transparent 64%),
+    linear-gradient(165deg, #190c19 0%, #0b0610 56%, #110815 100%);
+}
+
+
+/* ==========================================================================
+   chrome —— 只做无法 token 化的装饰
+   ========================================================================== */
+
+/* ---------- C1 黑丝绒底：柔粉 / 微紫径向柔光 + 细碎星点、花瓣小点 ---------- */
+html[data-theme="midnight-rose"] body {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(1100px 720px at 12% -10%, rgba(244, 114, 182, .15), transparent 62%),
+    radial-gradient(920px 620px at 92% -8%, rgba(156, 104, 255, .11), transparent 60%),
+    radial-gradient(900px 680px at 50% 116%, rgba(255, 128, 180, .08), transparent 64%),
+    radial-gradient(1.6px 1.6px at 24px 38px, rgba(255, 222, 238, .50), transparent 100%),
+    radial-gradient(1.2px 1.2px at 156px 96px, rgba(255, 190, 222, .38), transparent 100%),
+    radial-gradient(1.4px 1.4px at 286px 212px, rgba(255, 232, 244, .42), transparent 100%),
+    radial-gradient(1.1px 1.1px at 92px 262px, rgba(255, 178, 216, .34), transparent 100%);
+  background-size: auto, auto, auto, 320px 300px, 320px 300px, 320px 300px, 320px 300px;
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat, repeat, repeat, repeat;
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+}
+/* 登录页：主体星点不叠加，统一交给 --login-gradient（三团柔光 + 近黑渐变底） */
+html[data-theme="midnight-rose"] body.login-body {
+  background-color: var(--login-body-bg);
+  background-image: none;
+}
+html[data-theme="midnight-rose"] .login-wrap {
+  background-color: var(--login-body-bg);
+  background-repeat: no-repeat;
+}
+
+/* ---------- C2 顶栏：黑玻璃 + 粉紫细线 + 四瓣玫瑰标 ---------- */
+html[data-theme="midnight-rose"] .topbar {
+  border-bottom: 1px solid var(--topbar-border);
+  -webkit-backdrop-filter: blur(16px) saturate(1.25);
+  backdrop-filter: blur(16px) saturate(1.25);
+}
+html[data-theme="midnight-rose"] .brand {
+  font-weight: 800;
+  letter-spacing: .7px;
+  text-shadow: 0 0 18px rgba(244, 114, 182, .42);
+}
+html[data-theme="midnight-rose"] .topbar .brand .appname { font-weight: 800; letter-spacing: .6px; }
+/* 品牌前的小玫瑰（flex 首项，不碰首页 .brand 的绝对居中） */
+html[data-theme="midnight-rose"] .brand::before {
+  content: "";
+  flex: none;
+  width: 17px;
+  height: 17px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='%23ffb3d6'%3E%3Cellipse cx='12' cy='6.4' rx='3.4' ry='5.2'/%3E%3Cellipse cx='12' cy='17.6' rx='3.4' ry='5.2'/%3E%3Cellipse cx='6.4' cy='12' rx='5.2' ry='3.4'/%3E%3Cellipse cx='17.6' cy='12' rx='5.2' ry='3.4'/%3E%3C/g%3E%3Ccircle cx='12' cy='12' r='2.6' fill='%23fff0f8'/%3E%3C/svg%3E") center / contain no-repeat;
+  filter: drop-shadow(0 0 6px rgba(244, 114, 182, .55));
+}
+html[data-theme="midnight-rose"] .brand-icon,
+html[data-theme="midnight-rose"] .topbar .brand .brand-icon {
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px rgba(255, 196, 224, .50), 0 6px 18px rgba(244, 114, 182, .30);
+}
+
+/* ---------- C3 玻璃：面板 / 设置卡 / 弹窗 / 登录卡 / 向导 ---------- */
+html[data-theme="midnight-rose"] .panel,
+html[data-theme="midnight-rose"] .card {
+  background-image: linear-gradient(160deg, rgba(255, 216, 234, .06), rgba(255, 216, 234, 0) 150px);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 226, 240, .07);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+html[data-theme="midnight-rose"] .pl-card {
+  background-image: linear-gradient(160deg, rgba(255, 216, 234, .06), rgba(255, 216, 234, 0) 150px);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+html[data-theme="midnight-rose"] .modal-mask {
+  -webkit-backdrop-filter: blur(7px);
+  backdrop-filter: blur(7px);
+}
+html[data-theme="midnight-rose"] .modal {
+  border-radius: 20px;
+  background-image: linear-gradient(180deg, rgba(255, 214, 234, .05), rgba(255, 214, 234, 0) 120px);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .66), 0 0 0 1px rgba(244, 114, 182, .10), 0 0 60px rgba(244, 114, 182, .10);
+}
+html[data-theme="midnight-rose"] .modal-head h3 { letter-spacing: .4px; }
+html[data-theme="midnight-rose"] .login-card {
+  position: relative;
+  border: 1px solid rgba(255, 196, 224, .16);
+  border-radius: 22px;
+  background-image: linear-gradient(180deg, rgba(255, 218, 236, .07), rgba(255, 218, 236, 0) 150px);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .62), 0 0 70px rgba(244, 114, 182, .14);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+/* 登录卡顶边的玫瑰胸针（半悬在卡片外，不压文字） */
+html[data-theme="midnight-rose"] .login-card::before {
+  content: "";
+  position: absolute;
+  top: -13px;
+  left: 50%;
+  width: 26px;
+  height: 26px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: #1a0e1c url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='%23ffb3d6'%3E%3Cellipse cx='12' cy='6.4' rx='3.4' ry='5.2'/%3E%3Cellipse cx='12' cy='17.6' rx='3.4' ry='5.2'/%3E%3Cellipse cx='6.4' cy='12' rx='5.2' ry='3.4'/%3E%3Cellipse cx='17.6' cy='12' rx='5.2' ry='3.4'/%3E%3C/g%3E%3Ccircle cx='12' cy='12' r='2.6' fill='%23fff0f8'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
+  box-shadow: 0 0 0 1px rgba(244, 114, 182, .48), 0 6px 18px rgba(244, 114, 182, .32);
+}
+html[data-theme="midnight-rose"] .wiz {
+  background: rgba(18, 11, 22, .93);
+  border: 1px solid var(--modal-border);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .62);
+}
+
+/* ---------- C4 主按钮 / 登录按钮：玫瑰粉渐变 + 内高光 + 粉晕 ---------- */
+html[data-theme="midnight-rose"] .btn.primary,
+html[data-theme="midnight-rose"] .login-btn {
+  background: linear-gradient(135deg, #ffb3d8 0%, #f77fba 50%, #ea5ea4 100%);
+  color: var(--on-primary);
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 247, .60), 0 10px 26px rgba(244, 114, 182, .28);
+}
+html[data-theme="midnight-rose"] .btn.primary:hover,
+html[data-theme="midnight-rose"] .login-btn:hover {
+  background: linear-gradient(135deg, #ffc4e0 0%, #ff90c6 52%, #f26caf 100%);
+  filter: none;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 247, .65), 0 12px 30px rgba(244, 114, 182, .36);
+}
+html[data-theme="midnight-rose"] .btn.danger {
+  box-shadow: inset 0 0 0 1px var(--danger-border);
+}
+
+/* ---------- C5 徽章 / 叫号横幅：柔粉玻璃 + 左侧四瓣小花 + 扩散光晕 ---------- */
+html[data-theme="midnight-rose"] .badge {
+  box-shadow: inset 0 1px 0 rgba(255, 226, 240, .10);
+  letter-spacing: .2px;
+}
+html[data-theme="midnight-rose"] .banner {
+  position: relative;
+  background: linear-gradient(105deg, var(--primary-soft) 0%, rgba(244, 114, 182, .09) 58%, rgba(168, 108, 255, .07) 100%);
+  border-color: var(--primary-soft-border);
+  border-left: 3px solid var(--primary);
+  border-radius: 16px;
+  padding-left: 46px;
+  box-shadow: inset 0 1px 0 rgba(255, 228, 241, .08), 0 10px 26px rgba(0, 0, 0, .20);
+}
+html[data-theme="midnight-rose"] .banner::before {
+  content: "";
+  position: absolute;
+  left: 15px;
+  top: 50%;
+  width: 20px;
+  height: 20px;
+  transform: translateY(-50%) rotate(-8deg);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='%23ffb3d6'%3E%3Cellipse cx='12' cy='6.4' rx='3.4' ry='5.2'/%3E%3Cellipse cx='12' cy='17.6' rx='3.4' ry='5.2'/%3E%3Cellipse cx='6.4' cy='12' rx='5.2' ry='3.4'/%3E%3Cellipse cx='17.6' cy='12' rx='5.2' ry='3.4'/%3E%3C/g%3E%3Ccircle cx='12' cy='12' r='2.6' fill='%23fff0f8'/%3E%3C/svg%3E") center / contain no-repeat;
+  filter: drop-shadow(0 0 7px rgba(244, 114, 182, .55));
+  opacity: .96;
+}
+html[data-theme="midnight-rose"] .banner.flash { animation: mr-banner-flash .85s ease; }
+@keyframes mr-banner-flash {
+  0% { box-shadow: 0 0 0 0 rgba(244, 114, 182, .55), 0 0 34px rgba(244, 114, 182, .38), inset 0 1px 0 rgba(255, 228, 241, .12); }
+  100% { box-shadow: 0 0 0 16px rgba(244, 114, 182, 0), 0 10px 26px rgba(0, 0, 0, .20), inset 0 1px 0 rgba(255, 228, 241, .08); }
+}
+
+/* ---------- C6 暗场操作区：数字屏 / 小键盘 / 名单与记录行 ---------- */
+html[data-theme="midnight-rose"] .num-display {
+  background: rgba(8, 5, 12, .78);
+  border: 1px solid rgba(244, 114, 182, .32);
+  border-radius: 15px;
+  color: #ffd9ea;
+  box-shadow: inset 0 2px 16px rgba(0, 0, 0, .62), inset 0 0 0 1px rgba(255, 214, 234, .03), 0 0 26px rgba(244, 114, 182, .09);
+  letter-spacing: 4px;
+}
+html[data-theme="midnight-rose"] .numpad button {
+  background: linear-gradient(180deg, rgba(255, 226, 240, .085), rgba(255, 226, 240, .025));
+  border: 1px solid rgba(255, 205, 228, .11);
+  border-radius: 14px;
+  color: var(--text);
+  box-shadow: inset 0 1px 0 rgba(255, 235, 245, .10), 0 6px 16px rgba(0, 0, 0, .30);
+  transition: transform .08s ease, box-shadow .18s ease, background .18s ease, border-color .18s ease;
+}
+html[data-theme="midnight-rose"] .numpad button:hover {
+  background: linear-gradient(180deg, rgba(244, 114, 182, .28), rgba(244, 114, 182, .08));
+  border-color: rgba(244, 114, 182, .52);
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 rgba(255, 235, 245, .14), 0 10px 22px rgba(0, 0, 0, .36), 0 0 18px rgba(244, 114, 182, .16);
+}
+html[data-theme="midnight-rose"] .numpad button:active { transform: translateY(1px) scale(.985); }
+/* 功能键保持危险色（放在 :hover 之后，避免被粉色高光盖掉） */
+html[data-theme="midnight-rose"] .numpad button.fn {
+  background: var(--danger-fade);
+  border-color: var(--danger-border);
+  color: var(--danger-soft-text);
+}
+html[data-theme="midnight-rose"] .numpad button.fn:hover {
+  background: linear-gradient(180deg, rgba(255, 107, 129, .22), rgba(255, 107, 129, .10));
+  border-color: rgba(255, 107, 129, .48);
+  color: var(--danger-soft-text);
+  box-shadow: inset 0 1px 0 rgba(255, 226, 232, .10), 0 8px 20px rgba(0, 0, 0, .34);
+}
+
+html[data-theme="midnight-rose"] .student-list li,
+html[data-theme="midnight-rose"] .call-list li {
+  background: var(--card-inset);
+  border: 1px solid var(--card-inset-border);
+  border-radius: 12px;
+  transition: background .14s ease, border-color .14s ease, transform .1s ease;
+}
+html[data-theme="midnight-rose"] .student-list li:hover {
+  background: rgba(244, 114, 182, .10);
+  border-color: rgba(244, 114, 182, .32);
+}
+html[data-theme="midnight-rose"] .student-list li.active {
+  background: linear-gradient(100deg, rgba(244, 114, 182, .22) 0%, rgba(244, 114, 182, .06) 100%);
+  border-color: var(--primary-ring);
+  box-shadow: inset 0 0 0 1px rgba(244, 114, 182, .16), 0 8px 22px rgba(244, 114, 182, .12);
+}
+/* 悬停学生行时名字前浮出一朵小花 */
+html[data-theme="midnight-rose"] .student-list li:hover .nm::before {
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  vertical-align: -1px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='%23ffb3d6'%3E%3Cellipse cx='12' cy='6.4' rx='3.4' ry='5.2'/%3E%3Cellipse cx='12' cy='17.6' rx='3.4' ry='5.2'/%3E%3Cellipse cx='6.4' cy='12' rx='5.2' ry='3.4'/%3E%3Cellipse cx='17.6' cy='12' rx='5.2' ry='3.4'/%3E%3C/g%3E%3Ccircle cx='12' cy='12' r='2.6' fill='%23fff0f8'/%3E%3C/svg%3E") center / contain no-repeat;
+  opacity: .85;
+}
+
+/* ---------- C7 表单 / 内嵌表格 / 媒体框：圆角、聚焦粉晕、内凹细节 ---------- */
+html[data-theme="midnight-rose"] input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]),
+html[data-theme="midnight-rose"] select,
+html[data-theme="midnight-rose"] textarea {
+  border-radius: 11px;
+}
+/* 保留共享组件的 2px 焦点轮廓，只叠一层柔粉光晕 */
+html[data-theme="midnight-rose"] input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]):focus,
+html[data-theme="midnight-rose"] select:focus,
+html[data-theme="midnight-rose"] textarea:focus {
+  box-shadow: 0 0 0 3px var(--primary-glow), inset 0 1px 6px rgba(0, 0, 0, .30);
+}
+html[data-theme="midnight-rose"] .msg-row input { border-radius: 12px; }
+html[data-theme="midnight-rose"] .search-wrap svg.ic-inline { stroke: var(--primary); }
+
+@media (min-width: 721px) {
+  html[data-theme="midnight-rose"] .admin-table-wrap,
+  html[data-theme="midnight-rose"] .fs-list-wrap {
+    border-radius: 15px;
+    background: rgba(255, 255, 255, .025);
+    box-shadow: inset 0 1px 0 rgba(255, 234, 244, .05);
+  }
+}
+html[data-theme="midnight-rose"] .video-box,
+html[data-theme="midnight-rose"] .screen-box {
+  border: 1px solid rgba(244, 114, 182, .16);
+  border-radius: 15px;
+  box-shadow: inset 0 2px 20px rgba(0, 0, 0, .60), 0 0 0 1px rgba(255, 214, 234, .03);
+}
+
+/* ---------- C8 抽屉 / 提示条 / 向导 / 插件页暗底兜底 ---------- */
+html[data-theme="midnight-rose"] .app-drawer {
+  background-image: linear-gradient(180deg, rgba(244, 114, 182, .10), rgba(244, 114, 182, 0) 180px);
+  border-right: 1px solid rgba(244, 114, 182, .22);
+}
+html[data-theme="midnight-rose"] .app-item.active {
+  box-shadow: inset 2px 0 0 var(--primary), inset 0 1px 0 rgba(255, 226, 240, .08);
+}
+html[data-theme="midnight-rose"] .edge-tab {
+  box-shadow: 2px 0 12px rgba(244, 114, 182, .38);
+}
+/* plugins.css 的 .pl-msg.ok 只给字色没配底：补回 success-soft → 10.30 */
+html[data-theme="midnight-rose"] .pl-msg.ok {
+  background: var(--success-soft);
+  color: var(--success-text);
+  border: 1px solid var(--success-border);
+  border-radius: var(--r-sm);
+  padding: 6px 10px;
+}
+html[data-theme="midnight-rose"] .pl-update-bar b { color: var(--primary-soft-text); }
+html[data-theme="midnight-rose"] .scene { filter: hue-rotate(-24deg) saturate(.62) brightness(.5); }
+html[data-theme="midnight-rose"] .wiz-brand span { letter-spacing: .5px; }
+html[data-theme="midnight-rose"] .dots .dot { background: rgba(255, 255, 255, .12); }
+html[data-theme="midnight-rose"] .dots .dot.on { background: var(--primary); }
+html[data-theme="midnight-rose"] .toast {
+  font-weight: 600;
+  border: 1px solid rgba(244, 114, 182, .34);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .50), 0 0 24px rgba(244, 114, 182, .26);
+}
+
+/* ---------- C9 滚动条 / 主题选择卡：玫瑰粉滑块与选中微光 ---------- */
+html[data-theme="midnight-rose"] ::-webkit-scrollbar { width: 10px; height: 10px; }
+html[data-theme="midnight-rose"] ::-webkit-scrollbar-track { background: transparent; }
+html[data-theme="midnight-rose"] ::-webkit-scrollbar-thumb {
+  background: var(--scrollbar);
+  border: 2px solid transparent;
+  background-clip: content-box;
+  border-radius: var(--r-pill);
+}
+html[data-theme="midnight-rose"] ::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-hover);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+html[data-theme="midnight-rose"] .theme-card {
+  border-radius: 15px;
+  background-image: linear-gradient(160deg, rgba(255, 216, 234, .05), rgba(255, 216, 234, 0) 110px);
+  box-shadow: inset 0 1px 0 rgba(255, 232, 243, .06);
+}
+html[data-theme="midnight-rose"] .theme-card:hover {
+  border-color: var(--primary);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, .32), 0 0 0 1px rgba(244, 114, 182, .20);
+}
+html[data-theme="midnight-rose"] .theme-card.active {
+  border-color: var(--primary);
+  background-image: linear-gradient(160deg, rgba(244, 114, 182, .16), rgba(244, 114, 182, .02));
+  box-shadow: 0 0 0 2px rgba(244, 114, 182, .22), 0 10px 26px rgba(244, 114, 182, .16);
+}
+
+/* ---------- 减少动效偏好：关掉主题自己的闪动与上浮 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme="midnight-rose"] .banner.flash { animation: none; }
+  html[data-theme="midnight-rose"] .numpad button:hover,
+  html[data-theme="midnight-rose"] .student-list li:hover { transform: none; }
+}

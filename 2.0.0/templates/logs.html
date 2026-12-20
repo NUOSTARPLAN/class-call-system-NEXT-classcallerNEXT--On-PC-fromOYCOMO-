@@ -5,55 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>运行日志 - 班级叫号器</title>
 <link rel="icon" href="/static/favicon.ico" />
-<style>
-  :root { --bg:#0f172a; --panel:#111c33; --line:#1e2d4d; --fg:#e2e8f0; --muted:#93a4c0;
-          --ok:#34d399; --warn:#fbbf24; --err:#f87171; --accent:#38bdf8; }
-  * { box-sizing: border-box; }
-  html, body { height: 100%; margin: 0; }
-  body { background: var(--bg); color: var(--fg);
-         font-family: "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
-         display: flex; flex-direction: column; }
-  header { padding: 10px 14px; background: var(--panel); border-bottom: 1px solid var(--line);
-           display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  header h1 { font-size: 16px; margin: 0 6px 0 0; font-weight: 700; }
-  .tag { font-size: 12px; color: var(--muted); }
-  .grow { flex: 1; }
-  button, select, input { font-family: inherit; font-size: 13px; }
-  button { background: #1c2b49; color: var(--fg); border: 1px solid var(--line);
-           border-radius: 8px; padding: 7px 12px; cursor: pointer; }
-  button:hover { background: #24385f; }
-  button.primary { background: #1d4ed8; border-color: #2563eb; }
-  button.primary:hover { background: #2563eb; }
-  input, select { background: #0b1526; color: var(--fg); border: 1px solid var(--line);
-                  border-radius: 8px; padding: 7px 10px; }
-  #search { width: 180px; }
-  #toolbar { padding: 8px 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
-             background: #0d1728; border-bottom: 1px solid var(--line); font-size: 13px; }
-  #status { color: var(--muted); font-size: 12.5px; }
-  #status b { color: var(--ok); font-weight: 600; }
-  #view { flex: 1; overflow: auto; padding: 10px 14px 40px; font-size: 13px;
-          font-family: "Cascadia Mono", Consolas, "Microsoft YaHei", monospace; line-height: 1.55; }
-  .ln { display: flex; gap: 10px; padding: 1px 0; border-bottom: 1px solid rgba(30,45,77,.45);
-        white-space: pre-wrap; word-break: break-word; }
-  .ln .t { color: #64748b; flex: 0 0 auto; }
-  .ln .x { flex: 1; }
-  .ln.warn .x { color: var(--warn); }
-  .ln.error .x { color: var(--err); }
-  .ln mark { background: #fde68a; color: #111; border-radius: 3px; }
-  #empty { color: var(--muted); padding: 18px 0; }
-  #hint { padding: 6px 14px; background: #14233c; color: var(--muted); font-size: 12.5px;
-          border-bottom: 1px solid var(--line); }
-  #hint code { background: #0b1526; padding: 1px 5px; border-radius: 4px; color: #cbd5e1; }
-  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted);
-         margin-right: 5px; vertical-align: middle; }
-  .dot.live { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
-  .dot.dead { background: var(--err); }
-</style>
+{% include "_assets.html" %}
+<link rel="stylesheet" href="/static/css/pages/logs.css?v=3.0.01">
 </head>
-<body>
+<body class="logs-page">
 {% include "_shell.html" %}
-{% include "_icons.html" %}
 <header>
+  <button id="btn-apps" class="btn ghost icon-only" title="应用列表" aria-label="应用列表"><svg width="22" height="22"><use href="#ic-apps"/></svg></button>
   <h1><svg class="ic-inline"><use href="#ic-roster"/></svg> 运行日志</h1>
   <span class="tag">v{{ version }}{% if edition != 'stable' %} · {{ edition }}{% endif %}</span>
   <span class="grow"></span>

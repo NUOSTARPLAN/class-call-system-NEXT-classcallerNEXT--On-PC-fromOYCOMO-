@@ -19,6 +19,7 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 import time
 import types
 import unittest
@@ -131,6 +132,7 @@ class Sandbox(object):
         self.fake_login(admin=admin, logged_in=logged_in)
         app = Flask(__name__, template_folder=os.path.join(APP_DIR, "templates"))
         app.config["TESTING"] = True
+        app.secret_key = "test-secret"
         app.register_blueprint(ps.plugin_bp)
         ps.bootstrap(app, load_enabled=load)
         return app
@@ -1393,15 +1395,28 @@ def register(ctx):
         self.assertFalse(r.get_json()["hot_reload"]["enabled"])
         self.assertFalse(self.box.config.get("plugin_hot_reload", True))
 
-    def test_reload_failure_keeps_plugin_disabled(self):
+    def test_reload_failure_keeps_old_version_serving(self):
         folder = self.write("demo", main_src=RELOAD_MAIN_V1,
                             manifest={"permissions": ["ui:inject"]})
-        self.box.build_app()
+        app = self.box.build_app()
+        ps.set_enabled("demo", True)
+        c = app.test_client()
+        self.assertEqual(c.get("/x/demo/").get_data(as_text=True), "v1")
         with open(os.path.join(folder, "main.py"), "w", encoding="utf-8") as f:
             f.write("this is not python")
         with self.assertRaises(ps.PluginError):
             ps.reload_plugin("demo")
-        self.assertFalse(ps.plugin_info("demo")["enabled"])
+        # 新行为：坏保存不落盘禁用，旧版本继续服务
+        info = ps.plugin_info("demo")
+        self.assertTrue(info["enabled"])
+        self.assertTrue(info["loaded"])
+        self.assertIn("加载失败", info["last_error"])
+        self.assertEqual(c.get("/x/demo/").get_data(as_text=True), "v1")
+        # 把文件改对再重载就能恢复
+        with open(os.path.join(folder, "main.py"), "w", encoding="utf-8") as f:
+            f.write(RELOAD_MAIN_V2)
+        ps.reload_plugin("demo")
+        self.assertEqual(c.get("/x/demo/").get_data(as_text=True), "v2")
 
     def test_watcher_fingerprint_ignores_pycache(self):
         folder = self.write("demo")
@@ -1413,6 +1428,173 @@ def register(ctx):
         with open(os.path.join(folder, "main.py"), "a", encoding="utf-8") as f:
             f.write("\n# changed\n")
         self.assertNotEqual(base, ps._plugin_fingerprint(folder))
+
+    def test_scan_plugin_dirs(self):
+        self.write("alpha")
+        self.write("beta")
+        # 没有 plugin.json 的目录不算
+        os.makedirs(os.path.join(self.box.builtin, "not-a-plugin"), exist_ok=True)
+        found = ps._scan_plugin_dirs()
+        self.assertIn("alpha", found)
+        self.assertIn("beta", found)
+        self.assertNotIn("not-a-plugin", found)
+
+
+CTX_MAIN = """
+from flask import Blueprint, g, jsonify, redirect, request, session, url_for
+bp = Blueprint('ctx_bp', __name__)
+
+@bp.before_request
+def _before():
+    g.before_ran = True
+
+@bp.after_request
+def _after(resp):
+    resp.headers['X-BP-AFTER'] = 'yes'
+    return resp
+
+@bp.errorhandler(RuntimeError)
+def _boom(exc):
+    return 'PLUGIN-ERROR', 418
+
+@bp.route('/')
+def index():
+    session['seen'] = True
+    return jsonify({
+        'before': bool(getattr(g, 'before_ran', False)),
+        'endpoint': request.endpoint,
+        'blueprint': request.blueprint,
+        'url_for_self': url_for('.index'),
+    })
+
+@bp.route('/sub/')
+def sub():
+    return 'sub'
+
+@bp.route('/boom')
+def boom():
+    raise RuntimeError('x')
+
+def register(ctx):
+    ctx.blueprint(bp)
+"""
+
+
+class PluginRequestContextTest(Base):
+    """插件视图必须跑在自己的 Flask 请求上下文里（url_for / 蓝图钩子 / 308）。"""
+
+    def _app(self):
+        self.write("ctx", main_src=CTX_MAIN,
+                   manifest={"permissions": ["ui:inject"]})
+        app = self.box.build_app()
+        ps.set_enabled("ctx", True)
+        return app
+
+    def test_url_for_and_blueprint_hooks(self):
+        app = self._app()
+        c = app.test_client()
+        data = c.get("/x/ctx/").get_json()
+        self.assertTrue(data["before"])
+        self.assertEqual(data["endpoint"], "ctx_bp.index")
+        self.assertEqual(data["blueprint"], "ctx_bp")
+        self.assertEqual(data["url_for_self"], "/x/ctx/")
+        self.assertEqual(c.get("/x/ctx/").headers.get("X-BP-AFTER"), "yes")
+
+    def test_blueprint_errorhandler(self):
+        app = self._app()
+        r = app.test_client().get("/x/ctx/boom")
+        self.assertEqual(r.status_code, 418)
+        self.assertEqual(r.get_data(as_text=True), "PLUGIN-ERROR")
+
+    def test_strict_slash_redirect_keeps_host_and_query(self):
+        app = self._app()
+        r = app.test_client().get("/x/ctx/sub?a=1",
+                                  base_url="http://192.168.1.50:8080")
+        self.assertEqual(r.status_code, 308)
+        self.assertEqual(r.headers["Location"],
+                         "http://192.168.1.50:8080/x/ctx/sub/?a=1")
+
+
+class WatcherTest(Base):
+    """自动热重载监听线程的行为：坏保存不落盘禁用、禁用插件不重跑。"""
+
+    def _start_watcher(self):
+        ps._WATCH["interval"] = 0.05
+        ps._WATCH["enabled"] = True     # 前面的用例可能把开关关掉了（全局状态）
+        ps._WATCH["dirs"] = ps._scan_plugin_dirs()
+        ps._WATCH["seen"] = {}
+        stop = threading.Event()
+        thread = threading.Thread(target=ps._watch_loop, args=(stop,), daemon=True)
+        thread.start()
+
+        def _stop():
+            stop.set()
+            thread.join(3)
+            ps._WATCH["interval"] = 2.0
+            ps.stop_watcher()
+        self.addCleanup(_stop)
+        return stop
+
+    def _wait_for(self, predicate, timeout=4.0):
+        end = time.time() + timeout
+        while time.time() < end:
+            if predicate():
+                return True
+            time.sleep(0.05)
+        return False
+
+    def test_bad_save_keeps_old_version_and_does_not_disable(self):
+        folder = self.write("demo", main_src=RELOAD_MAIN_V1,
+                            manifest={"permissions": ["ui:inject"],
+                                      "default_enabled": True})
+        app = self.box.build_app()
+        c = app.test_client()
+        self.assertEqual(c.get("/x/demo/").get_data(as_text=True), "v1")
+        self._start_watcher()
+        with open(os.path.join(folder, "main.py"), "w", encoding="utf-8") as f:
+            f.write("this is not python")
+        self.assertTrue(self._wait_for(
+            lambda: bool(ps._WATCH["seen"].get("demo", {}).get("failed_fp"))))
+        self.assertTrue(ps.plugin_info("demo")["enabled"])
+        self.assertEqual(c.get("/x/demo/").get_data(as_text=True), "v1")
+        state = ps.state_of("demo")
+        self.assertNotIn("last_error", state)
+        # 同一份坏代码不重复重试
+        time.sleep(0.4)
+        self.assertEqual(ps._WATCH["seen"]["demo"]["attempts"], 1)
+
+    def test_disabled_plugin_not_reimported_on_change(self):
+        marker = os.path.join(self.box.root, "side_effect.txt")
+        main_src = """
+import os
+open(%r, 'a').write('ran\\n')
+def register(ctx):
+    ctx.log('registered')
+""" % marker
+        folder = self.write("off", main_src=main_src,
+                            manifest={"permissions": ["ui:inject"],
+                                      "default_enabled": True})
+        self.box.build_app()
+        ps.disable("off")
+        before = open(marker).read().count("ran")
+        self._start_watcher()
+        with open(os.path.join(folder, "main.py"), "a", encoding="utf-8") as f:
+            f.write("\n# touch\n")
+        time.sleep(0.6)
+        after = open(marker).read().count("ran")
+        self.assertEqual(before, after)
+        self.assertFalse(ps.plugin_info("off")["enabled"])
+
+    def test_new_plugin_dir_is_registered_but_not_auto_enabled(self):
+        self.box.build_app()
+        self._start_watcher()
+        self.write("dropped", manifest={"default_enabled": True})
+        self.assertTrue(self._wait_for(
+            lambda: "dropped" in ps._WATCH["seen"]))
+        info = ps.plugin_info("dropped")
+        self.assertIsNotNone(info)
+        self.assertFalse(info["loaded"])
+        self.assertFalse(info["enabled"])
 
 
 if __name__ == "__main__":

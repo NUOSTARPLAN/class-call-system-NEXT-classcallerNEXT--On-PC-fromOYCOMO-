@@ -1503,73 +1503,9 @@ init();
 })();
 
 /* ==========================================================================
- * 右上角应用启动器（右侧滑出）
+ * 顶栏账号名（抽屉开关已统一到 /static/shell.js）
  * ========================================================================== */
 (function () {
-  const body = document.body;
-  const btn = document.getElementById("btn-apps");
-  const mask = document.getElementById("drawer-mask");
-  const closeBtn = document.getElementById("drawer-close");
-  const open = () => body.classList.add("drawer-open");
-  const close = () => body.classList.remove("drawer-open");
-
-  if (btn) btn.addEventListener("click", () => {
-    body.classList.contains("drawer-open") ? close() : open();
-  });
-  if (mask) mask.addEventListener("click", close);
-  if (closeBtn) closeBtn.addEventListener("click", close);
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
-
-  // 用事件委托：抽屉的 HTML 在脚本之后才出现，直接绑会绑不到
-  document.addEventListener("click", (ev) => {
-    const item = ev.target && ev.target.closest ? ev.target.closest(".app-item") : null;
-    if (!item) return;
-      const target = document.getElementById(item.dataset.target);
-      const group = item.dataset.group || "";
-      close();
-      // 设置类入口直接点，避免 setTimeout 在关闭动画里被吞掉
-      if (target && item.dataset.target === "btn-settings") {
-        try { target.click(); } catch (e) { console.error(e); }
-      }
-      setTimeout(() => {
-        if (target && item.dataset.target !== "btn-settings") {
-          target.click();
-          // 兜底：万一按钮的绑定失效，直接打开对应弹窗
-          const map = { "btn-manage": "modal-manage", "btn-files": "modal-files" };
-          const mid = map[item.dataset.target];
-          if (mid) {
-            setTimeout(() => {
-              const m = document.getElementById(mid);
-              if (m && m.classList.contains("hidden") && typeof openModal === "function") {
-                openModal(mid);
-              }
-            }, 450);
-          }
-        }
-        if (!group) return;
-        // 打开设置有读取配置的延迟，轮询等它真的出现，再滚到对应分组
-        let tries = 0;
-        const timer = setInterval(() => {
-          tries += 1;
-          const modal = document.getElementById("modal-settings");
-          const shown = modal && !modal.classList.contains("hidden");
-          if (!shown) {
-            if (tries > 60) clearInterval(timer);
-            return;
-          }
-          const heads = modal.querySelectorAll(".set-group");
-          let hit = null;
-          heads.forEach((h) => { if (h.textContent.indexOf(group) >= 0) hit = h; });
-          if (!hit) { if (tries > 60) clearInterval(timer); return; }
-          clearInterval(timer);
-          hit.scrollIntoView({ block: "start", behavior: "smooth" });
-          hit.style.transition = "color .3s";
-          hit.style.color = "#12805c";
-          setTimeout(() => { hit.style.color = ""; }, 1200);
-        }, 200);
-      }, 130);
-  });
-
   async function showAccountName() {
     try {
       const d = await fetch("/api/auth/session", { credentials: "same-origin" }).then((r) => r.json());
@@ -1581,7 +1517,6 @@ init();
   showAccountName();
   setInterval(showAccountName, 15000);
 })();
-
 
 /* 抽屉顶端的"外网地址" */
 (async function () {
@@ -1598,42 +1533,12 @@ init();
       }
     } catch (e) { el.textContent = "未开启"; }
   }
-  const btn = document.getElementById("btn-apps");
-  if (btn) btn.addEventListener("click", fillPublic);
   fillPublic();
   setInterval(fillPublic, 20000);
 })();
 
 
-/* 主页左边缘：鼠标移入自动滑出应用列表；点击把手也能开；移到中间收起 */
-(function () {
-  const body = document.body;
-  const open = () => body.classList.add("drawer-open", "edge-open");
-  const close = () => body.classList.remove("edge-open", "drawer-open");
-  let awayTimer = null;
-  document.addEventListener("mousemove", (e) => {
-    const opened = body.classList.contains("drawer-open");
-    if (!opened && e.clientX <= 16) {
-      if (awayTimer) { clearTimeout(awayTimer); awayTimer = null; }
-      open();
-      return;
-    }
-    if (opened && e.clientX > 340) {
-      // 离开抽屉区域 220ms 再收，避免手一抖就关掉
-      if (!awayTimer) awayTimer = setTimeout(() => { close(); awayTimer = null; }, 220);
-    } else if (awayTimer) {
-      clearTimeout(awayTimer);
-      awayTimer = null;
-    }
-  });
-  const tab = document.getElementById("edge-tab");
-  if (tab) tab.addEventListener("click", open);
-  // 高亮当前所在应用（主页 = 叫号主界面）
-  document.querySelectorAll(".app-item").forEach((a) => {
-    const href = a.getAttribute("href");
-    if (href === "/" && a.classList.contains("home")) a.classList.add("active");
-  });
-})();
+
 
 
 /* 全屏时把左边缘热区提到全屏元素里，保证还能划出应用列表 */

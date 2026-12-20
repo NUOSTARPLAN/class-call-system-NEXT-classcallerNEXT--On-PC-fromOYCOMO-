@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "cinnabar",
+  "name": "朱砂 · Cinnabar",
+  "version": "1.0.0",
+  "description": "暖白宣纸底、朱砂红主色与金线深朱顶栏：像一册摊开的笺纸，明亮庄重，课堂投影清晰不刺眼。",
+  "author": "本地主题",
+  "license": "MIT",
+  "css": "theme.css",
+  "preview": {
+    "bg": "#fbf3e9",
+    "panel": "#fffaf4",
+    "accent": "#b02a1b",
+    "text": "#2b1c16"
+  },
+  "order": 33
+}

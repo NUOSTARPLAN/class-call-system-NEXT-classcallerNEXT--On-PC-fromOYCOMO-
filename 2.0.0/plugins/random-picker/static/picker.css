@@ -1,9 +1,12 @@
-/* 随机点名插件样式：所有类都以 ccp- 开头，避免和主程序冲突 */
+/* 随机点名插件样式：所有类都以 ccp- 开头，避免和主程序冲突
+   颜色一律走主程序 tokens（2.0.0/static/css/tokens.css），不再引用旧版 --accent / --row，
+   也不写死 Hex；本文件会注入到所有页面（主页卡片也用），所以只写 ccp- 前缀的类。 */
+
 .ccp-picker { display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
 .ccp-out { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .ccp-num {
-  font: 700 30px/1.1 Consolas, "Microsoft YaHei UI", monospace;
-  color: var(--accent, #2563eb); letter-spacing: 1px;
+  font: 700 30px/1.1 var(--font-mono);
+  color: var(--primary); letter-spacing: 1px;
 }
 .ccp-name { font-size: 20px; font-weight: 600; }
 .ccp-btn { padding: 12px; font-size: 17px; }
@@ -11,11 +14,12 @@
 .ccp-picker.is-rolling .ccp-num { animation: ccp-flash .18s linear infinite alternate; }
 @keyframes ccp-flash { from { opacity: .35; transform: translateY(-2px); } to { opacity: 1; transform: none; } }
 
+/* ---------- 独立页面 ---------- */
 .ccp-picker-page { text-align: center; padding: 28px 24px; }
 .ccp-big { display: flex; flex-direction: column; gap: 6px; margin-bottom: 18px; }
 .ccp-big-num {
-  font: 700 64px/1 Consolas, "Microsoft YaHei UI", monospace;
-  color: var(--accent, #2563eb); letter-spacing: 2px; min-height: 64px;
+  font: 700 64px/1 var(--font-mono);
+  color: var(--primary); letter-spacing: 2px; min-height: 64px;
 }
 .ccp-big-name { font-size: 24px; font-weight: 600; }
 .ccp-actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-bottom: 12px; }
@@ -27,19 +31,69 @@
 .ccp-history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .ccp-history li {
   display: flex; gap: 10px; align-items: baseline; padding: 8px 10px;
-  border-radius: 10px; background: var(--row, #f8fafc);
+  border-radius: var(--r-md); background: var(--surface-2);
 }
-.ccp-history .ccp-h-time { font: 12px/1 Consolas, monospace; opacity: .65; min-width: 62px; }
+.ccp-history .ccp-h-time { font: 12px/1 var(--font-mono); color: var(--muted); min-width: 62px; }
 .ccp-history .ccp-h-num { font-weight: 700; min-width: 64px; }
-.ccp-history .ccp-h-round { margin-left: auto; font-size: 12px; opacity: .6; }
+.ccp-history .ccp-h-round { margin-left: auto; font-size: 12px; color: var(--muted); }
 
 .ccp-toast {
   position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%);
-  background: rgba(15, 23, 42, .92); color: #fff; padding: 10px 16px;
-  border-radius: 10px; font-size: 14px; z-index: 9999; pointer-events: none;
+  background: var(--toast-bg); color: var(--toast-text); padding: 10px 16px;
+  border-radius: var(--r-md); font-size: 14px; z-index: var(--z-toast); pointer-events: none;
   opacity: 0; transition: opacity .18s ease;
+  max-width: min(92vw, 520px); text-align: center; box-shadow: var(--shadow);
 }
 .ccp-toast.show { opacity: 1; }
+
+/* ---------- 插件独立页（body.plugin-page）的共用骨架 ----------
+   新设计系统把 .panel-head / .admin-table 留在 pages/index.css 与 pages/admin.css，
+   插件页不加载那两个页面 CSS，这里按 tokens 补一份等价规则；
+   全部限定在 body.plugin-page 下，不会影响主程序页面。 */
+body.plugin-page .panel-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; margin-bottom: 12px; flex-wrap: wrap;
+}
+body.plugin-page .panel-head h2 {
+  font-size: 18px; display: flex; align-items: center; gap: 8px;
+  flex-wrap: wrap; white-space: normal;
+}
+body.plugin-page .panel-head .hint { margin: 0; }
+
+body.plugin-page .admin-table-wrap {
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  overflow: auto;
+  max-height: 52vh;
+}
+body.plugin-page .admin-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+body.plugin-page .admin-table th,
+body.plugin-page .admin-table td {
+  padding: 9px 12px; border-bottom: 1px solid var(--border);
+  text-align: left; vertical-align: middle;
+}
+body.plugin-page .admin-table th {
+  background: var(--table-head-bg); position: sticky; top: 0; z-index: 1;
+  font-weight: 600; color: var(--table-head-text); white-space: nowrap;
+}
+body.plugin-page .admin-table tr:last-child td { border-bottom: none; }
+body.plugin-page .admin-table tbody tr:hover { background: var(--table-row-hover); }
+
+@media (max-width: 720px) {
+  body.plugin-page .admin-table-wrap { border: none; background: transparent; max-height: none; }
+  body.plugin-page .admin-table,
+  body.plugin-page .admin-table tbody,
+  body.plugin-page .admin-table tr,
+  body.plugin-page .admin-table td { display: block; width: 100%; }
+  body.plugin-page .admin-table thead { display: none; }
+  body.plugin-page .admin-table tr {
+    border: 1px solid var(--border); border-radius: var(--r-lg);
+    padding: 10px 12px; margin-bottom: 8px; background: var(--card);
+  }
+  body.plugin-page .admin-table td { border: none; padding: 3px 0; }
+  body.plugin-page .admin-table td:empty { display: none; }
+}
+
 @media (max-width: 620px) {
   .ccp-big-num { font-size: 46px; }
   .ccp-num { font-size: 24px; }

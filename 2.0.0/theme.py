@@ -24,7 +24,7 @@ plugin.json 示例：
     {
       "name": "夜绒 · Midnight Plush",
       "version": "1.0.0",
-      "description": "克制版 furry：深色玻璃 + 毛绒质感 + 兽耳点缀",
+      "description": "深色玻璃拟态 + 暖琥珀主色 + 毛绒渐变与爪印点缀，长时间投影也耐看。",
       "author": "本地主题",
       "css": "theme.css",
       "js": "theme.js",
