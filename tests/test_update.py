@@ -16,6 +16,7 @@ import sys
 import tempfile
 import types
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP_DIR = os.path.join(os.path.dirname(HERE), "2.0.0")
@@ -89,6 +90,98 @@ class VersionTest(Base):
         self.assertFalse(update._is_newer("2.0.9", "2.0.10"))
         self.assertFalse(update._is_newer("2.0.0", "2.0"))
         self.assertTrue(update._is_newer("v2.1", "2.0.99"))
+
+
+class UpdateSourceTest(unittest.TestCase):
+    """更新检测必须查当前维护仓库，不能退回已归档的旧上游。"""
+    NEW_REPO = "NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-"
+    OLD_REPO = "github-xiaoli/class-call-system"
+
+    def test_repo_constants_point_to_maintained_repo(self):
+        self.assertEqual(update.GITHUB_REPO, self.NEW_REPO)
+        self.assertEqual(update.GITHUB_API, "https://api.github.com/repos/" + self.NEW_REPO)
+        self.assertEqual(update.GITHUB_WEB, "https://github.com/" + self.NEW_REPO)
+        self.assertNotEqual(update.GITHUB_REPO, self.OLD_REPO)
+
+    def test_channels_urls_use_new_repo_and_maintenance_branch(self):
+        self.assertEqual(update.GITHUB_CHANNELS_BRANCH, "CCS-COMO-V3.0.0.1")
+        self.assertEqual(len(update.CHANNELS_JSON_URLS), 4)
+        branch = update.GITHUB_CHANNELS_BRANCH
+        for url in update.CHANNELS_JSON_URLS:
+            self.assertNotIn(self.OLD_REPO, url)
+            self.assertIn(self.NEW_REPO, url)
+            self.assertIn("/" + branch + "/channels.json", url.replace("@", "/"))
+        expected_raw = "https://raw.githubusercontent.com/%s/%s/channels.json" % (self.NEW_REPO, branch)
+        self.assertEqual(update.CHANNELS_JSON_URLS[0], expected_raw)
+        self.assertIn("cdn.jsdelivr.net/gh/%s@%s/channels.json" % (self.NEW_REPO, branch),
+                      update.CHANNELS_JSON_URLS[1])
+        self.assertEqual(update.CHANNELS_JSON_URLS[2], "https://gh-proxy.com/" + expected_raw)
+        self.assertEqual(update.CHANNELS_JSON_URLS[3], "https://ghfast.top/" + expected_raw)
+
+    def test_load_channels_keeps_highest_version_from_each_mirror(self):
+        zip_new = "https://github.com/%s/releases/download/v3.0.02/classcaller-3.0.02.zip" % self.NEW_REPO
+        newest = {"stable": {"version": "3.0.02", "tag": "v3.0.02", "zip_url": zip_new,
+                             "channel": "stable", "notes": "new"}}
+        older = {"stable": {"version": "3.0.01", "tag": "v3.0.01", "zip_url": "old-url",
+                            "channel": "stable", "notes": "old"}}
+        saved_cache = dict(update._CH_CACHE)
+        update._CH_CACHE.update({"data": None, "time": 0.0})
+        try:
+            calls = []
+
+            def fake_http(url, timeout=6, retries=1):
+                calls.append(url)
+                # 第一路镜像故意返回旧缓存，其余返回新清单。
+                data = older if len(calls) == 1 else newest
+                return json.dumps(data, ensure_ascii=False)
+
+            with mock.patch.object(update, "_http_get", side_effect=fake_http):
+                merged = update._load_channels()
+            self.assertEqual(len(calls), 4)
+            self.assertEqual(merged["stable"]["version"], "3.0.02")
+            self.assertEqual(merged["stable"]["tag"], "v3.0.02")
+            self.assertEqual(merged["stable"]["zip_url"], zip_new)
+        finally:
+            update._CH_CACHE.update(saved_cache)
+
+    def test_find_latest_prefers_channels_without_hitting_api(self):
+        info = {"version": "3.0.02", "channel": "stable", "tag": "v3.0.02",
+                "zip_asset": "classcaller-3.0.02.zip", "zip_url": "https://example.invalid/new.zip",
+                "info_url": "https://example.invalid/release-info.json", "notes": "hello"}
+        with mock.patch.object(update, "_load_channels", return_value={"stable": info}), \
+                mock.patch.object(update, "_find_latest_api") as api_mock:
+            result = update._find_latest("stable")
+        api_mock.assert_not_called()
+        self.assertEqual(result["version"], "3.0.02")
+        self.assertEqual(result["zip_url"], info["zip_url"])
+
+    def test_find_latest_falls_back_to_maintained_repo_api(self):
+        info = {"version": "3.0.02", "channel": "stable", "tag": "v3.0.02",
+                "zip_asset": "classcaller-3.0.02.zip", "zip_url": "https://example.invalid/new.zip",
+                "info_url": "https://example.invalid/release-info.json", "notes": "hello"}
+        with mock.patch.object(update, "_load_channels", return_value=None), \
+                mock.patch.object(update, "_find_latest_api", return_value=info) as api_mock:
+            result = update._find_latest("stable")
+        api_mock.assert_called_once_with("stable")
+        self.assertEqual(result["version"], "3.0.02")
+        self.assertEqual(update.GITHUB_API, "https://api.github.com/repos/" + self.NEW_REPO)
+
+    def test_github_api_proxy_also_uses_new_repo(self):
+        calls = []
+
+        def fake_http(url, timeout=15, retries=1):
+            calls.append(url)
+            if len(calls) == 1:
+                raise OSError("direct connection failed")
+            return json.dumps([{"tag_name": "v3.0.02"}])
+
+        with mock.patch.object(update, "_http_get", side_effect=fake_http):
+            result = update._github_api("/releases?per_page=50")
+        expected = "/repos/" + self.NEW_REPO + "/releases?per_page=50"
+        self.assertEqual(calls, ["https://api.github.com" + expected,
+                                 "https://gh-proxy.com/https://api.github.com" + expected])
+        self.assertEqual(result, [{"tag_name": "v3.0.02"}])
+        self.assertNotIn(self.OLD_REPO, " ".join(calls))
 
 
 class RollbackRecordTest(Base):

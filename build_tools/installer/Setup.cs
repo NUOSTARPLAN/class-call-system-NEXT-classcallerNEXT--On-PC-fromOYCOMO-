@@ -32,7 +32,7 @@ namespace ClassCallerSetup
         public static readonly string Version = LoadVersion();
         private const string FallbackVersion = "2.0.37";
         public const string Publisher = "OYCOMO";
-        public const string Url = "https://github.com/github-xiaoli/class-call-system";
+        public const string Url = "https://github.com/NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-";
         public const string UninstallKey =
             @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\班级叫号器.como";
         public const string RunKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";

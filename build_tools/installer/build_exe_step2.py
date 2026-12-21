@@ -59,7 +59,9 @@ def payload_version():
 
 def copy_app():
     def ig(d, names):
-        return [n for n in names if n in ("__pycache__", "data") or n.endswith(".pyc")]
+        return [n for n in names
+                if n in ("__pycache__", "data", "debug.log", "debug.log.old")
+                or n.endswith(".pyc")]
     ver = payload_version()
     # 清掉旧的版本目录（2.0.0、2.0.37…），只留当前版本这一个
     for name in os.listdir(PAY):

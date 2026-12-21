@@ -1,8 +1,8 @@
 {
-  "version": "3.0.01",
+  "version": "3.0.02",
   "channel": "stable",
-  "notes": "- 【正式版】3.0.01（接替 2.1.03）—— UI 组件化重构（方案 B）\n- 设计系统：新增 tokens.css / base.css / components.css / layout.css，10 个核心 token + 语义 token；所有页面改用共享组件与 token，不再各页内联一份写死颜色的样式\n- 左侧应用抽屉统一：保留左缘悬停呼出，新增顶栏左上角开关按钮（可点开/再点关闭），遮罩 / 关闭按钮 / Esc 可关；键盘焦点与 aria-expanded / aria-hidden / inert 同步\n- 主题：内置主题升级为 7 套（office-light / fur-restrained / poolside / nightpack / bloomcat / cinnabar / midnight-rose），全部迁到同一套 token 契约 + 主题 chrome；新增浅色红色系「朱砂 · Cinnabar」与黑底粉色系「夜玫 · Midnight Rose」；按要求移除奶油兽人 · Cream Furry（fur-full）主题\n- 插件与帮助页：课程表 / 随机点名 / 叫号统计 / 叫号推送 等独立插件页与 /help 全部跟随主题并接入统一左侧抽屉；修复插件页未注入主题/插件资源的问题\n- 主页优化：叫号记录「刷新」按钮移到右侧与「清空记录」对齐；小键盘清除键 C → Clean；左侧抽屉和按钮在触屏上更好点\n- 对比度：对照 WCAG AA 审计 7 套内置主题 × 12 个页面 + 抽屉打开态，修复深色主题在设置/名条/插件页的硬编码浅色与对比度缺口（详见 docs/UI-重构说明.md）\n- 响应式：手机 / 折叠屏外屏（≤720px）首页改单列；插件页 280–600px 溢出修复；触屏按钮、抽屉开关、开关控件点按区域放大；所有页面 280–1920px 无横向溢出\n- 修复设置页（个性化 / 内网服务 / 监控和远控 / 内网穿透 / 总设置）卡片容器提前闭合导致字段掉出卡片、网络服务页字段标签挤在一行的问题；修复未写 type 的输入框原生样式问题\n- 回归：新增 UI 系统 / 模板 / 抽屉 / 响应式契约测试；unittest 全套 328 项通过；课程表插件 1.2.0 沿用并适配新主题配色\n- 安装包：Windows 10/11 64 位，内置便携 Python 运行时；未做代码签名，SmartScreen 提示时选「更多信息 → 仍要运行」；MIT 许可，授权依据见仓库根目录 著作权许可授权声明.pdf",
-  "zip_asset": "classcaller-3.0.01.zip",
+  "notes": "- 【正式版】3.0.02（接替 3.0.01，修复自动更新检测仓库）\n- 更新检测：GitHub Releases 兜底 API 与 channels.json 清单（raw / jsDelivr / gh-proxy / ghfast 四路）全部从已归档的上游 github-xiaoli/class-call-system 迁到当前维护仓库 NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-；清单地址使用持续维护的 V3 分支 CCS-COMO-V3.0.0.1\n- 更新地址：release-info.json、channels.json 的三通道版本/下载地址统一指向本仓库的新 Release（v3.0.02）\n- 回归测试：新增更新源测试，覆盖仓库常量、4 路清单地址、多镜像取最高版本、channels 优先与 GitHub API 兜底\n- 安装器项目主页与图文手册源码链接同步指向当前维护仓库（上游署名与许可说明按原约定保留）\n- 重要：v3.0.01 及更早版本内置的是旧仓库检测地址，无法自动发现 v3.0.02；本版请手动下载安装包覆盖安装（保留 data 数据）或手动导入 OTA，升级到 v3.0.02 后即可恢复后续版本的自动更新检测\n- 本补丁不改变界面与运行依赖；仍为 Windows 10/11 64 位，内置便携 Python 运行时，覆盖安装保留 data 目录\n",
+  "zip_asset": "classcaller-3.0.02.zip",
   "requires": [
     [
       "Flask",

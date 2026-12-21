@@ -27,16 +27,24 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(BASE_DIR)
 DATA_DIR = os.path.join(ROOT_DIR, "data")
 
-GITHUB_REPO = "github-xiaoli/class-call-system"
+# 更新检测必须指向当前维护仓库（旧上游 github-xiaoli/class-call-system 已归档，不再承载新版本）。
+GITHUB_REPO = "NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-"
+# 清单地址用会持续更新的 V3 维护分支，不能用固定 tag（否则以后收不到新版本清单）。
+# 注意：后续 V3 版本也要继续更新此分支上的 channels.json，或同步迁移这两个常量。
+GITHUB_CHANNELS_BRANCH = "CCS-COMO-V3.0.0.1"
 GITHUB_API = "https://api.github.com/repos/" + GITHUB_REPO
 GITHUB_WEB = "https://github.com/" + GITHUB_REPO
 
 # 通道清单（放在仓库里的静态文件，避免 GitHub API 限流：未认证只有 60 次/小时）
+_CHANNELS_RAW_URL = (
+    "https://raw.githubusercontent.com/%s/%s/channels.json"
+    % (GITHUB_REPO, GITHUB_CHANNELS_BRANCH)
+)
 CHANNELS_JSON_URLS = [
-    "https://raw.githubusercontent.com/github-xiaoli/class-call-system/main/channels.json",
-    "https://cdn.jsdelivr.net/gh/github-xiaoli/class-call-system@main/channels.json",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/github-xiaoli/class-call-system/main/channels.json",
-    "https://ghfast.top/https://raw.githubusercontent.com/github-xiaoli/class-call-system/main/channels.json",
+    _CHANNELS_RAW_URL,
+    "https://cdn.jsdelivr.net/gh/%s@%s/channels.json" % (GITHUB_REPO, GITHUB_CHANNELS_BRANCH),
+    "https://gh-proxy.com/" + _CHANNELS_RAW_URL,
+    "https://ghfast.top/" + _CHANNELS_RAW_URL,
 ]
 _CH_CACHE = {"data": None, "time": 0.0}
 

@@ -30,7 +30,7 @@ CRCCheck on
 ; ---------------------------------------------------------------- 基本信息
 !define APP_NAME      "班级叫号器"
 !define APP_PUBLISHER "OYCOMO"
-!define APP_URL       "https://github.com/github-xiaoli/class-call-system"
+!define APP_URL       "https://github.com/NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-"
 !define APP_TASK      "班级叫号器"
 !define UNINST_KEY    "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}"
 !define RUN_KEY       "Software\Microsoft\Windows\CurrentVersion\Run"
