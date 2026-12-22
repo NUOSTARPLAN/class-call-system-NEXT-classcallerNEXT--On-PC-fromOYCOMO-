@@ -1,4 +1,4 @@
-# 班级叫号器 · NEXT（v3.0.02）
+# 班级叫号器 · NEXT（v3.0.03）
 
 > **接替维护说明**：上游 [github-xiaoli/class-call-system](https://github.com/github-xiaoli/class-call-system)
 > 已于 2026-12-04 归档并停止维护（最后版本 v3.1.0）。本仓库接替它的后续维护：
@@ -9,15 +9,15 @@
 
 ## 下载与安装
 
-- **安装版（推荐）**：[Releases · v3.0.02](https://github.com/NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-/releases/tag/v3.0.02)
-  里下载 `ClassCaller-Como-Setup-v3.0.02.exe`（约 100 MB；这是 GitHub 附件上的英文文件名，
-  下载到手里显示的中文名是「班级叫号器.como_安装包_v3.0.02.exe」），双击运行。安装向导 5 步：
+- **安装版（推荐）**：[Releases · v3.0.03](https://github.com/NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-/releases/tag/v3.0.03)
+  里下载 `ClassCaller-Como-Setup-v3.0.03.exe`（约 100 MB；这是 GitHub 附件上的英文文件名，
+  下载到手里显示的中文名是「班级叫号器.como_安装包_v3.0.03.exe」），双击运行。安装向导 5 步：
   欢迎 → 许可协议（GNU GPL v3 中文全文）→ 安装位置（默认 `C:\Program Files\班级叫号器`）→ 安装 → 完成。
   装完桌面和开始菜单都有快捷方式，之后可在「控制面板 → 卸载程序」里卸载（卸载时可选保留 `data` 数据）。
 - **校验安装包**：以 Release 附件里的 `0-SHA256.txt` 为准
-  （PowerShell：`Get-FileHash .\ClassCaller-Como-Setup-v3.0.02.exe -Algorithm SHA256`，结果应与它一致）。
-- **本版更新（v3.0.02）**：修复自动更新检测——GitHub Releases 兜底 API 与 `channels.json` 四路清单地址全部从已归档的旧上游迁到当前维护仓库 `NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-` 的 V3 维护分支；三通道元数据与下载地址指向本仓库 `v3.0.02` Release；新增更新源回归测试，并同步安装器项目主页与手册源码链接。
-  **注意**：v3.0.01 及更早版本内置的仍是旧仓库地址，无法自动发现 v3.0.02；请手动下载安装包覆盖安装（保留 `data` 数据）或手动导入 OTA，升级到 v3.0.02 后即可自动检测后续版本。v3.0.01 的 UI 组件化重构、7 套主题（含「朱砂 · Cinnabar」「夜玫 · Midnight Rose」）等改动全部保留，详见 [UI-重构说明](docs/UI-重构说明.md)。
+  （PowerShell：`Get-FileHash .\ClassCaller-Como-Setup-v3.0.03.exe -Algorithm SHA256`，结果应与它一致）。
+- **本版更新（v3.0.03）**：更新检测仍指向当前维护仓库 `NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-`；清单改为每个正式 Release 的附件，通过 GitHub `/releases/latest/download/channels.json` 及 gh-proxy / cdn.gh-proxy / ghfast 镜像获取，不再依赖任何版本分支。源码分支严格一一对应：v3.0.01 → `CCS-COMO-V3.0.0.1`，v3.0.02 → `CCS-COMO-V3.0.0.2`，v3.0.03 → `CCS-COMO-V3.0.0.3`。
+  **注意**：v3.0.01 / v3.0.02 内置的旧清单地址已失效（v3.0.02 原来指向的 `.01` 分支已恢复为真正的 v3.0.01），无法自动发现 v3.0.03；请手动下载安装包覆盖安装（保留 `data` 数据）或手动导入 OTA，升级到 v3.0.03 后即可自动检测后续版本。v3.0.01 的 UI 组件化重构、7 套主题（含「朱砂 · Cinnabar」「夜玫 · Midnight Rose」）等全部保留，详见 [UI-重构说明](docs/UI-重构说明.md)。
 - **教师图文手册**：仓库内 [`docs/使用说明-教师版.pdf`](docs/使用说明-教师版.pdf)
   （19 页 A4）/ [`docs/教师使用手册.html`](docs/教师使用手册.html)，程序内也有 `/help` 页面。
 
@@ -32,7 +32,7 @@
 ## 目录结构（OTA 友好）
 
 - `version.json`：当前版本号与启动信息；OTA 更新时替换新版本目录并更新 version。
-- `<版本号>/`：该版本的代码（不含程序数据）。当前版本：`2.0.0/`（版本号见 `version.json`：`3.0.02`）。
+- `<版本号>/`：该版本的代码（不含程序数据）。当前版本：`2.0.0/`（版本号见 `version.json`：`3.0.03`）。
 - `data/`：程序数据（配置、名条、密码、证书、上传文件等），**OTA 更新时保留不删除**。
 - `start.bat`：启动器，读取 `version.json` 选择版本目录启动。
 - `启动-隐藏窗口.vbs`：隐藏窗口启动（用于开机自启，不弹黑窗）。

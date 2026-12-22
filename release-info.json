@@ -1,8 +1,8 @@
 {
-  "version": "3.0.02",
+  "version": "3.0.03",
   "channel": "stable",
-  "notes": "- 【正式版】3.0.02（接替 3.0.01，修复自动更新检测仓库）\n- 更新检测：GitHub Releases 兜底 API 与 channels.json 清单（raw / jsDelivr / gh-proxy / ghfast 四路）全部从已归档的上游 github-xiaoli/class-call-system 迁到当前维护仓库 NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-；清单地址使用持续维护的 V3 分支 CCS-COMO-V3.0.0.1\n- 更新地址：release-info.json、channels.json 的三通道版本/下载地址统一指向本仓库的新 Release（v3.0.02）\n- 回归测试：新增更新源测试，覆盖仓库常量、4 路清单地址、多镜像取最高版本、channels 优先与 GitHub API 兜底\n- 安装器项目主页与图文手册源码链接同步指向当前维护仓库（上游署名与许可说明按原约定保留）\n- 重要：v3.0.01 及更早版本内置的是旧仓库检测地址，无法自动发现 v3.0.02；本版请手动下载安装包覆盖安装（保留 data 数据）或手动导入 OTA，升级到 v3.0.02 后即可恢复后续版本的自动更新检测\n- 本补丁不改变界面与运行依赖；仍为 Windows 10/11 64 位，内置便携 Python 运行时，覆盖安装保留 data 目录\n",
-  "zip_asset": "classcaller-3.0.02.zip",
+  "notes": "- 【正式版】3.0.03（接替 3.0.02：更新清单改为 Release 附件，版本分支严格一一对应）\n- 分支规范：CCS-COMO-V3.0.0.1 只对应 v3.0.01，CCS-COMO-V3.0.0.2 只对应 v3.0.02；本版 v3.0.03 使用独立分支 CCS-COMO-V3.0.0.3 与独立 tag/Release，不再把新版本提交堆到旧版本分支\n- 更新清单：channels.json 改为每个正式 Release 的附件；客户端从 GitHub 的 /releases/latest/download/channels.json 读取最新清单（另有 gh-proxy、cdn.gh-proxy、ghfast 镜像），不再依赖任何版本分支的 raw/jsDelivr 地址，同时保留 GitHub Releases API 及代理兜底\n- 更新仓库仍为当前维护仓库 NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-；release-info.json、channels.json 三通道版本与下载地址指向本仓库 v3.0.03 Release\n- 回归测试：更新源测试同步断言清单地址为最新 Release 附件、不含任何版本分支；全套 unittest 334 项通过，13 个插件可信校验通过\n- 重要：v3.0.01/v3.0.02 内置的旧清单地址已失效（v3.0.02 指向的 .01 分支已恢复为真正的 v3.0.01，不再承载 v3.0.02+ 的更新清单）；v3.0.02 及更早版本请手动下载 v3.0.03 安装包覆盖安装（保留 data）或手动导入 OTA 一次，升级到 v3.0.03 后即可自动检测后续版本\n- 本补丁不改变界面与运行依赖；仍为 Windows 10/11 64 位，内置便携 Python 运行时，覆盖安装保留 data 目录\n",
+  "zip_asset": "classcaller-3.0.03.zip",
   "requires": [
     [
       "Flask",

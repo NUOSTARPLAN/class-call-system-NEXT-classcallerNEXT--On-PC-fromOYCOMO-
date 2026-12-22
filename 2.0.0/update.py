@@ -29,22 +29,18 @@ DATA_DIR = os.path.join(ROOT_DIR, "data")
 
 # 更新检测必须指向当前维护仓库（旧上游 github-xiaoli/class-call-system 已归档，不再承载新版本）。
 GITHUB_REPO = "NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-"
-# 清单地址用会持续更新的 V3 维护分支，不能用固定 tag（否则以后收不到新版本清单）。
-# 注意：后续 V3 版本也要继续更新此分支上的 channels.json，或同步迁移这两个常量。
-GITHUB_CHANNELS_BRANCH = "CCS-COMO-V3.0.0.1"
 GITHUB_API = "https://api.github.com/repos/" + GITHUB_REPO
 GITHUB_WEB = "https://github.com/" + GITHUB_REPO
 
-# 通道清单（放在仓库里的静态文件，避免 GitHub API 限流：未认证只有 60 次/小时）
-_CHANNELS_RAW_URL = (
-    "https://raw.githubusercontent.com/%s/%s/channels.json"
-    % (GITHUB_REPO, GITHUB_CHANNELS_BRANCH)
-)
+# 通道清单作为每个正式 Release 的附件发布。GitHub 的 /releases/latest/download/ 永久地址
+# 会自动指向最新正式版里的 channels.json，不依赖任何版本分支（源码分支可与版本严格一一对应），
+# 也避免 GitHub API 限流（未认证只有 60 次/小时）。
+_CHANNELS_LATEST_URL = GITHUB_WEB + "/releases/latest/download/channels.json"
 CHANNELS_JSON_URLS = [
-    _CHANNELS_RAW_URL,
-    "https://cdn.jsdelivr.net/gh/%s@%s/channels.json" % (GITHUB_REPO, GITHUB_CHANNELS_BRANCH),
-    "https://gh-proxy.com/" + _CHANNELS_RAW_URL,
-    "https://ghfast.top/" + _CHANNELS_RAW_URL,
+    _CHANNELS_LATEST_URL,
+    "https://gh-proxy.com/" + _CHANNELS_LATEST_URL,
+    "https://cdn.gh-proxy.com/" + _CHANNELS_LATEST_URL,
+    "https://ghfast.top/" + _CHANNELS_LATEST_URL,
 ]
 _CH_CACHE = {"data": None, "time": 0.0}
 
@@ -249,8 +245,8 @@ def _channels_key(data):
 def _load_channels():
     """读取仓库里的 channels.json（不走 API，不会限流）。
 
-    4 个地址同时发请求：先到的先记下，再等 1.5 秒收敛窗口，最后取**版本号最高**的那份
-    （jsdelivr 等镜像会缓存旧内容，谁快谁对是错的）。全程最多 6.5 秒。
+    4 个地址同时发请求：先到的先记下，再等 3 秒收敛窗口，最后取**版本号最高**的那份
+    （代理可能缓存旧内容，谁快谁对是错的）。全程最多 6.5 秒。
     """
     now = time.time()
     if _CH_CACHE["data"] and now - _CH_CACHE["time"] < 60:

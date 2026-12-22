@@ -103,24 +103,27 @@ class UpdateSourceTest(unittest.TestCase):
         self.assertEqual(update.GITHUB_WEB, "https://github.com/" + self.NEW_REPO)
         self.assertNotEqual(update.GITHUB_REPO, self.OLD_REPO)
 
-    def test_channels_urls_use_new_repo_and_maintenance_branch(self):
-        self.assertEqual(update.GITHUB_CHANNELS_BRANCH, "CCS-COMO-V3.0.0.1")
-        self.assertEqual(len(update.CHANNELS_JSON_URLS), 4)
-        branch = update.GITHUB_CHANNELS_BRANCH
+    def test_channels_urls_use_latest_release_asset_not_version_branch(self):
+        self.assertFalse(hasattr(update, "GITHUB_CHANNELS_BRANCH"))
+        expected = "https://github.com/%s/releases/latest/download/channels.json" % self.NEW_REPO
+        self.assertEqual(update.CHANNELS_JSON_URLS, [
+            expected,
+            "https://gh-proxy.com/" + expected,
+            "https://cdn.gh-proxy.com/" + expected,
+            "https://ghfast.top/" + expected,
+        ])
         for url in update.CHANNELS_JSON_URLS:
             self.assertNotIn(self.OLD_REPO, url)
             self.assertIn(self.NEW_REPO, url)
-            self.assertIn("/" + branch + "/channels.json", url.replace("@", "/"))
-        expected_raw = "https://raw.githubusercontent.com/%s/%s/channels.json" % (self.NEW_REPO, branch)
-        self.assertEqual(update.CHANNELS_JSON_URLS[0], expected_raw)
-        self.assertIn("cdn.jsdelivr.net/gh/%s@%s/channels.json" % (self.NEW_REPO, branch),
-                      update.CHANNELS_JSON_URLS[1])
-        self.assertEqual(update.CHANNELS_JSON_URLS[2], "https://gh-proxy.com/" + expected_raw)
-        self.assertEqual(update.CHANNELS_JSON_URLS[3], "https://ghfast.top/" + expected_raw)
+            self.assertIn("/releases/latest/download/channels.json", url)
+            # 源码分支必须与版本严格对应；更新清单地址不能再写死任何版本分支。
+            self.assertNotIn("CCS-COMO-V3.0.0.", url)
+            self.assertNotIn("raw.githubusercontent.com", url)
+            self.assertNotIn("jsdelivr", url)
 
     def test_load_channels_keeps_highest_version_from_each_mirror(self):
-        zip_new = "https://github.com/%s/releases/download/v3.0.02/classcaller-3.0.02.zip" % self.NEW_REPO
-        newest = {"stable": {"version": "3.0.02", "tag": "v3.0.02", "zip_url": zip_new,
+        zip_new = "https://github.com/%s/releases/download/v3.0.03/classcaller-3.0.03.zip" % self.NEW_REPO
+        newest = {"stable": {"version": "3.0.03", "tag": "v3.0.03", "zip_url": zip_new,
                              "channel": "stable", "notes": "new"}}
         older = {"stable": {"version": "3.0.01", "tag": "v3.0.01", "zip_url": "old-url",
                             "channel": "stable", "notes": "old"}}
@@ -138,32 +141,32 @@ class UpdateSourceTest(unittest.TestCase):
             with mock.patch.object(update, "_http_get", side_effect=fake_http):
                 merged = update._load_channels()
             self.assertEqual(len(calls), 4)
-            self.assertEqual(merged["stable"]["version"], "3.0.02")
-            self.assertEqual(merged["stable"]["tag"], "v3.0.02")
+            self.assertEqual(merged["stable"]["version"], "3.0.03")
+            self.assertEqual(merged["stable"]["tag"], "v3.0.03")
             self.assertEqual(merged["stable"]["zip_url"], zip_new)
         finally:
             update._CH_CACHE.update(saved_cache)
 
     def test_find_latest_prefers_channels_without_hitting_api(self):
-        info = {"version": "3.0.02", "channel": "stable", "tag": "v3.0.02",
-                "zip_asset": "classcaller-3.0.02.zip", "zip_url": "https://example.invalid/new.zip",
+        info = {"version": "3.0.03", "channel": "stable", "tag": "v3.0.03",
+                "zip_asset": "classcaller-3.0.03.zip", "zip_url": "https://example.invalid/new.zip",
                 "info_url": "https://example.invalid/release-info.json", "notes": "hello"}
         with mock.patch.object(update, "_load_channels", return_value={"stable": info}), \
                 mock.patch.object(update, "_find_latest_api") as api_mock:
             result = update._find_latest("stable")
         api_mock.assert_not_called()
-        self.assertEqual(result["version"], "3.0.02")
+        self.assertEqual(result["version"], "3.0.03")
         self.assertEqual(result["zip_url"], info["zip_url"])
 
     def test_find_latest_falls_back_to_maintained_repo_api(self):
-        info = {"version": "3.0.02", "channel": "stable", "tag": "v3.0.02",
-                "zip_asset": "classcaller-3.0.02.zip", "zip_url": "https://example.invalid/new.zip",
+        info = {"version": "3.0.03", "channel": "stable", "tag": "v3.0.03",
+                "zip_asset": "classcaller-3.0.03.zip", "zip_url": "https://example.invalid/new.zip",
                 "info_url": "https://example.invalid/release-info.json", "notes": "hello"}
         with mock.patch.object(update, "_load_channels", return_value=None), \
                 mock.patch.object(update, "_find_latest_api", return_value=info) as api_mock:
             result = update._find_latest("stable")
         api_mock.assert_called_once_with("stable")
-        self.assertEqual(result["version"], "3.0.02")
+        self.assertEqual(result["version"], "3.0.03")
         self.assertEqual(update.GITHUB_API, "https://api.github.com/repos/" + self.NEW_REPO)
 
     def test_github_api_proxy_also_uses_new_repo(self):
@@ -173,14 +176,14 @@ class UpdateSourceTest(unittest.TestCase):
             calls.append(url)
             if len(calls) == 1:
                 raise OSError("direct connection failed")
-            return json.dumps([{"tag_name": "v3.0.02"}])
+            return json.dumps([{"tag_name": "v3.0.03"}])
 
         with mock.patch.object(update, "_http_get", side_effect=fake_http):
             result = update._github_api("/releases?per_page=50")
         expected = "/repos/" + self.NEW_REPO + "/releases?per_page=50"
         self.assertEqual(calls, ["https://api.github.com" + expected,
                                  "https://gh-proxy.com/https://api.github.com" + expected])
-        self.assertEqual(result, [{"tag_name": "v3.0.02"}])
+        self.assertEqual(result, [{"tag_name": "v3.0.03"}])
         self.assertNotIn(self.OLD_REPO, " ".join(calls))
 
 
