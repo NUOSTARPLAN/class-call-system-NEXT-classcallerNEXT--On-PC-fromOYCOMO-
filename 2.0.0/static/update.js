@@ -281,7 +281,7 @@ async function uploadZip(file) {
     toast("已开始安装手动更新包");
     showProgress();
     setTimeout(startPolling, 400);
-  } catch (e) { unlockUI(); toast("上传失败：" + e.message); }
+  } catch (e) { setBusy(false); unlockUI(); toast("上传失败：" + e.message); }
 }
 
 async function savePolicy() {

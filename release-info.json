@@ -1,8 +1,8 @@
 {
-  "version": "3.0.03",
+  "version": "3.0.04",
   "channel": "stable",
-  "notes": "- 【正式版】3.0.03（接替 3.0.02：更新清单改为 Release 附件，版本分支严格一一对应）\n- 分支规范：CCS-COMO-V3.0.0.1 只对应 v3.0.01，CCS-COMO-V3.0.0.2 只对应 v3.0.02；本版 v3.0.03 使用独立分支 CCS-COMO-V3.0.0.3 与独立 tag/Release，不再把新版本提交堆到旧版本分支\n- 更新清单：channels.json 改为每个正式 Release 的附件；客户端从 GitHub 的 /releases/latest/download/channels.json 读取最新清单（另有 gh-proxy、cdn.gh-proxy、ghfast 镜像），不再依赖任何版本分支的 raw/jsDelivr 地址，同时保留 GitHub Releases API 及代理兜底\n- 更新仓库仍为当前维护仓库 NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-；release-info.json、channels.json 三通道版本与下载地址指向本仓库 v3.0.03 Release\n- 回归测试：更新源测试同步断言清单地址为最新 Release 附件、不含任何版本分支；全套 unittest 334 项通过，13 个插件可信校验通过\n- 重要：v3.0.01/v3.0.02 内置的旧清单地址已失效（v3.0.02 指向的 .01 分支已恢复为真正的 v3.0.01，不再承载 v3.0.02+ 的更新清单）；v3.0.02 及更早版本请手动下载 v3.0.03 安装包覆盖安装（保留 data）或手动导入 OTA 一次，升级到 v3.0.03 后即可自动检测后续版本\n- 本补丁不改变界面与运行依赖；仍为 Windows 10/11 64 位，内置便携 Python 运行时，覆盖安装保留 data 目录\n",
-  "zip_asset": "classcaller-3.0.03.zip",
+  "notes": "- 【正式版】3.0.04（接替 3.0.03：更新/OTA 稳定性修复）\n- 更新通道：按等级向下兼容选可见最高版本；缺通道回退 GitHub API；多镜像收敛从首个有效响应起算\n- 版本比较：修正预发布标识，同核心正式版高于预发布版，beta.10 高于 beta.2\n- OTA：代理失败保留 GitHub 直连兜底；运行环境元数据正确透传并校验 SHA-256；版本目录名白名单拒绝路径穿越\n- 软件更新页：手动上传失败后恢复按钮和 busy 状态，可直接重试\n- 新增 10 项更新/OTA 回归测试，全套 unittest 344 项通过，13 个插件可信校验通过\n- 兼容：更新仓库和 Release 地址不变，继续读取 releases/latest/download/channels.json；v3.0.03 可自动检测升级\n",
+  "zip_asset": "classcaller-3.0.04.zip",
   "requires": [
     [
       "Flask",
@@ -156,10 +156,5 @@
       "tabulate",
       "0.10.0"
     ]
-  ],
-  "env_asset": "env-2.0.11.zip",
-  "env_tag": "v2.0.11",
-  "env_files": 3366,
-  "env_bytes": 243073830,
-  "env_sha256": "7ecd85b861870cd577e58436e61334539e568a52005ad4357cf57cdae10bcdaf"
+  ]
 }

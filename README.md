@@ -1,4 +1,4 @@
-# 班级叫号器 · NEXT（v3.0.03）
+# 班级叫号器 · NEXT（v3.0.04）
 
 > **接替维护说明**：上游 [github-xiaoli/class-call-system](https://github.com/github-xiaoli/class-call-system)
 > 已于 2026-12-04 归档并停止维护（最后版本 v3.1.0）。本仓库接替它的后续维护：
@@ -9,15 +9,21 @@
 
 ## 下载与安装
 
-- **安装版（推荐）**：[Releases · v3.0.03](https://github.com/NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-/releases/tag/v3.0.03)
-  里下载 `ClassCaller-Como-Setup-v3.0.03.exe`（约 100 MB；这是 GitHub 附件上的英文文件名，
-  下载到手里显示的中文名是「班级叫号器.como_安装包_v3.0.03.exe」），双击运行。安装向导 5 步：
+- **安装版（推荐）**：[Releases · v3.0.04](https://github.com/NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-/releases/tag/v3.0.04)
+  里下载 `ClassCaller-Como-Setup-v3.0.04.exe`（约 100 MB；这是 GitHub 附件上的英文文件名，
+  下载到手里显示的中文名是「班级叫号器.como_安装包_v3.0.04.exe」），双击运行。安装向导 5 步：
   欢迎 → 许可协议（GNU GPL v3 中文全文）→ 安装位置（默认 `C:\Program Files\班级叫号器`）→ 安装 → 完成。
   装完桌面和开始菜单都有快捷方式，之后可在「控制面板 → 卸载程序」里卸载（卸载时可选保留 `data` 数据）。
 - **校验安装包**：以 Release 附件里的 `0-SHA256.txt` 为准
-  （PowerShell：`Get-FileHash .\ClassCaller-Como-Setup-v3.0.03.exe -Algorithm SHA256`，结果应与它一致）。
-- **本版更新（v3.0.03）**：更新检测仍指向当前维护仓库 `NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-`；清单改为每个正式 Release 的附件，通过 GitHub `/releases/latest/download/channels.json` 及 gh-proxy / cdn.gh-proxy / ghfast 镜像获取，不再依赖任何版本分支。源码分支严格一一对应：v3.0.01 → `CCS-COMO-V3.0.0.1`，v3.0.02 → `CCS-COMO-V3.0.0.2`，v3.0.03 → `CCS-COMO-V3.0.0.3`。
-  **注意**：v3.0.01 / v3.0.02 内置的旧清单地址已失效（v3.0.02 原来指向的 `.01` 分支已恢复为真正的 v3.0.01），无法自动发现 v3.0.03；请手动下载安装包覆盖安装（保留 `data` 数据）或手动导入 OTA，升级到 v3.0.03 后即可自动检测后续版本。v3.0.01 的 UI 组件化重构、7 套主题（含「朱砂 · Cinnabar」「夜玫 · Midnight Rose」）等全部保留，详见 [UI-重构说明](docs/UI-重构说明.md)。
+  （PowerShell：`Get-FileHash .\ClassCaller-Como-Setup-v3.0.04.exe -Algorithm SHA256`，结果应与它一致）。
+- 【正式版】3.0.04（接替 3.0.03：更新/OTA 稳定性修复）
+  - 更新通道：按等级向下兼容选可见最高版本；缺通道回退 GitHub API；多镜像收敛从首个有效响应起算
+  - 版本比较：修正预发布标识，同核心正式版高于预发布版，beta.10 高于 beta.2
+  - OTA：代理失败保留 GitHub 直连兜底；运行环境元数据正确透传并校验 SHA-256；版本目录名白名单拒绝路径穿越
+  - 软件更新页：手动上传失败后恢复按钮和 busy 状态，可直接重试
+  - 新增 10 项更新/OTA 回归测试，全套 unittest 344 项通过，13 个插件可信校验通过
+  - 兼容：更新仓库和 Release 地址不变，继续读取 releases/latest/download/channels.json；v3.0.03 可自动检测升级
+  **Compat:** v3.0.03+ auto-updates; v3.0.01/v3.0.02 need manual installer/OTA once; UI refactor and 7 themes retained.
 - **教师图文手册**：仓库内 [`docs/使用说明-教师版.pdf`](docs/使用说明-教师版.pdf)
   （19 页 A4）/ [`docs/教师使用手册.html`](docs/教师使用手册.html)，程序内也有 `/help` 页面。
 
@@ -32,7 +38,7 @@
 ## 目录结构（OTA 友好）
 
 - `version.json`：当前版本号与启动信息；OTA 更新时替换新版本目录并更新 version。
-- `<版本号>/`：该版本的代码（不含程序数据）。当前版本：`2.0.0/`（版本号见 `version.json`：`3.0.03`）。
+- `<版本号>/`：该版本的代码（不含程序数据）。当前版本：`2.0.0/`（版本号见 `version.json`：`3.0.04`）。
 - `data/`：程序数据（配置、名条、密码、证书、上传文件等），**OTA 更新时保留不删除**。
 - `start.bat`：启动器，读取 `version.json` 选择版本目录启动。
 - `启动-隐藏窗口.vbs`：隐藏窗口启动（用于开机自启，不弹黑窗）。

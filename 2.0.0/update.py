@@ -10,6 +10,7 @@ OTA 软件更新模块：
 - 手动上传 zip 更新
 - 网页进度查询 + 电脑端更新窗口
 """
+import hashlib
 import json
 import os
 import re
@@ -263,9 +264,9 @@ def _load_channels():
         futures = [ex.submit(fetch, u) for u in CHANNELS_JSON_URLS]
         pending = set(futures)
         overall = time.time() + 6.5
-        settle = time.time() + 3.0   # 镜像快的~0.7s、慢的~2s，留 3s 才收全，避免取到旧副本
+        settle = None   # 从首个有效响应到达时开始计时，给慢镜像 3s 收敛窗口
         while pending:
-            target = settle if got_any else overall
+            target = settle if settle is not None else overall
             left = target - time.time()
             if left <= 0:
                 break
@@ -279,7 +280,9 @@ def _load_channels():
                     continue
                 if not isinstance(data, dict) or not data:
                     continue
-                got_any = True
+                if not got_any:
+                    got_any = True
+                    settle = time.time() + 3.0
                 # 按通道逐个合并：每个通道取"版本号最高"的那一份，
                 # 避免某个镜像整体旧一点就把整个通道拖回去
                 for name, entry in data.items():
@@ -305,19 +308,51 @@ def _find_latest(channel):
     """
     chans = _load_channels()
     if chans is not None:
-        entry = chans.get(channel)
-        if not isinstance(entry, dict) or not entry.get("version"):
-            return None
-        return {
-            "version": str(entry.get("version", "")),
-            "channel": str(entry.get("channel", channel)),
-            "notes": str(entry.get("notes", "")),
-            "zip_url": str(entry.get("zip_url", "")),
-            "zip_asset": str(entry.get("zip_asset", "")),
-            "tag": str(entry.get("tag", "")),
-            "info_url": str(entry.get("info_url", "")),
-        }
+        rank = CHANNEL_RANK.get(channel, 1)
+        best = None
+        best_key = None
+        for name, entry in chans.items():
+            if not isinstance(entry, dict) or not entry.get("version"):
+                continue
+            rel_channel = str(entry.get("channel", name) or name).strip().lower()
+            rel_rank = CHANNEL_RANK.get(rel_channel, CHANNEL_RANK.get(str(name).lower(), 1))
+            # 高通道能收低通道的版本：dev 收 dev/beta/stable，beta 收 beta/stable。
+            if rel_rank > rank:
+                continue
+            key = (_parse_ver(entry.get("version", "")), -rel_rank)
+            if best_key is None or key > best_key:
+                best_key = key
+                best = (entry, rel_channel)
+        if best is not None:
+            entry, rel_channel = best
+            out = {
+                "version": str(entry.get("version", "")),
+                "channel": rel_channel,
+                "notes": str(entry.get("notes", "")),
+                "zip_url": str(entry.get("zip_url", "")),
+                "zip_asset": str(entry.get("zip_asset", "")),
+                "tag": str(entry.get("tag", "")),
+                "info_url": str(entry.get("info_url", "")),
+            }
+            _copy_env_meta(out, entry)
+            return out
+        # 清单有效但本通道没有可见版本时，仍尝试 API 兜底，避免镜像内容不全导致直接判定无更新。
+        print("[更新] 清单中没有通道 %s 可见的版本，尝试 GitHub API 兜底" % channel)
     return _find_latest_api(channel)
+
+
+# channels.json / release-info.json 中用于“缺依赖时补下运行环境”的可选字段。
+# 以前这里被丢掉，导致 _download_env 永远拿不到 env_asset。
+_ENV_META_FIELDS = ("env_asset", "env_tag", "env_url", "env_files", "env_bytes", "env_sha256")
+
+
+def _copy_env_meta(dest, source):
+    """把清单里的运行环境元数据原样带入更新信息（只带非空字段）。"""
+    for key in _ENV_META_FIELDS:
+        val = source.get(key)
+        if val not in (None, ""):
+            dest[key] = val
+    return dest
 
 
 def _find_latest_api(channel):
@@ -364,6 +399,7 @@ def _find_latest_api(channel):
             "tag": rel.get("tag_name", ""),
             "info_url": info_url,
         }
+        _copy_env_meta(cand, info)
         key = (_parse_ver(cand["version"]), -rel_rank)
         if best_key is None or key > best_key:
             best_key = key
@@ -434,6 +470,17 @@ def _cdn_speedtest(info_url):
             ordered.append(b)
     print("[更新] 测速完成：%d/%d 条可用，耗时 %.1fs，最快 %s"
           % (len(ok), total, time.time() - t_start, ordered[0] if ordered else "—"))
+    return ordered
+
+
+def _download_candidates(bases, limit=6):
+    """前 limit 条测速线路之后，始终保留 GitHub 原始地址（空前缀）作最后兜底。
+
+    以前只试前 6 条代理，若代理全部不可用但 GitHub 直连正常，更新仍会失败。
+    """
+    ordered = list(bases[:limit])
+    if "" not in ordered:
+        ordered.append("")
     return ordered
 
 
@@ -529,8 +576,15 @@ def _download(url, dest, p0, p1, retries=3, label="更新包"):
     raise last_err if last_err else IOError("下载失败")
 
 
+def _safe_version_name(name):
+    return bool(re.fullmatch(r"\d+(?:\.\d+)*", str(name or ""))) and len(str(name)) <= 40
+
+
 def _install_zip(zip_path, new_version):
     """解压并安装新版本，返回新版本目录名。"""
+    new_version = str(new_version or "").strip()
+    if new_version and not _safe_version_name(new_version):
+        raise RuntimeError("invalid update version: %r" % new_version)
     _set(stage="extract", percent=55, detail="正在解压更新包…")
     tmp = os.path.join(ROOT_DIR, "_update_tmp")
     if os.path.isdir(tmp):
@@ -557,9 +611,11 @@ def _install_zip(zip_path, new_version):
     py_delta = os.path.join(tmp, "python")
     has_py_delta = os.path.isdir(py_delta)
     ver_entries = [e for e in entries if e.lower() != "python"]
-    if new_version and new_version in ver_entries:
+    if new_version:
+        if new_version not in ver_entries:
+            raise RuntimeError("version directory missing: %s" % new_version)
         src = os.path.join(tmp, new_version)
-    elif ver_entries:
+    elif len(ver_entries) == 1 and _safe_version_name(ver_entries[0]):
         src = os.path.join(tmp, ver_entries[0])
         if not new_version:
             new_version = ver_entries[0]
@@ -578,7 +634,9 @@ def _install_zip(zip_path, new_version):
     if has_py_delta:
         shutil.move(py_delta, pending_py)
 
-    dest = os.path.join(ROOT_DIR, new_version)
+    dest = os.path.abspath(os.path.join(ROOT_DIR, new_version))
+    if os.path.dirname(dest) != os.path.abspath(ROOT_DIR) or not _safe_version_name(new_version):
+        raise RuntimeError("invalid update destination: %s" % new_version)
     if os.path.isdir(dest):
         backup = dest + ".old_" + time.strftime("%Y%m%d%H%M%S")
         shutil.move(dest, backup)
@@ -710,10 +768,11 @@ def _do_prepare(info=None, zip_path=None, channel=None):
             os.makedirs(cache, exist_ok=True)
             local_zip = os.path.join(cache, "update_" + (new_version or "tmp") + ".zip")
             last_exc = None
-            for i, base in enumerate(bases):
+            candidates = _download_candidates(bases)
+            for i, base in enumerate(candidates):
                 try:
                     _set(stage="download", percent=15, speed=0,
-                         detail="正在下载更新包（线路 %d/%d）…" % (i + 1, min(len(bases), 6)))
+                         detail="正在下载更新包（线路 %d/%d）…" % (i + 1, len(candidates)))
                     _download(base + tail, local_zip, 15, 55, label="更新包")
                     last_exc = None
                     break
@@ -725,8 +784,6 @@ def _do_prepare(info=None, zip_path=None, channel=None):
                             os.remove(local_zip)
                     except Exception:
                         pass
-                    if i >= 5:      # 最多试 6 条线路
-                        break
             if last_exc is not None:
                 raise last_exc
         else:
@@ -817,11 +874,12 @@ def _download_env(info, new_version):
     os.makedirs(cache, exist_ok=True)
     env_zip = os.path.join(cache, "env_" + (new_version or "tmp") + ".zip")
     last_exc = None
-    for i, base in enumerate(bases[:6]):
+    candidates = _download_candidates(bases)
+    for i, base in enumerate(candidates):
         try:
             _set(stage="download", percent=60, speed=0,
-                 detail="正在下载运行环境（线路 %d/6，约 %d MB）…"
-                        % (i + 1, int(int(info.get("env_bytes") or 0) / 1048576)))
+                 detail="正在下载运行环境（线路 %d/%d，约 %d MB）…"
+                        % (i + 1, len(candidates), int(int(info.get("env_bytes") or 0) / 1048576)))
             _download(base + env_url, env_zip, 60, 85, label="运行环境")
             last_exc = None
             break
@@ -835,6 +893,22 @@ def _download_env(info, new_version):
                 pass
     if last_exc is not None:
         raise last_exc
+    want_sha = str(info.get("env_sha256", "") or "").strip().lower()
+    if want_sha.startswith("sha256:"):
+        want_sha = want_sha[7:]
+    if want_sha:
+        got = hashlib.sha256()
+        with open(env_zip, "rb") as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                got.update(chunk)
+        actual = got.hexdigest()
+        if actual != want_sha:
+            try:
+                os.remove(env_zip)
+            except OSError:
+                pass
+            raise RuntimeError("运行环境包 SHA-256 校验失败（期望 %s…，实际 %s…）"
+                               % (want_sha[:12], actual[:12]))
     tmp = os.path.join(ROOT_DIR, "_update_env_tmp")
     if os.path.isdir(tmp):
         shutil.rmtree(tmp, ignore_errors=True)
@@ -1039,10 +1113,11 @@ def _current_version():
 
 
 def _parse_ver(v):
-    """把 "v2.0.10-beta" 解析为 (2, 0, 10)，用于正确比较大小。"""
+    """把 "v2.0.10-beta" 的数值核心解析为 (2, 0, 10)。预发布后缀由 _ver_key 比较。"""
     s = re.sub(r"^[^\d]+", "", str(v or "").strip())
+    core = re.split(r"[\-~]", s, maxsplit=1)[0].split("+", 1)[0]
     parts = []
-    for seg in re.split(r"[.\-_+~]", s):
+    for seg in core.split("."):
         m = re.match(r"^(\d+)", seg)
         parts.append(int(m.group(1)) if m else 0)
     while parts and parts[-1] == 0:
@@ -1050,9 +1125,30 @@ def _parse_ver(v):
     return tuple(parts)
 
 
+def _ver_key(v):
+    """返回 (数值核心, 预发布标识)。正式版预发布为 None，排序高于同核心预发布版。"""
+    s = re.sub(r"^[^\d]+", "", str(v or "").strip()).split("+", 1)[0]
+    parts = re.split(r"[\-~]", s, maxsplit=1)
+    core = _parse_ver(parts[0])
+    if len(parts) < 2 or not parts[1].strip():
+        return core, None
+    pre = []
+    for seg in re.split(r"[.\-_]", parts[1].strip()):
+        if not seg:
+            continue
+        pre.append((0, int(seg)) if seg.isdigit() else (1, seg.lower()))
+    return core, pre or None
+
+
 def _is_newer(remote, current):
-    """remote 是否比 current 新。"""
-    return _parse_ver(remote) > _parse_ver(current)
+    """remote 是否比 current 新（同核心正式版高于预发布版，预发布按 SemVer 标识比较）。"""
+    rc, rp = _ver_key(remote)
+    cc, cp = _ver_key(current)
+    if rc != cc:
+        return rc > cc
+    if rp is None or cp is None:
+        return rp is None and cp is not None
+    return tuple(rp) > tuple(cp)
 
 
 @update_bp.route("/api/update/check", methods=["GET"])
