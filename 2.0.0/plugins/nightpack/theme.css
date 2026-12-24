@@ -139,8 +139,6 @@ html[data-theme="nightpack"] .login-wrap {
 /* ---- C2 顶栏玻璃 + 品牌发光 ---- */
 html[data-theme="nightpack"] .topbar {
   border-bottom: 1px solid var(--topbar-border);
-  -webkit-backdrop-filter: blur(14px) saturate(1.15);
-  backdrop-filter: blur(14px) saturate(1.15);
 }
 html[data-theme="nightpack"] .brand {
   font-weight: 800;
@@ -157,12 +155,8 @@ html[data-theme="nightpack"] .topbar .brand .brand-icon {
 /* ---- C3 暗玻璃：面板 / 弹窗 / 登录卡 / 向导 ---- */
 html[data-theme="nightpack"] .panel {
   border: 1px solid var(--border);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
 }
 html[data-theme="nightpack"] .modal-mask {
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
 }
 html[data-theme="nightpack"] .modal {
   border-radius: 16px;
@@ -177,8 +171,6 @@ html[data-theme="nightpack"] .login-card {
   border: 1px solid rgba(245, 158, 11, .18);
   border-radius: 20px;
   box-shadow: 0 30px 70px rgba(0, 0, 0, .6);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
 }
 /* 首次设置向导仍走旧 style.css / wizard.css（无完整 token），保留原字面色 */
 html[data-theme="nightpack"] .wiz {
@@ -210,8 +202,6 @@ html[data-theme="nightpack"] .banner {
   border-color: var(--primary-soft-border);
   border-left: 4px solid var(--primary);
   color: #ffe9c7;
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
 }
 html[data-theme="nightpack"] .banner.flash { animation: np-flash .9s ease; }
 @keyframes np-flash {

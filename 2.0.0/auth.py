@@ -10,6 +10,7 @@
 4) 之后敏感操作：服务器下发随机挑战 -> 浏览器签名 -> 服务器用公钥验签 -> 发 1 分钟令牌
 """
 import base64
+import copy
 import hashlib
 import hmac
 import json
@@ -22,6 +23,7 @@ import uuid
 
 from flask import Blueprint, jsonify, request
 
+import accounts            # 与账户系统共用的慢哈希 / 随机盐实现
 import security          # 信道判定 / 公网口判定（只依赖 Flask，不循环引用）
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -36,6 +38,11 @@ _SECRET_LOCK = threading.Lock()
 _challenges = {}  # challenge_id -> {"device_id", "challenge", "expires"}
 
 DEFAULT_AUTH = {"passwords": [], "devices": {}}
+
+
+def _new_auth():
+    """返回全新默认结构，避免共享 DEFAULT_AUTH 里的可变容器。"""
+    return copy.deepcopy(DEFAULT_AUTH)
 
 
 # ---------------------------------------------------------------------------
@@ -58,7 +65,18 @@ def _save_json(path, data):
 
 def load_auth():
     with _LOCK:
-        return _load_json(AUTH_PATH, dict(DEFAULT_AUTH))
+        raw = _load_json(AUTH_PATH, None)
+        if raw is None:
+            return _new_auth()
+        auth, changed = _migrate_auth(raw)
+        if changed:
+            # 旧数据里可能有 qr_code / qr_token 明文或旧的无盐 sha256。
+            # 读取时透明清洗并原子回写；写失败也返回已清洗的内存副本。
+            try:
+                _save_json(AUTH_PATH, auth)
+            except Exception as exc:
+                print("[auth] 安全迁移写回失败: %r" % (exc,))
+        return auth
 
 
 def save_auth(auth):
@@ -88,6 +106,86 @@ def _b64url_encode(b):
 
 def _sha256_text(s):
     return hashlib.sha256(s.encode("utf-8")).hexdigest()
+
+
+def _qr_token_hash(token):
+    """配对票据只保存域分离的高熵摘要（原 token 是 192 bit 随机值）。"""
+    return _sha256_text("ccs-pair-ticket-v1:" + str(token))
+
+
+def _migrate_auth(auth):
+    """兼容旧 auth.json：清洗 qr_code / qr_token 明文，返回 (auth, changed)。
+
+    * 旧扫码记录同时存了 qr_code 明文与无盐 sha256：用明文 code 重新慢哈希，
+      然后删除 qr_code；旧 qr_token 改为带域分离的 SHA-256 摘要。
+    * 普通激活口令的旧无盐 sha256 没有明文可迁移，保留到下次成功激活时
+      由 accounts.needs_rehash() 触发升级（verify_password 兼容旧哈希）。
+    """
+    if not isinstance(auth, dict):
+        return _new_auth(), True
+    changed = False
+    if not isinstance(auth.get("passwords"), list):
+        auth["passwords"] = []
+        changed = True
+    if not isinstance(auth.get("devices"), dict):
+        auth["devices"] = {}
+        changed = True
+    clean = []
+    for p in auth["passwords"]:
+        if not isinstance(p, dict):
+            changed = True
+            continue
+        if "qr_code" in p:
+            code = str(p.pop("qr_code") or "")
+            changed = True
+            stored = p.get("hash")
+            if code and (not isinstance(stored, str) or not stored
+                         or accounts.needs_rehash(stored)):
+                p["hash"] = accounts.hash_password(code)
+        if "qr_token" in p:
+            raw_token = p.pop("qr_token")
+            changed = True
+            if raw_token:
+                p["qr_token_hash"] = _qr_token_hash(str(raw_token))
+        clean.append(p)
+    if len(clean) != len(auth["passwords"]):
+        auth["passwords"] = clean
+    return auth, changed
+
+
+def _activation_ip_key():
+    ip = security.client_ip() or request.remote_addr or "unknown"
+    return "activate:ip:%s" % ip
+
+
+def _activation_credential_key(kind, credential):
+    """限速器键里不存口令/票据原文，只放摘要。"""
+    digest = _sha256_text("activation-key-v1:%s:%s" % (kind, credential))
+    return "activate:%s:%s" % (kind, digest)
+
+
+def _activation_limited(wait):
+    wait = max(1, int(wait or 1))
+    resp = jsonify({
+        "ok": False,
+        "rate_limited": True,
+        "retry_after": wait,
+        "error": "尝试次数过多，请 %d 秒后再试" % wait,
+    })
+    resp.status_code = 429
+    resp.headers["Retry-After"] = str(wait)
+    return resp
+
+
+def _activation_precheck(keys):
+    """检查若干限速键，任一处于锁定期即返回 429（不再累计/延长锁定）。"""
+    limiter = security.ACTIVATION_LIMITER
+    wait = 0
+    for key in keys:
+        w = limiter.retry_after(key)
+        if w > wait:
+            wait = w
+    return _activation_limited(wait) if wait > 0 else None
 
 
 # ---------------------------------------------------------------------------
@@ -161,9 +259,12 @@ def _machine_ips():
 def _has_proxy_headers():
     """请求是否经过反代/隧道（带任何 X-Forwarded-* / Forwarded 头）。"""
     try:
-        return bool(request.headers.get("X-Forwarded-For")
-                    or request.headers.get("X-Real-IP")
-                    or request.headers.get("Forwarded"))
+        # 按"存在"判断：即使头值为空，也说明链路上有代理在改写请求
+        for key in ("X-Forwarded-For", "X-Real-IP", "Forwarded",
+                    "X-Forwarded-Host", "X-Forwarded-Proto", "Via"):
+            if key in request.headers:
+                return True
+        return False
     except Exception:
         return True          # 取不到头就按"不安全"处理
 
@@ -180,7 +281,12 @@ def is_local():
             return False
         if _has_proxy_headers():
             return False
-        return request.remote_addr in _machine_ips()
+        if request.remote_addr not in _machine_ips():
+            return False
+        # 复用登录的 Host 边界：仅回环名 / 本机主机名 / 本机网卡 IP / 已配置 mDNS 名，
+        # 且端口匹配。DNS rebinding 的 evil.example 或伪造 X-Forwarded-Host 不会通过。
+        import login
+        return bool(login._local_host_header_allowed())
     except Exception:
         return False
 
@@ -303,7 +409,8 @@ def api_auth_create():
     auth = load_auth()
     auth.setdefault("passwords", []).append({
         "id": uuid.uuid4().hex,
-        "hash": _sha256_text(password),
+        # 激活口令使用带随机盐的慢哈希（兼容旧无盐 sha256 的校验/升级）
+        "hash": accounts.hash_password(password),
         "name": name,
         "note": note,
         "created_at": time.time(),
@@ -373,11 +480,25 @@ def api_auth_deactivate():
 
 @auth_bp.route("/api/auth/activate", methods=["POST"])
 def api_auth_activate():
+    ip_key = _activation_ip_key()
+    blocked = _activation_precheck([ip_key])
+    if blocked is not None:
+        return blocked
     data = request.get_json(silent=True) or {}
     password = str(data.get("password", "")).strip()
     public_key = data.get("public_key") or {}
-    if not password or not public_key.get("x") or not public_key.get("y"):
+    if (not password or not isinstance(public_key, dict)
+            or not public_key.get("x") or not public_key.get("y")):
         return jsonify({"ok": False, "error": "缺少密码或公钥"}), 400
+    keys = [ip_key, _activation_credential_key("code", password)]
+    blocked = _activation_precheck(keys)
+    if blocked is not None:
+        return blocked
+    limiter = security.ACTIVATION_LIMITER
+    if len(password) > 128:
+        for key in keys:
+            limiter.fail(key)
+        return jsonify({"ok": False, "error": "密码错误、已使用、已撤销或已超时"}), 401
     auth = load_auth()
     now = time.time()
     target = None
@@ -386,15 +507,21 @@ def api_auth_activate():
             continue
         if p.get("activate_until", 0) <= now:  # 超时未激活的密码不能激活
             continue
-        if hmac.compare_digest(str(p.get("hash", "")), _sha256_text(password)):
+        stored = p.get("hash", "")
+        if isinstance(stored, str) and stored and accounts.verify_password(stored, password):
             target = p
             break
     if target is None:
+        for key in keys:
+            limiter.fail(key)
         return jsonify({"ok": False, "error": "密码错误、已使用、已撤销或已超时"}), 401
     try:
         _jwk_to_public_key(public_key)
     except Exception:
         return jsonify({"ok": False, "error": "公钥格式无效"}), 400
+    # 旧无盐 sha256 成功验证后透明升级为带盐慢哈希
+    if accounts.needs_rehash(target.get("hash", "")):
+        target["hash"] = accounts.hash_password(password)
     device_id = uuid.uuid4().hex
     valid_days = max(1, int(target.get("valid_days", 30)))
     auth.setdefault("devices", {})[device_id] = {
@@ -407,6 +534,8 @@ def api_auth_activate():
     target["used_at"] = now
     target["device_id"] = device_id
     save_auth(auth)
+    for key in keys:
+        limiter.reset(key)
     return jsonify({"ok": True, "device_id": device_id,
                     "valid_until": now + valid_days * 86400})
 
@@ -416,7 +545,12 @@ def api_auth_activate():
 # ---------------------------------------------------------------------------
 def _qr_items(auth):
     return [p for p in auth.get("passwords", [])
-            if p.get("qr_token") and not p.get("used") and not p.get("revoked")]
+            if p.get("qr_token_hash") and not p.get("used") and not p.get("revoked")]
+
+
+def _has_qr_ticket(p):
+    """是否携带扫码票据（兼容未迁移的内存旧结构，load_auth 会清洗）。"""
+    return bool(p.get("qr_token_hash") or p.get("qr_token"))
 
 
 @auth_bp.route("/api/auth/qr_create", methods=["POST"])
@@ -445,7 +579,7 @@ def api_auth_qr_create():
     # 避免用户连点「重新生成」时堆出一大堆密码（也避免旧二维码还能用）
     keep, dropped = [], 0
     for p in auth.get("passwords", []):
-        old = bool(p.get("qr_token")) and not p.get("used")
+        old = _has_qr_ticket(p) and not p.get("used")
         if old:
             dropped += 1
             continue
@@ -455,7 +589,7 @@ def api_auth_qr_create():
         print("[配对] 作废旧扫码票 %d 张，只保留最新一张" % dropped)
     auth.setdefault("passwords", []).append({
         "id": uuid.uuid4().hex,
-        "hash": _sha256_text(code),
+        "hash": accounts.hash_password(code),
         "name": (str(data.get("name", "") or "").strip()[:40] or "手机扫码配对"),
         "note": (str(data.get("note", "") or "").strip()[:100] or "扫码自动激活"),
         "created_at": now,
@@ -464,9 +598,9 @@ def api_auth_qr_create():
         "used": False,
         "device_id": None,
         "revoked": False,
-        "qr_token": token,
+        # 明文 token/code 只在本次 HTTP 响应里返回一次；磁盘只留摘要/慢哈希
+        "qr_token_hash": _qr_token_hash(token),
         "qr_until": now + minutes * 60,
-        "qr_code": code,
     })
     save_auth(auth)
     rec = auth["passwords"][-1]
@@ -478,22 +612,37 @@ def api_auth_qr_create():
 @auth_bp.route("/api/auth/activate_token", methods=["POST"])
 def api_auth_activate_token():
     """手机扫码后自动调用：拿 token + 浏览器公钥，直接绑定这台设备。"""
+    ip_key = _activation_ip_key()
+    blocked = _activation_precheck([ip_key])
+    if blocked is not None:
+        return blocked
     data = request.get_json(silent=True) or {}
     token = str(data.get("token", "")).strip()
     public_key = data.get("public_key")
     if not token or not isinstance(public_key, dict):
         return jsonify({"ok": False, "error": "缺少激活票据或公钥"}), 400
+    keys = [ip_key, _activation_credential_key("ticket", token)]
+    blocked = _activation_precheck(keys)
+    if blocked is not None:
+        return blocked
+    limiter = security.ACTIVATION_LIMITER
     now = time.time()
     auth = load_auth()
     target = None
+    token_hash = _qr_token_hash(token)
     for p in _qr_items(auth):
-        if hmac.compare_digest(str(p.get("qr_token", "")), token):
+        stored = str(p.get("qr_token_hash", "") or "")
+        if stored and hmac.compare_digest(stored, token_hash):
             target = p
             break
     if target is None:
+        for key in keys:
+            limiter.fail(key)
         return jsonify({"ok": False,
                         "error": "二维码已失效或已被使用，请在电脑上重新生成"}), 401
     if float(target.get("qr_until", 0) or 0) <= now:
+        for key in keys:
+            limiter.fail(key)
         return jsonify({"ok": False, "error": "二维码已过期，请在电脑上重新生成"}), 401
     try:
         _jwk_to_public_key(public_key)
@@ -513,6 +662,8 @@ def api_auth_activate_token():
     target["used_at"] = now
     target["device_id"] = device_id
     save_auth(auth)
+    for key in keys:
+        limiter.reset(key)
     return jsonify({"ok": True, "device_id": device_id,
                     "valid_until": now + valid_days * 86400})
 

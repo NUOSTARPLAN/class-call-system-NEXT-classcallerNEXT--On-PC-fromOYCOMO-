@@ -1,4 +1,4 @@
-# 班级叫号器 · NEXT（v3.0.04）
+# 班级叫号器 · NEXT（v3.0.05）
 
 > **接替维护说明**：上游 [github-xiaoli/class-call-system](https://github.com/github-xiaoli/class-call-system)
 > 已于 2026-12-04 归档并停止维护（最后版本 v3.1.0）。本仓库接替它的后续维护：
@@ -9,20 +9,24 @@
 
 ## 下载与安装
 
-- **安装版（推荐）**：[Releases · v3.0.04](https://github.com/NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-/releases/tag/v3.0.04)
-  里下载 `ClassCaller-Como-Setup-v3.0.04.exe`（约 100 MB；这是 GitHub 附件上的英文文件名，
-  下载到手里显示的中文名是「班级叫号器.como_安装包_v3.0.04.exe」），双击运行。安装向导 5 步：
+- **安装版（推荐）**：[Releases · v3.0.05](https://github.com/NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-/releases/tag/v3.0.05)
+  里下载 `ClassCaller-Como-Setup-v3.0.05.exe`（约 100 MB；这是 GitHub 附件上的英文文件名，
+  下载到手里显示的中文名是「班级叫号器.como_安装包_v3.0.05.exe」），双击运行。安装向导 5 步：
   欢迎 → 许可协议（GNU GPL v3 中文全文）→ 安装位置（默认 `C:\Program Files\班级叫号器`）→ 安装 → 完成。
   装完桌面和开始菜单都有快捷方式，之后可在「控制面板 → 卸载程序」里卸载（卸载时可选保留 `data` 数据）。
 - **校验安装包**：以 Release 附件里的 `0-SHA256.txt` 为准
-  （PowerShell：`Get-FileHash .\ClassCaller-Como-Setup-v3.0.04.exe -Algorithm SHA256`，结果应与它一致）。
-- 【正式版】3.0.04（接替 3.0.03：更新/OTA 稳定性修复）
-  - 更新通道：按等级向下兼容选可见最高版本；缺通道回退 GitHub API；多镜像收敛从首个有效响应起算
-  - 版本比较：修正预发布标识，同核心正式版高于预发布版，beta.10 高于 beta.2
-  - OTA：代理失败保留 GitHub 直连兜底；运行环境元数据正确透传并校验 SHA-256；版本目录名白名单拒绝路径穿越
-  - 软件更新页：手动上传失败后恢复按钮和 busy 状态，可直接重试
-  - 新增 10 项更新/OTA 回归测试，全套 unittest 344 项通过，13 个插件可信校验通过
-  - 兼容：更新仓库和 Release 地址不变，继续读取 releases/latest/download/channels.json；v3.0.03 可自动检测升级
+  （PowerShell：`Get-FileHash .\ClassCaller-Como-Setup-v3.0.05.exe -Algorithm SHA256`，结果应与它一致）。
+- 【正式版】3.0.05（接替 3.0.04：主题性能与安全加固）
+  - 界面性能：移除 7 套主题全部 backdrop-filter 实时模糊（暗色主题与设置弹窗卡顿根因），压力测试恢复 60fps
+  - 备份恢复：改为整体切换并在任一步失败时回滚，保留 pending 标记以便重试，不再半覆盖
+  - 插件热重载：改为双缓冲，新代码注册失败时保留旧 hooks / jobs 与路由继续服务
+  - 主题管理：导入/删除遇 Windows 文件锁时原子回滚，不留半残主题
+  - 文件 API：按真实路径校验，阻止 junction / 短名 / 悬链 / 硬链接绕过并读取 data
+  - 更新与接口安全：更新器恢复 TLS 证书校验与环境包 SHA-256 校验；更新管理接口限管理员；本机免登收紧 Host 边界，防 DNS rebinding 与 CSRF；WebSocket 握手校验同源；未授权敏感接口进一步收紧
+  - 权限边界：设置、重启、更新写入/安装、隧道与凭据等仍仅管理员；教师登录账号可正常使用叫号、消息、名单及增删/CSV；/api/call 叫号接口继续兼容本机直连或已配对设备令牌（X-Auth-Token）；教师保存称呼走 POST /api/profile/teacher（登录即可）
+  - 登录与激活：凭据改为加随机盐慢哈希，激活失败限速；旧数据在首次成功验证后自动迁移
+  - 兼容：更新仓库与 Release 地址不变，继续读取 releases/latest/download/channels.json；v3.0.03 及以上可自动检测升级
+  - 详细说明见 [`docs/v3.0.05-安全与性能加固说明.md`](docs/v3.0.05-安全与性能加固说明.md)。
   **Compat:** v3.0.03+ auto-updates; v3.0.01/v3.0.02 need manual installer/OTA once; UI refactor and 7 themes retained.
 - **教师图文手册**：仓库内 [`docs/使用说明-教师版.pdf`](docs/使用说明-教师版.pdf)
   （19 页 A4）/ [`docs/教师使用手册.html`](docs/教师使用手册.html)，程序内也有 `/help` 页面。
@@ -38,7 +42,7 @@
 ## 目录结构（OTA 友好）
 
 - `version.json`：当前版本号与启动信息；OTA 更新时替换新版本目录并更新 version。
-- `<版本号>/`：该版本的代码（不含程序数据）。当前版本：`2.0.0/`（版本号见 `version.json`：`3.0.04`）。
+- `<版本号>/`：该版本的代码（不含程序数据）。当前版本：`2.0.0/`（版本号见 `version.json`：`3.0.05`）。
 - `data/`：程序数据（配置、名条、密码、证书、上传文件等），**OTA 更新时保留不删除**。
 - `start.bat`：启动器，读取 `version.json` 选择版本目录启动。
 - `启动-隐藏窗口.vbs`：隐藏窗口启动（用于开机自启，不弹黑窗）。

@@ -320,10 +320,14 @@ def restore_backup(name):
 
 
 def apply_pending_restore():
-    """启动早期调用：如果存在 restore.pending，把备份内容覆盖进 data/。
+    """启动早期调用：如果存在 restore.pending，以原子目录切换恢复 data/。
 
     返回 {"applied": True, "name": ..., "files": n} 或
         {"applied": False, "reason": "no_pending"} / {"applied": False, "error": ...}
+
+    不逐文件覆盖正在使用的 data/：先在 data 同级隐藏目录完整解包，再整体换名切换。
+    失败时原子回滚并保留 restore.pending 供下次启动重试；backups/update/logs 属于
+    运行状态，从旧目录搬回新目录，不参与恢复覆盖。
     """
     pending_path = os.path.join(_update_dir(), "restore.pending")
     done_path = os.path.join(_update_dir(), "restore.done.json")
@@ -344,64 +348,94 @@ def apply_pending_restore():
         print("[备份] 恢复失败：备份不存在 %s" % name)
         return {"applied": False, "error": "备份不存在：%s" % name}
 
-    tmp = tempfile.mkdtemp(prefix="cc-restore-")
+    data_dir = os.path.abspath(DATA_DIR)
+    parent = os.path.dirname(data_dir)
+    tmp = tempfile.mkdtemp(prefix=".cc-restore-new-", dir=parent)
+    old_dir = ""
+    committed = False
     copied = 0
-    restored_db = False
     try:
+        # 1) 先在 data 同盘暂存区完整解包；此时完全不碰现有 data/。
         with zipfile.ZipFile(path) as zf:
             for info in zf.infolist():
                 parts = _zip_member_parts(info.filename)
                 if not parts:
                     continue
-                # backups/update 是运行状态，不参与恢复，避免把旧备份套娃或恢复标记覆盖
-                if parts[0] in ("backups", "update"):
+                if parts[0] in EXCLUDE_TOP:
                     continue
                 target = os.path.join(tmp, *parts)
                 os.makedirs(os.path.dirname(target), exist_ok=True)
                 with zf.open(info, "r") as src, open(target, "wb") as dst:
                     shutil.copyfileobj(src, dst)
+                    copied += 1
 
-        for dirpath, _dirnames, filenames in os.walk(tmp):
-            rel_dir = os.path.relpath(dirpath, tmp)
-            out_dir = DATA_DIR if rel_dir == "." else os.path.join(DATA_DIR, rel_dir)
-            os.makedirs(out_dir, exist_ok=True)
-            for fname in filenames:
-                src = os.path.join(dirpath, fname)
-                dst = os.path.join(out_dir, fname)
-                shutil.copy2(src, dst)
-                copied += 1
-                if rel_dir == "." and fname == "app.db":
-                    restored_db = True
-
-        # 覆盖 app.db 后必须丢掉旧的 WAL/SHM，否则 SQLite 会把旧日志重放到新库上
-        if restored_db:
-            for suffix in ("-wal", "-shm"):
-                try:
-                    os.remove(os.path.join(DATA_DIR, "app.db" + suffix))
-                except Exception:
-                    pass
-
-        done = {"ok": True, "name": name, "files": copied,
-                "ts": time.time(), "time": _now_text()}
-        _write_json(done_path, done)
+        # 2) 原子切换。旧目录若仍有被占用的文件，Windows 在第一步就会拒绝，
+        #    原 data 零改动；绝不会出现有些文件已覆盖、有些未覆盖的混合状态。
+        if not os.path.isdir(data_dir):
+            raise RuntimeError("数据目录不存在：%s" % data_dir)
+        old_dir = tempfile.mkdtemp(prefix=".cc-restore-old-", dir=parent)
+        os.rmdir(old_dir)
+        os.rename(data_dir, old_dir)
         try:
-            os.remove(pending_path)
+            os.rename(tmp, data_dir)
         except Exception:
-            pass
+            os.rename(old_dir, data_dir)
+            old_dir = ""
+            raise
+        tmp = ""
+
+        # 3) 保留运行状态目录（日志、旧备份、更新/恢复标记）；目录重命名开销很小。
+        #    任何一步失败则把已经搬走的目录和原始 data 全部换回去。
+        moved = []
+        try:
+            for name_runtime in EXCLUDE_TOP:
+                src = os.path.join(old_dir, name_runtime)
+                if os.path.isdir(src):
+                    os.rename(src, os.path.join(data_dir, name_runtime))
+                    moved.append(name_runtime)
+        except Exception:
+            for name_runtime in reversed(moved):
+                os.rename(os.path.join(data_dir, name_runtime),
+                          os.path.join(old_dir, name_runtime))
+            failed_dir = tempfile.mkdtemp(prefix=".cc-restore-failed-", dir=parent)
+            os.rmdir(failed_dir)
+            os.rename(data_dir, failed_dir)
+            try:
+                os.rename(old_dir, data_dir)
+            except Exception:
+                raise RuntimeError("恢复失败且回滚换名失败，原数据保留在 %s" % old_dir)
+            old_dir = ""
+            shutil.rmtree(failed_dir, ignore_errors=True)
+            raise
+        committed = True
+
+        # 4) 数据已经切换到完整快照；写完成标记并移除 pending。若移除失败，
+        #    保留 pending 只会在下次启动重放同一份快照，不会造成混合数据。
+        try:
+            _write_json(done_path, {"ok": True, "name": name, "files": copied,
+                                    "ts": time.time(), "time": _now_text()})
+            os.remove(pending_path)
+        except Exception as mark_exc:
+            print("[备份] 恢复完成但更新状态标记失败：%s" % mark_exc)
         print("[备份] 已从 %s 恢复 %d 个文件" % (name, copied))
         return {"applied": True, "name": name, "files": copied}
     except Exception as exc:
-        done = {"ok": False, "name": name, "ts": time.time(),
-                "time": _now_text(), "error": str(exc)}
-        _write_json(done_path, done)
-        try:
-            os.remove(pending_path)
-        except Exception:
-            pass
+        if not committed:
+            # 失败时绝不删除 pending：原 data 已完整回滚（或从未替换）。
+            try:
+                _write_json(done_path, {"ok": False, "name": name,
+                                        "ts": time.time(), "time": _now_text(),
+                                        "error": str(exc)})
+            except Exception:
+                pass
         print("[备份] 恢复失败：%s" % exc)
         return {"applied": False, "error": str(exc)}
     finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+        if tmp and os.path.isdir(tmp):
+            shutil.rmtree(tmp, ignore_errors=True)
+        if committed and old_dir and os.path.isdir(old_dir):
+            # 运行目录已经搬走；这里只剩被快照替换掉的旧业务文件。
+            shutil.rmtree(old_dir, ignore_errors=True)
 
 
 # ---------------------------------------------------------------------------

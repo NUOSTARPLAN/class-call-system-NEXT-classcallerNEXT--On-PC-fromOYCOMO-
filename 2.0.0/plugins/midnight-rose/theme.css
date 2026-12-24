@@ -172,8 +172,6 @@ html[data-theme="midnight-rose"] .login-wrap {
 /* ---------- C2 顶栏：黑玻璃 + 粉紫细线 + 四瓣玫瑰标 ---------- */
 html[data-theme="midnight-rose"] .topbar {
   border-bottom: 1px solid var(--topbar-border);
-  -webkit-backdrop-filter: blur(16px) saturate(1.25);
-  backdrop-filter: blur(16px) saturate(1.25);
 }
 html[data-theme="midnight-rose"] .brand {
   font-weight: 800;
@@ -202,17 +200,11 @@ html[data-theme="midnight-rose"] .card {
   background-image: linear-gradient(160deg, rgba(255, 216, 234, .06), rgba(255, 216, 234, 0) 150px);
   border: 1px solid var(--border);
   box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 226, 240, .07);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
 }
 html[data-theme="midnight-rose"] .pl-card {
   background-image: linear-gradient(160deg, rgba(255, 216, 234, .06), rgba(255, 216, 234, 0) 150px);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
 }
 html[data-theme="midnight-rose"] .modal-mask {
-  -webkit-backdrop-filter: blur(7px);
-  backdrop-filter: blur(7px);
 }
 html[data-theme="midnight-rose"] .modal {
   border-radius: 20px;
@@ -226,8 +218,6 @@ html[data-theme="midnight-rose"] .login-card {
   border-radius: 22px;
   background-image: linear-gradient(180deg, rgba(255, 218, 236, .07), rgba(255, 218, 236, 0) 150px);
   box-shadow: 0 30px 80px rgba(0, 0, 0, .62), 0 0 70px rgba(244, 114, 182, .14);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
 }
 /* 登录卡顶边的玫瑰胸针（半悬在卡片外，不压文字） */
 html[data-theme="midnight-rose"] .login-card::before {

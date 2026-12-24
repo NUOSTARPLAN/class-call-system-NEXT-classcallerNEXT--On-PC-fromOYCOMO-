@@ -955,8 +955,18 @@ def discover(refresh=False):
     return result
 
 
+# 重载候选版本的清单只对当前线程可见：register(ctx) 里调用 ctx.settings /
+# render_plugin_template / get_manifest 时应看到新清单，但在候选代码真正
+# 加载成功之前，不能把新清单写进全局发现缓存（否则旧版本已被“改名”）。
+_RELOAD_SCOPE = threading.local()
+
+
 def entry_of(pid):
-    return discover().get(str(pid or ""))
+    pid = str(pid or "")
+    candidate = getattr(_RELOAD_SCOPE, "entry", None)
+    if candidate is not None and candidate.get("id") == pid:
+        return candidate
+    return discover().get(pid)
 
 
 def get_manifest(pid):
@@ -1825,13 +1835,14 @@ def render_plugin_template(pid, template_name, **context):
 # ---------------------------------------------------------------------------
 # 生命周期
 # ---------------------------------------------------------------------------
-def _import_entry(rt):
+def _import_entry(rt, entry=None):
     """import 插件入口文件并调用 register(ctx)。
 
     只负责「把这一版代码装进 rt」，不碰 rt.loaded / rt.enabled / rt.router_snapshot
     ——由调用方（load 或 reload_plugin）决定什么时候对外生效。
     """
-    entry = entry_of(rt.id) or {}
+    if entry is None:
+        entry = entry_of(rt.id) or {}
     dep_issues = list(entry.get("dep_issues") or [])
     if dep_issues:
         # 依赖不满足的插件不 import：register() 里很可能直接用到依赖插件的能力
@@ -1901,6 +1912,17 @@ def load(pid):
         raise PluginError("加载失败：%s" % exc)
 
 
+def _clear_plugin_bytecode(folder):
+    """清掉插件目录里的 __pycache__，避免同秒同大小的旧 .pyc 被误用。"""
+    try:
+        for root, dirs, _files in os.walk(folder):
+            if "__pycache__" in dirs:
+                shutil.rmtree(os.path.join(root, "__pycache__"), ignore_errors=True)
+                dirs.remove("__pycache__")
+    except Exception:
+        pass
+
+
 def _purge_plugin_modules(rt):
     """把插件目录里加载过的 Python 模块从 sys.modules 里清掉。
 
@@ -1929,13 +1951,7 @@ def _purge_plugin_modules(rt):
             continue
     # 清掉 __pycache__：同一秒内改文件且大小不变时，.pyc 的 mtime 校验会误判
     # 缓存有效，加载到的还是旧代码。热重载场景宁可多编译一次。
-    try:
-        for root, dirs, _files in os.walk(folder):
-            if "__pycache__" in dirs:
-                shutil.rmtree(os.path.join(root, "__pycache__"), ignore_errors=True)
-                dirs.remove("__pycache__")
-    except Exception:
-        pass
+    _clear_plugin_bytecode(folder)
     return removed
 
 
@@ -2060,92 +2076,218 @@ def _runtime_lock(pid):
         return lock
 
 
+def _scan_reload_entry(pid):
+    """只读取指定插件的最新清单，不修改全局发现缓存或任何 runtime。"""
+    if not _ID_RE.match(pid):
+        return None
+    for root in plugin_roots():
+        if not os.path.isdir(root):
+            continue
+        folder = os.path.join(root, pid)
+        if not os.path.isdir(folder):
+            continue
+        if not os.path.isfile(os.path.join(folder, "plugin.json")):
+            continue
+        try:
+            raw = _load_manifest_json(folder)
+            if _type_of(folder, raw) != "feature":
+                continue
+            manifest = parse_manifest(folder, pid, raw, strict=False)
+        except PluginError as exc:
+            return {"id": pid, "folder": os.path.abspath(folder),
+                    "broken": True, "error": str(exc),
+                    "manifest": None, "builtin": False, "dep_issues": []}
+        except Exception as exc:
+            return {"id": pid, "folder": os.path.abspath(folder),
+                    "broken": True, "error": "读取失败：%s" % exc,
+                    "manifest": None, "builtin": False, "dep_issues": []}
+        if manifest["type"] != "feature":
+            continue
+        return {"id": pid, "folder": manifest["folder"],
+                "manifest": manifest, "broken": False, "error": "",
+                "builtin": manifest["builtin"], "dep_issues": []}
+    return None
+
+
+def _reload_candidate_entry(pid):
+    """为候选版本生成完整发现条目；失败时不提交给全局发现缓存。"""
+    baseline = discover()
+    entry = _scan_reload_entry(pid)
+    if entry is None:
+        raise PluginError("插件不存在：%s" % pid)
+    if entry.get("broken"):
+        raise PluginError(entry.get("error") or "重新读取插件清单失败")
+    found = dict(baseline)
+    found[pid] = entry
+    reports = _dependency_reports(found)
+    entry["dep_issues"] = reports.get(pid) or []
+    return entry
+
+
+def _save_plugin_modules(rt):
+    """保存插件入口及目录内子模块的 sys.modules 映射，供失败时原样放回。"""
+    saved = {}
+    folder = os.path.abspath(rt.folder)
+    prefix = folder + os.sep
+    self_name = "ccplugin_%s" % rt.id.replace("-", "_")
+    for name, module in list(sys.modules.items()):
+        try:
+            if name == self_name:
+                saved[name] = module
+                continue
+            path = getattr(module, "__file__", None)
+            if not path:
+                continue
+            path = os.path.abspath(path)
+            if path == folder or path.startswith(prefix):
+                saved[name] = module
+        except Exception:
+            continue
+    return saved
+
+
+def _retire_loaded_runtime(rt):
+    """停用并摘除一个 runtime 的注册；不清 sys.modules，避免误删新版模块。"""
+    if rt is None:
+        return
+    if rt.module is not None:
+        try:
+            unregister = getattr(rt.module, "unregister", None)
+            if callable(unregister) and rt.ctx is not None:
+                unregister(rt.ctx)
+        except Exception as exc:
+            rt.log("unregister 抛错：%s" % exc, level="warn")
+    _clear_registrations(rt)
+    rt.router_app = None
+    rt.router_snapshot = None
+    rt.ctx = None
+    rt.module = None
+
+
+def _commit_reload_runtime(pid, old_rt, candidate, entry):
+    """一次性发布新 runtime 与新清单；调用前候选代码必须已完整加载。"""
+    global _discovered
+    with _LOCK:
+        current = discover()
+        found = {}
+        for key, value in current.items():
+            found[key] = dict(value) if isinstance(value, dict) else value
+        found[pid] = entry
+        reports = _dependency_reports(found)
+        for key, value in found.items():
+            if isinstance(value, dict):
+                value["dep_issues"] = reports.get(key) or []
+        _discovered = found
+        _runtimes[pid] = candidate
+        if old_rt is not None:
+            old_rt.enabled = False
+            old_rt.loaded = False
+        _invalidate_hook_cache()
+
+
 def reload_plugin(pid, reason="手动重载", actor=""):
-    """运行中重新加载一个插件：重新 import、重新 register，再整体换路由表。
+    """运行中重新加载一个插件：先完整构建候选版本，成功后才原子切换。
 
     与早期实现的区别（2.1.03）：
-      * **先建后拆**：旧路由表在新代码注册成功前继续对外服务，重载窗口里不会 404；
-      * **失败回滚**：新代码有语法错误时，旧版本继续用，插件不会被落盘禁用，
-        下一次保存/手动重载会再试；
+      * **先建后切**：旧模块、ctx、钩子、定时任务和路由表在候选版本 import +
+        register 全部成功前保持原样，重载窗口里旧版本继续完整工作；
+      * **失败回滚**：新代码有语法错误、清单损坏、缺 register 或 register 抛错时，
+        只清理候选版本并放回旧模块，旧版本不会变成只剩路由壳的空状态；
       * **并发串行**：同一插件同时只允许一个重载（自动监听与管理页按钮撞车也不会
         重复注册蓝图/钩子）。
     """
-    entry = entry_of(pid)
-    if not entry:
-        raise PluginError("插件不存在：%s" % pid)
-    if entry.get("broken"):
-        raise PluginError(entry.get("error") or "插件清单损坏")
+    pid = str(pid or "")
     with _runtime_lock(pid):
         old_rt = _runtimes.get(pid)
         was_enabled = bool(old_rt.enabled) if old_rt is not None else is_enabled(pid)
         was_loaded = bool(old_rt and old_rt.loaded)
-        old_snapshot = getattr(old_rt, "router_snapshot", None) if old_rt else None
         old_count = old_rt.reload_count if old_rt is not None else 0
-        if old_rt is not None:
-            _detach(old_rt)                 # 拆注册，但保留 old_snapshot 继续服务
-        # 目录里的 plugin.json 也可能改了（版本号/名称/权限），重新发现一遍
-        discover(refresh=True)
-        entry = entry_of(pid)
-        if not entry or entry.get("broken"):
-            raise PluginError((entry or {}).get("error") or "重新读取插件清单失败")
-        rt = _runtimes.get(pid)
-        if rt is None:
-            rt = PluginRuntime(entry["manifest"])
-            _runtimes[pid] = rt
-        # 恢复"对外仍在服务旧版本"的状态，然后开始构建新版本
-        rt.router_snapshot = old_snapshot
-        rt.loaded = was_loaded
-        rt.enabled = was_enabled
-        rt.router_app = None
-        rt.needs_restart = False
-        rt.restart_reason = ""
+        started = time.time()
+        candidate = None
+        candidate_entry = None
+        saved_modules = {}
         try:
-            _import_entry(rt)
-            rt.router_snapshot = rt.router_app      # 原子发布新路由表
-            rt.loaded = True
-            rt.loaded_at = time.time()
-            rt.loaded_version = rt.manifest["version"]
-            rt.enabled = was_enabled
-            rt.streak = 0
-            rt.last_error = ""
-            rt.last_reload_error = ""
+            candidate_entry = _reload_candidate_entry(pid)
+            candidate = PluginRuntime(candidate_entry["manifest"])
+            if old_rt is not None:
+                candidate.logs = deque(old_rt.logs, maxlen=MAX_LOG_LINES)
+                candidate.errors = old_rt.errors
+                # 先摘下旧模块，确保新版能重新 import 入口与同目录子模块。
+                saved_modules = _save_plugin_modules(old_rt)
+                _purge_plugin_modules(old_rt)
+            _clear_plugin_bytecode(candidate.folder)
+            previous_entry = getattr(_RELOAD_SCOPE, "entry", None)
+            _RELOAD_SCOPE.entry = candidate_entry
             try:
-                rt.loaded_fp = _plugin_fingerprint(rt.folder)
-            except Exception:
-                rt.loaded_fp = ""
-            rt.last_reload = time.time()
-            rt.reload_count = old_count + 1
-            _restart_flags.pop(pid, None)
-            if rt.jobs and rt.enabled:
-                _ensure_scheduler()
-            # 同步监听记录，避免手动重载后监听线程再自动重载一次
+                _import_entry(candidate, entry=candidate_entry)
+            finally:
+                _RELOAD_SCOPE.entry = previous_entry
+            # 候选版本至此已完整可用；以下字段只属于新 runtime，尚未对外发布。
+            candidate.router_snapshot = candidate.router_app
+            candidate.loaded_at = time.time()
+            candidate.loaded_version = candidate.manifest["version"]
+            candidate.enabled = was_enabled
+            candidate.streak = 0
+            candidate.last_error = ""
+            candidate.last_reload_error = ""
+            candidate.needs_restart = False
+            candidate.restart_reason = ""
             try:
-                fp_now = _plugin_fingerprint(rt.folder)
-                if fp_now:
-                    _WATCH["seen"][pid] = {"fp": fp_now, "stable": 0, "loaded": fp_now}
+                candidate.loaded_fp = _plugin_fingerprint(candidate.folder)
             except Exception:
-                pass
-            rt.log("已热重载（%s，第 %d 次）" % (reason, rt.reload_count))
-            return plugin_info(pid)
+                candidate.loaded_fp = ""
+            candidate.last_reload = time.time()
+            candidate.reload_count = old_count + 1
+            candidate.loaded = True
+            _commit_reload_runtime(pid, old_rt, candidate, candidate_entry)
         except Exception as exc:
-            # 新代码没装上：把半成品清掉，旧快照/旧启用状态原位恢复。
-            _clear_registrations(rt)
-            rt.router_app = None
-            rt.ctx = None
-            rt.module = None
-            _purge_plugin_modules(rt)
-            rt.router_snapshot = old_snapshot
-            rt.loaded = was_loaded
-            rt.enabled = was_enabled
+            # 只清理候选；old_rt 从未被 detach，跳过这一步也能原样继续服务。
+            if candidate is not None:
+                try:
+                    _retire_loaded_runtime(candidate)
+                except Exception:
+                    pass
+                try:
+                    _purge_plugin_modules(candidate)
+                except Exception:
+                    pass
+            # 把重载前保存在内存里的旧模块映射放回去，插件对自身/同目录模块的
+            # 后续 import 仍拿到旧对象，而不是候选留下的半成品或 ModuleNotFound。
+            if saved_modules:
+                sys.modules.update(saved_modules)
             msg = str(exc) if isinstance(exc, PluginError) else "加载失败：%s" % exc
-            rt.last_error = msg[:300]
-            rt.last_reload_error = msg[:300]
-            rt.log("热重载失败：%s" % msg, level="error")
-            if old_snapshot is not None:
-                rt.log("已继续使用重载前的旧版本（修复后保存即可自动重试）", level="warn")
+            target_rt = old_rt
+            if target_rt is None and candidate_entry is not None:
+                # 首次加载失败没有旧实例可保留，留一个未加载的 runtime 记录错误。
+                target_rt = PluginRuntime(candidate_entry["manifest"])
+                target_rt.enabled = was_enabled
+                _runtimes[pid] = target_rt
+            if target_rt is not None:
+                target_rt.last_error = msg[:300]
+                target_rt.last_reload_error = msg[:300]
+                target_rt.log("热重载失败：%s" % msg, level="error")
+                if old_rt is not None and was_loaded:
+                    target_rt.log("已继续使用重载前的旧版本（修复后保存即可自动重试）",
+                                  level="warn")
             if isinstance(exc, PluginError):
                 raise
             raise PluginError("加载失败：%s" % exc)
+
+        # 提交点之后旧实例已不在服务；停掉它的 unregister/注册表，但绝不 purge
+        # sys.modules（里面装的是刚落成的新版模块）。
+        _restart_flags.pop(pid, None)
+        _retire_loaded_runtime(old_rt)
+        if candidate.jobs and candidate.enabled:
+            _ensure_scheduler()
+        # 同步监听记录，避免手动重载后监听线程再自动重载一次
+        try:
+            fp_now = _plugin_fingerprint(candidate.folder)
+            if fp_now:
+                _WATCH["seen"][pid] = {"fp": fp_now, "stable": 0, "loaded": fp_now}
+        except Exception:
+            pass
+        candidate.log("已热重载（%s，第 %d 次）" % (reason, candidate.reload_count))
+        return plugin_info(pid)
 
 
 # ---------------------------------------------------------------------------

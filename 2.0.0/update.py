@@ -198,12 +198,28 @@ def _get_state():
         return dict(_state)
 
 
+def _tls_context():
+    """创建启用证书链与主机名校验的 TLS 客户端上下文。
+
+    更新清单和安装包来自 GitHub 及第三方镜像，绝不能关闭证书校验。
+    ssl.create_default_context() 默认就是 CERT_REQUIRED + check_hostname，
+    并遵循系统证书库、SSL_CERT_FILE / SSL_CERT_DIR 等环境配置。
+    有些精简运行环境没有加载到系统 CA，此时仅在证书库为空时补充 certifi。
+    """
+    import ssl
+    ctx = ssl.create_default_context()
+    try:
+        if not ctx.get_ca_certs():
+            import certifi
+            ctx.load_verify_locations(cafile=certifi.where())
+    except Exception:
+        pass
+    return ctx
+
+
 def _http_get(url, timeout=20, binary=False, headers=None, retries=3):
     import urllib.request
-    import ssl as _ssl
-    ctx = _ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = _ssl.CERT_NONE
+    ctx = _tls_context()
     hdrs = {"User-Agent": "ClassCaller-OTA/2.0"}
     if headers:
         hdrs.update(headers)
@@ -211,6 +227,8 @@ def _http_get(url, timeout=20, binary=False, headers=None, retries=3):
     for attempt in range(max(1, int(retries))):  # 网络抖动时重试，避免“检查不到更新”
         try:
             req = urllib.request.Request(url, headers=hdrs)
+            # 不自定义 opener：urllib 默认 opener 会自动跟随 GitHub 的跨域重定向，
+            # 并读取系统/环境代理设置；每一跳 HTTPS 都复用这个已开启校验的 ctx。
             with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
                 data = resp.read()
             return data if binary else data.decode("utf-8-sig", errors="replace")
@@ -507,10 +525,7 @@ def _download(url, dest, p0, p1, retries=3, label="更新包"):
     进度为一位小数，并带实时速度、已下载/总大小。
     """
     import urllib.request
-    import ssl as _ssl
-    ctx = _ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = _ssl.CERT_NONE
+    ctx = _tls_context()
     hdrs = {"User-Agent": "ClassCaller-OTA/2.0"}
 
     total = 0
@@ -522,6 +537,7 @@ def _download(url, dest, p0, p1, retries=3, label="更新包"):
             headers["Range"] = "bytes=%d-" % have
         try:
             req = urllib.request.Request(url, headers=headers)
+            # 默认 opener 负责处理重定向与代理；HTTPS 证书和主机名始终校验。
             with urllib.request.urlopen(req, timeout=60, context=ctx) as resp:
                 code = getattr(resp, "status", 200)
                 if have > 0 and code != 206:
@@ -1071,6 +1087,10 @@ def api_update_config():
     err = _need_auth()
     if err:
         return err
+    if request.method == "POST":
+        err = _need_admin()
+        if err:
+            return err
     cfg = _cfg()
     if request.method == "GET":
         return jsonify({
@@ -1187,6 +1207,9 @@ def api_update_start():
     err = _need_auth()
     if err:
         return err
+    err = _need_admin()
+    if err:
+        return err
     data = _json_body()
     channel = data.get("channel") or _cfg().get("update_channel", "stable")
     # 已经下载解压好了就直接复用，避免重复下载
@@ -1210,6 +1233,9 @@ def api_update_start():
 @update_bp.route("/api/update/upload", methods=["POST"])
 def api_update_upload():
     err = _need_auth()
+    if err:
+        return err
+    err = _need_admin()
     if err:
         return err
     f = request.files.get("file")
@@ -1242,6 +1268,9 @@ def api_update_upload():
 def api_update_install():
     """第二段：把已下载解压的版本安装上并重启。"""
     err = _need_auth()
+    if err:
+        return err
+    err = _need_admin()
     if err:
         return err
     prep = _get_prepared()
@@ -1621,8 +1650,13 @@ def _need_admin():
         user = login.current_user()
     except Exception:
         user = None
-    if user and user.get("is_admin"):
-        return None
+    if user:
+        try:
+            is_admin = user.get("is_admin")
+        except Exception:
+            is_admin = getattr(user, "is_admin", False)
+        if is_admin:
+            return None
     return jsonify({"ok": False, "error": "需要管理员权限"}), 403
 
 

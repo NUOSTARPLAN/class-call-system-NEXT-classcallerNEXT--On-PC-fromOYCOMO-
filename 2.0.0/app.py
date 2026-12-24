@@ -12,6 +12,7 @@ Python + Flask 实现网页叫号、名条管理、TTS 播放、提示音、mDNS
 
 import base64
 import csv
+import functools
 import io
 import json
 import os
@@ -40,7 +41,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
-from auth import auth_bp, check_access, ensure_auth_secret, is_local
+from auth import auth_bp, check_access, ensure_auth_secret, is_local, verify_token
 from fsapi import fs_bp
 from monitor import (monitor_bp, monitor_shutdown, set_config_getter,
                      ws_monitor_audio, ws_monitor_camera, ws_monitor_intercom)
@@ -50,6 +51,7 @@ from remote import (remote_bp, remote_shutdown, set_desktop, ws_remote,
 import abr                    # 自适应码率控制器
 import accounts               # 账号与会话（SQLite）
 import security               # 信道判定 / 限速 / 安全响应头
+import request_security       # 跨站写请求来源校验（CSRF 防护）
 import tunnel                 # 微软 Dev Tunnels（公网访问）
 import creds                  # 教室端凭据（定时拉取，免登录）
 import autologin              # 自动登录（GitHub 账号密码 → 设备码授权）
@@ -179,6 +181,10 @@ app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024 * 1024  # 1GB，支持文件传�
 app.config["SOCK_SERVER_OPTIONS"] = {"ping_interval": 20}
 sock = Sock(app)
 
+# 必须最先注册：在任何鉴权、限速或业务 before_request 之前拒绝跨站写请求，
+# 避免恶意网页触发副作用。只检查非安全方法，不拦 GET/HEAD/OPTIONS/WebSocket。
+app.before_request(request_security.check_write_origin)
+
 app.register_blueprint(auth_bp)
 app.register_blueprint(login_bp)      # 账号登录（公网访问的唯一凭据）
 app.register_blueprint(monitor_bp)
@@ -190,11 +196,11 @@ app.register_blueprint(theme.theme_bp)
 app.register_blueprint(plugin_system.plugin_bp)
 
 # WebSocket 实时通道（低延迟：摄像头/麦克风/对讲/远程控制）
-sock.route("/ws/monitor/camera")(ws_monitor_camera)
-sock.route("/ws/monitor/audio")(ws_monitor_audio)
-sock.route("/ws/monitor/intercom")(ws_monitor_intercom)
-sock.route("/ws/remote")(ws_remote)
-sock.route("/ws/remote/input")(ws_remote_input)   # 触控/键盘独立通道（不被画面帧堵住）
+sock.route("/ws/monitor/camera")(request_security.guard_websocket(ws_monitor_camera))
+sock.route("/ws/monitor/audio")(request_security.guard_websocket(ws_monitor_audio))
+sock.route("/ws/monitor/intercom")(request_security.guard_websocket(ws_monitor_intercom))
+sock.route("/ws/remote")(request_security.guard_websocket(ws_remote))
+sock.route("/ws/remote/input")(request_security.guard_websocket(ws_remote_input))   # 触控/键盘独立通道（不被画面帧堵住）
 
 # 生成令牌签名密钥（首次运行自动写入 config.json）
 ensure_auth_secret()
@@ -1798,6 +1804,7 @@ def _tunnel_local_only():
 
 
 @app.route("/api/tunnel/status")
+@login.admin_required
 def api_tunnel_status():
     err = check_access()
     if err:
@@ -1816,6 +1823,7 @@ def api_tunnel_status():
 
 
 @app.route("/api/tunnel/login/start", methods=["POST"])
+@login.admin_required
 def api_tunnel_login_start():
     err = check_access()
     if err:
@@ -1828,6 +1836,7 @@ def api_tunnel_login_start():
 
 
 @app.route("/api/tunnel/start", methods=["POST"])
+@login.admin_required
 def api_tunnel_start():
     err = check_access()
     if err:
@@ -1861,6 +1870,7 @@ def api_tunnel_start():
 
 
 @app.route("/api/tunnel/stop", methods=["POST"])
+@login.admin_required
 def api_tunnel_stop():
     err = check_access()
     if err:
@@ -2314,6 +2324,7 @@ def _safe_host(text):
 
 
 @app.route("/api/abr/stats")
+@login.login_required
 def api_abr_stats():
     """当前所有实时流的自适应码率状态（排障/自动化测试用）。
 
@@ -2538,6 +2549,7 @@ def _portal_stop():
 
 
 @app.route("/api/portal/status")
+@login.admin_required
 def api_portal_status():
     denied = _tunnel_local_only()
     if denied:
@@ -2546,6 +2558,7 @@ def api_portal_status():
 
 
 @app.route("/api/portal/register", methods=["POST"])
+@login.admin_required
 def api_portal_register():
     denied = _tunnel_local_only()
     if denied:
@@ -2576,6 +2589,7 @@ def api_portal_register():
 
 
 @app.route("/api/portal/toggle", methods=["POST"])
+@login.admin_required
 def api_portal_toggle():
     denied = _tunnel_local_only()
     if denied:
@@ -2684,6 +2698,7 @@ def page_logs():
 
 
 @app.route("/api/logs")
+@login.admin_required
 def api_logs():
     err = check_access()
     if err:
@@ -2706,6 +2721,7 @@ def api_logs():
 
 
 @app.route("/api/logs/export")
+@login.admin_required
 def api_logs_export():
     """导出日志（UTF-8 BOM，记事本打开不乱码）。"""
     err = check_access()
@@ -2858,6 +2874,7 @@ def page_manual_img(name):
 
 
 @app.route("/api/mdns/status")
+@login.admin_required
 def api_mdns_status():
     st = mdns_status()
     st["registered"] = st.pop("ok")
@@ -2866,6 +2883,7 @@ def api_mdns_status():
 
 
 @app.route("/api/mdns/diag")
+@login.admin_required
 def api_mdns_diag():
     """mDNS 完整诊断：网卡判定 + 注册计划 + 本机解析 + 提示。"""
     err = check_access()
@@ -2875,6 +2893,7 @@ def api_mdns_diag():
 
 
 @app.route("/api/mdns/refresh", methods=["POST"])
+@login.admin_required
 def api_mdns_refresh():
     """重新注册一次 mDNS（设置页「立即重试」用）。"""
     err = check_access()
@@ -2914,7 +2933,49 @@ def api_port_check():
     return jsonify({"ok": True})
 
 
+def _validate_custom_sound_file(value):
+    """校验设置里的自定义提示音：只允许 sounds/ 目录内的普通文件名。"""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        return "自定义提示音文件名格式无效"
+    name = value.strip()
+    if not name:
+        return None
+    if (name != value or "\x00" in name or name in (".", "..")
+            or name.startswith(".") or "/" in name or "\\" in name
+            or ":" in name or os.path.basename(name) != name):
+        return "自定义提示音只允许使用 sounds 目录内的文件名"
+    sounds_root = os.path.realpath(SOUNDS_DIR)
+    candidate = os.path.realpath(os.path.join(sounds_root, name))
+    if os.path.dirname(candidate) != sounds_root or not os.path.isfile(candidate):
+        return "自定义提示音文件不存在或不在允许目录内"
+    return None
+
+
+@app.route("/api/profile/teacher", methods=["POST"])
+@login.login_required
+def api_profile_teacher():
+    """教师主界面保存称呼：只改 teacher 字段，不开放系统设置。"""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or set(data.keys()) != {"teacher"}:
+        return jsonify({"ok": False, "error": "该接口只接受 teacher 字段"}), 400
+    value = data.get("teacher")
+    if not isinstance(value, str):
+        return jsonify({"ok": False, "error": "teacher 必须是字符串"}), 400
+    teacher = value.strip()[:40]
+    cfg = get_config()
+    cfg["teacher"] = teacher
+    save_config(cfg)
+    try:
+        plugin_system.dispatch("config.changed", {"changed": ["teacher"]})
+    except Exception:
+        pass
+    return jsonify({"ok": True, "teacher": teacher})
+
+
 @app.route("/api/settings", methods=["GET", "POST"])
+@login.admin_required
 def api_settings():
     err = check_access()
     if err:
@@ -2984,9 +3045,15 @@ def api_settings():
     if "prompt_enabled" in data:
         cfg["prompt_enabled"] = bool(data["prompt_enabled"])
     if "prompt_sound" in data:
-        cfg["prompt_sound"] = str(data["prompt_sound"])
+        prompt_sound = str(data["prompt_sound"] or "")
+        if prompt_sound not in ("none", "beep", "custom"):
+            return jsonify({"ok": False, "error": "提示音类型无效"}), 400
+        cfg["prompt_sound"] = prompt_sound
     if "custom_sound_file" in data:
-        cfg["custom_sound_file"] = str(data["custom_sound_file"])
+        sound_error = _validate_custom_sound_file(data["custom_sound_file"])
+        if sound_error:
+            return jsonify({"ok": False, "error": sound_error}), 400
+        cfg["custom_sound_file"] = str(data["custom_sound_file"] or "").strip()
     if "tts_engine" in data and str(data["tts_engine"]) in ("auto", "edge", "comtypes", "sapi", "pyttsx3"):
         cfg["tts_engine"] = str(data["tts_engine"])
     if "volume" in data:
@@ -3062,6 +3129,7 @@ def _restart_app(version=None):
 
 
 @app.route("/api/restart", methods=["POST"])
+@login.admin_required
 def api_restart():
     err = check_access()
     if err:
@@ -3108,12 +3176,14 @@ def api_app_restart():
 
 
 @app.route("/api/calls")
+@request_security.login_or_device_required
 def api_calls():
     calls = get_calls()
     return jsonify({"ok": True, "calls": calls[-100:], "total": len(calls)})
 
 
 @app.route("/api/calls/clear", methods=["POST"])
+@request_security.login_or_device_required
 def api_calls_clear():
     with CALLS_LOCK:
         save_json(CALLS_PATH, [])
@@ -3134,9 +3204,11 @@ def api_calls_clear():
 # 名条 API
 # ---------------------------------------------------------------------------
 @app.route("/api/roster", methods=["GET", "POST"])
+@request_security.login_or_device_required
 def api_roster():
     if request.method == "GET":
         return jsonify({"ok": True, "roster": get_roster()})
+    # 名单维护是教师主界面的日常操作（任意已登录教师可读写）。
     err = check_access()
     if err:
         return err
@@ -3165,6 +3237,7 @@ def api_roster():
 
 
 @app.route("/api/roster/delete", methods=["POST"])
+@request_security.login_or_device_required
 def api_roster_delete():
     err = check_access()
     if err:
@@ -3183,6 +3256,7 @@ def api_roster_delete():
 
 
 @app.route("/api/roster/clear", methods=["POST"])
+@request_security.login_or_device_required
 def api_roster_clear():
     err = check_access()
     if err:
@@ -3242,6 +3316,7 @@ def sniff_csv(raw):
 
 
 @app.route("/api/csv/upload", methods=["POST"])
+@request_security.login_or_device_required
 def api_csv_upload():
     err = check_access()
     if err:
@@ -3285,6 +3360,7 @@ def api_csv_upload():
 
 
 @app.route("/api/csv/import", methods=["POST"])
+@request_security.login_or_device_required
 def api_csv_import():
     err = check_access()
     if err:
@@ -3424,6 +3500,10 @@ def find_recent_duplicate(number, teacher):
 
 @app.route("/api/call", methods=["POST"])
 def api_call():
+    # 鉴权必须在任何插件钩子/日志副作用之前，避免匿名请求触达业务。
+    err = check_access()
+    if err:
+        return err
     data = request.get_json(silent=True) or {}
     number = str(data.get("number", "")).strip()
     note = str(data.get("note", "")).strip()
@@ -3453,11 +3533,6 @@ def api_call():
         }), 403
     if pre["payload"].get("note") is not None:
         note = str(pre["payload"]["note"])[:60]
-
-    # 公网口上一律要求登录（局域网口按原样：本机/已授权设备可直接叫号）
-    err = check_access()
-    if err:
-        return err
 
     # 叫号最小间隔（默认 2 秒）：多个老师同时连点也只会过一个，
     # 避免喇叭连珠炮。0 表示不限制。
@@ -3548,6 +3623,7 @@ def api_call():
 # 文本消息 API（接收端电脑 TTS 读出文本）
 # ---------------------------------------------------------------------------
 @app.route("/api/message", methods=["POST"])
+@request_security.login_or_device_required
 def api_message():
     data = request.get_json(silent=True) or {}
     text = str(data.get("text", "")).strip()
@@ -3578,6 +3654,7 @@ def api_message():
 # 提示音上传 API
 # ---------------------------------------------------------------------------
 @app.route("/api/sound/upload", methods=["POST"])
+@login.login_required
 def api_sound_upload():
     err = check_access()
     if err:
@@ -3797,12 +3874,14 @@ def _creds_local_only():
 
 
 @app.route("/api/creds/status")
+@login.admin_required
 def api_creds_status():
     """凭据状态：有没有配、拉没拉到、还剩多久到期。"""
     return jsonify({"ok": True, "creds": creds.status()})
 
 
 @app.route("/api/creds/config", methods=["POST"])
+@login.admin_required
 def api_creds_config():
     """保存教室端凭据配置（激活码只写本机 config.json）。"""
     denied = _creds_local_only()
@@ -3836,6 +3915,7 @@ def api_creds_config():
 
 
 @app.route("/api/creds/refresh", methods=["POST"])
+@login.admin_required
 def api_creds_refresh():
     """立刻拉一次（调试用）。"""
     denied = _creds_local_only()
@@ -3942,6 +4022,7 @@ def _auto_watch():
 
 
 @app.route("/api/tunnel/login_auto", methods=["POST"])
+@login.admin_required
 def api_tunnel_login_auto():
     """用 GitHub 账号密码自动登录（凭据 DPAPI 加密存本机）。"""
     denied = _tunnel_local_only()
@@ -3970,6 +4051,7 @@ def api_tunnel_login_auto():
 
 
 @app.route("/api/tunnel/preview")
+@login.admin_required
 def api_tunnel_preview():
     """自动登录过程中，返回当前无头浏览器画面的 JPEG（给网页内嵌预览用）。"""
     denied = _tunnel_local_only()
@@ -4007,11 +4089,13 @@ def api_tunnel_preview():
 
 
 @app.route("/api/tunnel/auto_status")
+@login.admin_required
 def api_tunnel_auto_status():
     return jsonify({"ok": True, "auto": _auto_snapshot()})
 
 
 @app.route("/api/tunnel/credentials", methods=["POST"])
+@login.admin_required
 def api_tunnel_credentials():
     """只保存账号密码，不立刻登录；clear=true 则删除。"""
     denied = _tunnel_local_only()
@@ -4065,6 +4149,7 @@ def _ids_cache_clear():
 
 
 @app.route("/api/tunnel/probe_name", methods=["POST"])
+@login.admin_required
 def api_tunnel_probe_name():
     """检查自定义隧道名能不能用。"""
     denied = _tunnel_local_only()
@@ -4094,6 +4179,7 @@ def api_tunnel_probe_name():
 
 
 @app.route("/api/tunnel/create_name", methods=["POST"])
+@login.admin_required
 def api_tunnel_create_name():
     """按自定义名字创建（或复用）隧道，并立刻用它开公网访问。"""
     denied = _tunnel_local_only()
@@ -4135,6 +4221,7 @@ def api_tunnel_create_name():
 
 
 @app.route("/api/tunnel/create_batch", methods=["POST"])
+@login.admin_required
 def api_tunnel_create_batch():
     """批量按规则建隧道：前缀 + 起始号 … 结束号（一次把一个年级占好名字）。
 
@@ -4213,6 +4300,7 @@ def api_tunnel_create_batch():
 
 
 @app.route("/api/tunnel/delete_name", methods=["POST"])
+@login.admin_required
 def api_tunnel_delete_name():
     """删除本账号的隧道（危险操作：地址会变）。"""
     denied = _tunnel_local_only()
@@ -4233,6 +4321,7 @@ def api_tunnel_delete_name():
 
 
 @app.route("/api/tunnel/list_names")
+@login.admin_required
 def api_tunnel_list_names():
     """本账号已有的隧道列表。"""
     denied = _tunnel_local_only()
@@ -4248,6 +4337,7 @@ def api_tunnel_list_names():
 
 
 @app.route("/api/tunnel/enable", methods=["POST"])
+@login.admin_required
 def api_tunnel_enable():
     """③ 穿透策略：一个开关开关内网穿透。"""
     denied = _tunnel_local_only()
@@ -4271,6 +4361,7 @@ def api_tunnel_enable():
 
 
 @app.route("/api/tunnel/autostart", methods=["POST"])
+@login.admin_required
 def api_tunnel_autostart():
     denied = _tunnel_local_only()
     if denied:
@@ -4283,6 +4374,7 @@ def api_tunnel_autostart():
 
 
 @app.route("/api/tunnel/logout", methods=["POST"])
+@login.admin_required
 def api_tunnel_logout():
     """退出 GitHub 登录（可选同时清掉本机保存的账号密码）。"""
     denied = _tunnel_local_only()
@@ -4314,6 +4406,7 @@ def api_tunnel_logout():
 
 
 @app.route("/api/tunnel/autologin_mode", methods=["POST"])
+@login.admin_required
 def api_tunnel_autologin_mode():
     """自动登录时是否显示浏览器窗口。"""
     denied = _tunnel_local_only()
@@ -4328,6 +4421,7 @@ def api_tunnel_autologin_mode():
 
 
 @app.route("/api/tunnel/relogin", methods=["POST"])
+@login.admin_required
 def api_tunnel_relogin():
     """① 强制重新登录：先退掉旧登录态，再用保存的账号密码登一次。"""
     denied = _tunnel_local_only()
@@ -4435,11 +4529,13 @@ def _clean_tid(name):
 
 
 @app.route("/api/tunnel/job")
+@login.admin_required
 def api_tunnel_job():
     return jsonify({"ok": True, "job": _job_state()})
 
 
 @app.route("/api/tunnel/create_async", methods=["POST"])
+@login.admin_required
 def api_tunnel_create_async():
     denied = _tunnel_local_only()
     if denied:
@@ -4457,6 +4553,7 @@ def api_tunnel_create_async():
 
 
 @app.route("/api/tunnel/enable_async", methods=["POST"])
+@login.admin_required
 def api_tunnel_enable_async():
     denied = _tunnel_local_only()
     if denied:

@@ -650,16 +650,15 @@ def _peer_is_trusted_local():
     另外：**本机免登录关掉之后，本机位置不再享有任何特权**，包括限速豁免。
     否则 TCP 型中转（frpc 连 127.0.0.1、不注入 X-Forwarded-*）会把所有公网
     流量伪装成本机，导致整站限速被整体绕过。
+
+    Host 边界必须与自动登录共用同一份严格判定：仅有回环 remote_addr 不够，
+    DNS rebinding（evil.example -> 127.0.0.1）或反向代理伪造 X-Forwarded-Host
+    都不能获得本机限速豁免。login 在此延迟导入，不会形成模块级循环依赖。
     """
     if not _local_autologin_on():
         return False
     try:
-        for key in ("X-Forwarded-For", "X-Real-IP", "Forwarded"):
-            if request.headers.get(key):
-                return False
-        addr = (request.remote_addr or "").strip()
-        if not addr:
-            return False
-        return ipaddress.ip_address(addr).is_loopback
+        import login
+        return bool(login._is_local_direct())
     except Exception:
         return False

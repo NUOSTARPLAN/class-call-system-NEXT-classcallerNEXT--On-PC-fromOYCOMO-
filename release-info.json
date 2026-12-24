@@ -1,8 +1,8 @@
 {
-  "version": "3.0.04",
+  "version": "3.0.05",
   "channel": "stable",
-  "notes": "- 【正式版】3.0.04（接替 3.0.03：更新/OTA 稳定性修复）\n- 更新通道：按等级向下兼容选可见最高版本；缺通道回退 GitHub API；多镜像收敛从首个有效响应起算\n- 版本比较：修正预发布标识，同核心正式版高于预发布版，beta.10 高于 beta.2\n- OTA：代理失败保留 GitHub 直连兜底；运行环境元数据正确透传并校验 SHA-256；版本目录名白名单拒绝路径穿越\n- 软件更新页：手动上传失败后恢复按钮和 busy 状态，可直接重试\n- 新增 10 项更新/OTA 回归测试，全套 unittest 344 项通过，13 个插件可信校验通过\n- 兼容：更新仓库和 Release 地址不变，继续读取 releases/latest/download/channels.json；v3.0.03 可自动检测升级\n",
-  "zip_asset": "classcaller-3.0.04.zip",
+  "notes": "- 【正式版】3.0.05（接替 3.0.04：主题性能与安全加固）\n- 界面性能：移除 7 套主题全部 backdrop-filter 实时模糊（暗色主题与设置弹窗卡顿根因），压力测试恢复 60fps\n- 备份恢复：改为整体切换并在任一步失败时回滚，保留 pending 标记以便重试，不再半覆盖\n- 插件热重载：改为双缓冲，新代码注册失败时保留旧 hooks / jobs 与路由继续服务\n- 主题管理：导入/删除遇 Windows 文件锁时原子回滚，不留半残主题\n- 文件 API：按真实路径校验，阻止 junction / 短名 / 悬链 / 硬链接绕过并读取 data\n- 更新与接口安全：更新器恢复 TLS 证书校验与环境包 SHA-256 校验；更新管理接口限管理员；本机免登收紧 Host 边界，防 DNS rebinding 与 CSRF；WebSocket 握手校验同源；未授权敏感接口进一步收紧\n- 权限边界：设置、重启、更新写入/安装、隧道与凭据等仍仅管理员；教师登录账号可正常使用叫号、消息、名单及增删/CSV；/api/call 叫号接口继续兼容本机直连或已配对设备令牌（X-Auth-Token）；教师保存称呼走 POST /api/profile/teacher（登录即可）\n- 登录与激活：凭据改为加随机盐慢哈希，激活失败限速；旧数据在首次成功验证后自动迁移\n- 兼容：更新仓库与 Release 地址不变，继续读取 releases/latest/download/channels.json；v3.0.03 及以上可自动检测升级\n",
+  "zip_asset": "classcaller-3.0.05.zip",
   "requires": [
     [
       "Flask",

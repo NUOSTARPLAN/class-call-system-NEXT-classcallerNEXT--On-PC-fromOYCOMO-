@@ -20,6 +20,8 @@
 import functools
 import json
 import os
+import socket
+import time
 
 from flask import Blueprint, g, jsonify, request
 
@@ -577,23 +579,176 @@ def api_admin_audit():
 # ---------------------------------------------------------------------------
 # 本机直连判定（第 3 步会用到；这里先用于 session 接口）
 # ---------------------------------------------------------------------------
-def _is_local_direct():
-    """是否为"未经代理的回环直连"。
+_LOCAL_LOOPBACK_HOSTNAMES = ("localhost", "127.0.0.1")
+# 默认跟随班级叫号器的三个监听端口（HTTP / HTTPS / 公网隧道专用口）
+_DEFAULT_LOCAL_PORTS = (8000, 9443, 9444)
+# 任何代理/转发头出现都按"经过代理"处理（即使值为空）；X-Forwarded-Host
+# 尤其不能被用来把远程隧道请求伪装成本机 Host。
+_PROXY_HEADER_NAMES = (
+    "Forwarded", "X-Forwarded-For", "X-Real-IP",
+    "X-Forwarded-Host", "X-Forwarded-Proto", "Via",
+)
+_HOST_CACHE = {"at": 0.0, "names": frozenset(), "ips": frozenset()}
 
-    与旧 is_local() 的区别：旧版只看 remote_addr 是否属于本机 IP，
-    一旦反代/穿透，remote_addr 变成 127.0.0.1 就会把公网请求误判成本机。
-    这里额外要求"没有代理头"，代理转发必然带 X-Forwarded-For。
+
+def _machine_host_identities():
+    """本机主机名 / FQDN / 局域网 IP（不解析请求里的任意域名）。
+
+    这些名字用来判断 Host 是否本机合法名称；DNS rebinding 的攻击者域名
+    不会出现在这里（仅用明确的系统主机名与网卡地址，不做反向 DNS 查询）。
+    """
+    now = time.time()
+    cache = _HOST_CACHE
+    if cache["names"] and now - cache["at"] < 30:
+        return cache["names"], cache["ips"]
+    names, ips = set(), set()
+    try:
+        hostname = socket.gethostname() or ""
+        if hostname:
+            names.add(hostname.strip().lower())
+            for info in socket.getaddrinfo(hostname, None, socket.AF_INET):
+                ips.add(str(info[4][0]))
+        fqdn = socket.getfqdn() or ""
+        if fqdn:
+            names.add(fqdn.strip().lower())
+    except Exception:
+        pass
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.connect(("8.8.8.8", 80))
+            ips.add(str(s.getsockname()[0]))
+        finally:
+            s.close()
+    except Exception:
+        pass
+    # 与界面展示的局域网地址保持一致（Windows 下枚举所有真实网卡，排除虚拟网卡）
+    try:
+        import netif
+        for adapter in netif.usable_adapters():
+            for ip in adapter.get("ips", []) or []:
+                ips.add(str(ip))
+    except Exception:
+        pass
+    names = frozenset(n for n in names if n)
+    ips = frozenset(ips)
+    cache["at"], cache["names"], cache["ips"] = now, names, ips
+    return names, ips
+
+
+def _local_direct_config():
+    """读 data/config.json 中与 Host 边界有关的项；失败返回空字典。"""
+    try:
+        with open(_CONFIG_PATH, "r", encoding="utf-8") as f:
+            cfg = json.load(f)
+        return cfg if isinstance(cfg, dict) else {}
+    except Exception:
+        return {}
+
+
+def _local_host_header_allowed():
+    """Host 必须是回环主机名或本机已配置/绑定的合法名称，且端口一致。"""
+    raw = request.headers.get("Host")
+    if not isinstance(raw, str) or not raw or len(raw) > 128:
+        return False
+    # 主机头只允许 ASCII 可见字符，拒绝空白、逗号、@、路径等夹带
+    if any(ord(ch) < 0x21 or ord(ch) > 0x7e for ch in raw):
+        return False
+    host = raw.lower()
+    bracketed = host.startswith("[")
+    port_s = ""
+    if bracketed:
+        end = host.find("]")
+        if end < 0:
+            return False
+        name = host[1:end]
+        rest = host[end + 1:]
+        if rest:
+            if not rest.startswith(":"):
+                return False
+            port_s = rest[1:]
+            if not port_s:
+                return False
+    else:
+        if host.count(":") > 1:
+            return False
+        if ":" in host:
+            name, port_s = host.rsplit(":", 1)
+            if not port_s:
+                return False
+        else:
+            name = host
+    if not name or any(ch in name for ch in "[]"):
+        return False
+    port = None
+    if port_s:
+        if len(port_s) > 5 or not port_s.isascii() or not port_s.isdigit():
+            return False
+        port = int(port_s)
+        if not (1 <= port <= 65535):
+            return False
+
+    machine_names, machine_ips = _machine_host_identities()
+    cfg = _local_direct_config()
+    if bracketed:
+        if name != "::1":
+            return False
+    else:
+        allowed_names = set(_LOCAL_LOOPBACK_HOSTNAMES)
+        allowed_names.update(machine_names)
+        allowed_names.update(machine_ips)
+        for machine_name in list(machine_names):
+            if machine_name and "." not in machine_name:
+                allowed_names.add(machine_name + ".local")
+        raw_mdns = str(cfg.get("mdns_hostname", "") or "").strip().lower()
+        mdns = "".join(ch for ch in raw_mdns
+                       if ch in "abcdefghijklmnopqrstuvwxyz0123456789-")
+        if mdns:
+            allowed_names.add(mdns)
+            allowed_names.add(mdns + ".local")
+        if name not in allowed_names:
+            return False
+
+    allowed_ports = set(_DEFAULT_LOCAL_PORTS)
+    for key in ("port", "secure_port", "public_port"):
+        try:
+            p = int(cfg.get(key, 0) or 0)
+            if 1 <= p <= 65535:
+                allowed_ports.add(p)
+        except Exception:
+            pass
+    server_port = str(request.environ.get("SERVER_PORT", "") or "").strip()
+    if server_port.isascii() and server_port.isdigit():
+        sp = int(server_port)
+        if 1 <= sp <= 65535:
+            allowed_ports.add(sp)
+    if port is None:
+        # 没写端口即协议默认口；服务器实际监听非默认口时必须显式带端口
+        if server_port.isascii() and server_port.isdigit() and int(server_port) not in (80, 443):
+            return False
+    elif port not in allowed_ports:
+        return False
+    return True
+
+
+def _is_local_direct():
+    """是否为"未经代理的回环直连"（本机免登录的唯一入口条件之一）。
+
+    除了 remote_addr 必须是 127.0.0.1 / ::1 且没有任何代理头，
+    现在还要求 Host 只能是回环主机名或本机已配置/绑定的合法 Host
+    （带正确端口）。这样浏览器被 DNS rebinding 指到 127.0.0.1 时，
+    携带的 evil.example Host 不会拿到自动管理员会话。
+    公网专用端口一律不算本机。
     """
     try:
         addr = request.remote_addr or ""
         if addr not in ("127.0.0.1", "::1"):
             return False
-        if request.headers.get("X-Forwarded-For"):
+        for key in _PROXY_HEADER_NAMES:
+            if key in request.headers:
+                return False
+        if security.is_public_request():
             return False
-        if request.headers.get("X-Real-IP"):
-            return False
-        if request.headers.get("Forwarded"):
-            return False
-        return True
+        return _local_host_header_allowed()
     except Exception:
         return False

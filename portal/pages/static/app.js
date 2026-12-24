@@ -173,6 +173,9 @@ async function loadAuthMe() {
   } catch (e) { /* 忽略 */ }
   const admin = !!(state.user && state.user.is_admin);
   $("btn-admin").classList.toggle("hidden", !admin);
+  // 系统设置接口仅管理员可用；普通教师不展示入口，避免整页设置保存 403。
+  const settingsBtn = $("btn-settings");
+  if (settingsBtn) settingsBtn.classList.toggle("hidden", !admin);
   const u = $("teacher-name");
   if (u && state.user && !u.value) {
     u.value = state.user.display_name || state.user.username || "";
@@ -675,7 +678,7 @@ function bindEvents() {
   // 老师名称（存 cookie，不受密码保护）
   async function saveTeacherToServer(name) {
     try {
-      await authedApi("/api/settings", { method: "POST", body: JSON.stringify({ teacher: name }) });
+      await authedApi("/api/profile/teacher", { method: "POST", body: JSON.stringify({ teacher: name }) });
     } catch (e) { /* 忽略：至少 cookie 已经存了 */ }
   }
   on("btn-save-teacher", "click", () => {

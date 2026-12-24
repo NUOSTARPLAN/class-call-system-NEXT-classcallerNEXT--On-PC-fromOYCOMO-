@@ -997,6 +997,11 @@ def api_remote_start():
 
 @remote_bp.route("/api/remote/stop", methods=["POST"])
 def api_remote_stop():
+    # 与 start/status/screen 保持同一鉴权模型：本机、已登录会话或有效设备令牌。
+    # 原实现无任何校验，局域网匿名请求也能终止教师正在使用的远程控制。
+    err = check_access()
+    if err:
+        return err
     global _remote_active
     with _LOCK:
         _remote_active = False

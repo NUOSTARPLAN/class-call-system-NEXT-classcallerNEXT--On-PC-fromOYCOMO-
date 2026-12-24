@@ -587,10 +587,37 @@ def import_package(raw, overwrite=False, allow_js=True):
                 except Exception:
                     pass
 
+            # 暂存目录已写完整；先在落地前验证它能被当作主题读取。
+            if _read_plugin(tmp, pid) is None:
+                raise ValueError("主题文件不完整，请检查清单中声明的 CSS")
+            # 不用“先删旧目录再放新目录”：Windows 上旧目录里任何文件被占用都会
+            # 让删除半途而废、甚至丢掉旧主题。改为同盘原子换名 + 失败回滚。
+            backup = ""
             if os.path.isdir(target_dir):
-                shutil.rmtree(target_dir, ignore_errors=True)
-            os.replace(tmp, target_dir)
+                backup = tempfile.mkdtemp(prefix=".import-old-", dir=user_root)
+                os.rmdir(backup)
+                try:
+                    os.rename(target_dir, backup)
+                except OSError as exc:
+                    backup = ""
+                    raise ValueError("旧主题文件正在被占用，覆盖失败，原主题保持不变：%s" % exc)
+            try:
+                os.rename(tmp, target_dir)
+            except OSError as exc:
+                if backup:
+                    try:
+                        os.rename(backup, target_dir)
+                        backup = ""
+                    except OSError:
+                        pass
+                raise ValueError("主题安装失败，原主题保持不变：%s" % exc)
             tmp = ""
+            if backup:
+                # 新版已就位；旧版目录换出后若清理失败只留隐藏目录，不影响新主题。
+                try:
+                    shutil.rmtree(backup)
+                except OSError:
+                    pass
         finally:
             if tmp and os.path.isdir(tmp):
                 shutil.rmtree(tmp, ignore_errors=True)
@@ -613,9 +640,29 @@ def delete_package(pid):
     root = os.path.realpath(_user_root())
     if not folder.startswith(root + os.sep):
         raise ValueError("只能删除 data/plugins 下的主题")
-    shutil.rmtree(folder, ignore_errors=True)
-    if active_id() == pid:
-        set_active("")
+    # 先整体换名移出插件目录（原子操作）；文件被占用时操作直接失败且原主题完好，
+    # 绝不使用 rmtree(ignore_errors=True) 一边删除一边误报成功。
+    tomb = tempfile.mkdtemp(prefix=".delete-", dir=root)
+    os.rmdir(tomb)
+    try:
+        os.rename(folder, tomb)
+    except OSError as exc:
+        raise ValueError("主题文件正在被占用，删除失败，原主题保持不变：%s" % exc)
+    try:
+        if active_id() == pid:
+            set_active("")
+    except Exception:
+        # 配置写入失败：把已移出的主题原样放回，避免 enabled 状态指向不存在的文件。
+        try:
+            os.rename(tomb, folder)
+        except OSError:
+            pass
+        raise
+    try:
+        shutil.rmtree(tomb)
+    except OSError:
+        # 主题已不可见且 active 已清；锁释放后残留隐藏目录可安全忽略。
+        pass
     list_plugins(refresh=True)
     return pid
 
