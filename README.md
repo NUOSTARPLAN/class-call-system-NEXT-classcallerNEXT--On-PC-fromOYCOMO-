@@ -16,8 +16,8 @@
   装完桌面和开始菜单都有快捷方式，之后可在「控制面板 → 卸载程序」里卸载（卸载时可选保留 `data` 数据）。
 - **校验安装包**：以 Release 附件里的 `0-SHA256.txt` 为准
   （PowerShell：`Get-FileHash .\ClassCaller-Como-Setup-v3.0.05.exe -Algorithm SHA256`，结果应与它一致）。
-- 【正式版】3.0.05（接替 3.0.04：主题性能与安全加固）
-  - 界面性能：移除 7 套主题全部 backdrop-filter 实时模糊（暗色主题与设置弹窗卡顿根因），压力测试恢复 60fps
+- 【正式版】3.0.05（修订发布：安全与可靠性加固，恢复原主题）
+  - 界面主题：恢复 7 套内置主题原有 backdrop-filter 毛玻璃效果；无模糊试验版仅留存本地备份，不随发布包提供（部分低配设备仍可能感到模糊特效的性能开销）
   - 备份恢复：改为整体切换并在任一步失败时回滚，保留 pending 标记以便重试，不再半覆盖
   - 插件热重载：改为双缓冲，新代码注册失败时保留旧 hooks / jobs 与路由继续服务
   - 主题管理：导入/删除遇 Windows 文件锁时原子回滚，不留半残主题
@@ -25,9 +25,9 @@
   - 更新与接口安全：更新器恢复 TLS 证书校验与环境包 SHA-256 校验；更新管理接口限管理员；本机免登收紧 Host 边界，防 DNS rebinding 与 CSRF；WebSocket 握手校验同源；未授权敏感接口进一步收紧
   - 权限边界：设置、重启、更新写入/安装、隧道与凭据等仍仅管理员；教师登录账号可正常使用叫号、消息、名单及增删/CSV；/api/call 叫号接口继续兼容本机直连或已配对设备令牌（X-Auth-Token）；教师保存称呼走 POST /api/profile/teacher（登录即可）
   - 登录与激活：凭据改为加随机盐慢哈希，激活失败限速；旧数据在首次成功验证后自动迁移
-  - 兼容：更新仓库与 Release 地址不变，继续读取 releases/latest/download/channels.json；v3.0.03 及以上可自动检测升级
+  - 兼容：更新仓库与 Release 地址不变，继续读取 releases/latest/download/channels.json；v3.0.03 / v3.0.04 可自动检测升级；早期构建的 v3.0.05 用户需手动下载本修订包覆盖安装或导入 OTA（同版本号不会自动更新）
   - 详细说明见 [`docs/v3.0.05-安全与性能加固说明.md`](docs/v3.0.05-安全与性能加固说明.md)。
-  **Compat:** v3.0.03+ auto-updates; v3.0.01/v3.0.02 need manual installer/OTA once; UI refactor and 7 themes retained.
+  **Compat:** v3.0.03/v3.0.04 auto-update to this revision; earlier v3.0.05 builds need a manual same-version reinstall/OTA; v3.0.01/v3.0.02 need manual installer/OTA once; UI refactor and 7 original themes retained.
 - **教师图文手册**：仓库内 [`docs/使用说明-教师版.pdf`](docs/使用说明-教师版.pdf)
   （19 页 A4）/ [`docs/教师使用手册.html`](docs/教师使用手册.html)，程序内也有 `/help` 页面。
 

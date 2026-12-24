@@ -329,6 +329,8 @@ html[data-theme="cinnabar"] .banner.flash { animation: cn-flash .9s ease; }
    C6 弹窗 / 登录卡 / 提示条 / 媒体框：纸面圆角、暖影与模糊
    -------------------------------------------------------------------------- */
 html[data-theme="cinnabar"] .modal-mask {
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
 }
 html[data-theme="cinnabar"] .modal {
   border-radius: 16px;

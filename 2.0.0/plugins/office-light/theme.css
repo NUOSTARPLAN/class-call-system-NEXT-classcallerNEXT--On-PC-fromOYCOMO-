@@ -131,6 +131,8 @@ html[data-theme="office-light"] body.entry-page {
 /* C2 顶栏：白底细线、轻阴影，再加一层毛玻璃；品牌字与图标 ----------------- */
 html[data-theme="office-light"] .topbar {
   border-bottom: 1px solid var(--topbar-border);
+  -webkit-backdrop-filter: saturate(1.4) blur(10px);
+  backdrop-filter: saturate(1.4) blur(10px);
 }
 html[data-theme="office-light"] .brand { letter-spacing: .2px; }
 html[data-theme="office-light"] .topbar .brand .appname {
@@ -188,6 +190,8 @@ html[data-theme="office-light"] .page-wrap h2 {
 }
 html[data-theme="office-light"] .badge { font-weight: 600; }
 html[data-theme="office-light"] .modal-mask {
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
 }
 html[data-theme="office-light"] .modal {
   border-radius: 14px;

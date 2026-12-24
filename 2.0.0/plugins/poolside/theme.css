@@ -131,6 +131,8 @@ html[data-theme="poolside"] body.login-body .login-wrap { background: transparen
 /* ---------- chrome-topbar：毛玻璃顶栏 + 品牌发光 ---------- */
 html[data-theme="poolside"] .topbar {
   border-bottom: 1px solid var(--topbar-border);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
 }
 html[data-theme="poolside"] .brand {
   font-weight: 800;
@@ -150,8 +152,12 @@ html[data-theme="poolside"] .topbar .brand .brand-icon {
 /* ---------- chrome-glass：面板 / 弹窗 / 登录卡的毛玻璃与阴影 ---------- */
 html[data-theme="poolside"] .panel {
   border: 1px solid var(--border);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
 }
 html[data-theme="poolside"] .modal-mask {
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
 }
 html[data-theme="poolside"] .modal {
   border-radius: 18px;
@@ -161,6 +167,8 @@ html[data-theme="poolside"] .login-card {
   border: 1px solid var(--border);
   border-radius: 20px;
   box-shadow: 0 30px 70px rgba(0, 0, 0, .55);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
 }
 
 /* ---------- chrome-primary-grad：主按钮 / 登录按钮的青色渐变与光晕 ---------- */
@@ -185,6 +193,8 @@ html[data-theme="poolside"] .banner {
   border-left: 4px solid var(--primary);
   color: var(--primary-soft-text);
   border-radius: var(--r-lg);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 html[data-theme="poolside"] .banner.flash { animation: ps-flash .9s ease; }
 @keyframes ps-flash {
