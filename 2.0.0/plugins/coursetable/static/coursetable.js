@@ -29,7 +29,7 @@
   }
 
   var toastEl = null;
-  function toast(text) {
+  function toast(text, duration) {
     if (!toastEl) {
       toastEl = document.createElement("div");
       toastEl.className = "ccp-ct-toast";
@@ -40,7 +40,7 @@
     clearTimeout(toast._timer);
     toast._timer = setTimeout(function () {
       toastEl.classList.remove("show");
-    }, 2600);
+    }, duration || 2600);
   }
 
   function cell(text, className) {
@@ -121,6 +121,7 @@
   if (openBtn) {
     openBtn.addEventListener("click", function () {
       openBtn.disabled = true;
+      toast("正在打开悬浮窗…", 15000);
       fetch(WINDOW_URL, {
         method: "POST",
         credentials: "same-origin",
@@ -129,9 +130,9 @@
       }).then(function (resp) {
         return resp.json();
       }).then(function (data) {
-        toast((data && data.message) || (data && data.ok ? "已打开悬浮窗" : "打开悬浮窗失败"));
+        toast((data && data.message) || (data && data.ok ? "已打开悬浮窗" : "打开悬浮窗失败"), 8000);
       }).catch(function (err) {
-        toast("打开悬浮窗失败：" + err);
+        toast("打开悬浮窗失败：" + err, 8000);
       }).then(function () {
         openBtn.disabled = false;
       });

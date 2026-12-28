@@ -30,6 +30,8 @@ import json
 import os
 import subprocess
 import sys
+import threading
+import time
 
 from flask import Blueprint, jsonify, request
 
@@ -88,6 +90,11 @@ core = load_core()
 
 #: 已拉起的窗口进程（单例：连点两次「打开悬浮窗」不会再开第二个）
 WINDOW_PROC = {"proc": None}
+#: 串行化"启动+等待就绪"，避免连点并发拉起两个子进程
+_WINDOW_LAUNCH_LOCK = threading.RLock()
+WINDOW_STATUS_NAME = "window-status.json"
+WINDOW_LOG_NAME = "window.log"
+DEFAULT_WINDOW_READY_TIMEOUT = 12.0
 
 #: 悬浮窗只能在跑本程序的那台机器上开
 _LOCAL_HOSTS = ("127.0.0.1", "::1", "localhost", "")
@@ -118,20 +125,45 @@ def widget_snapshot(ctx):
 # ---------------------------------------------------------------------------
 # 独立窗口（子进程）
 # ---------------------------------------------------------------------------
+def _window_ready_timeout():
+    raw = os.environ.get("CCS_WINDOW_READY_TIMEOUT", "")
+    try:
+        val = float(raw)
+    except (TypeError, ValueError):
+        return DEFAULT_WINDOW_READY_TIMEOUT
+    return val if 0.1 <= val <= 120 else DEFAULT_WINDOW_READY_TIMEOUT
+
+
+def _window_data_dir(ctx=None):
+    """插件私有数据目录：放 settings/prefs/窗口状态与日志。"""
+    if ctx is not None:
+        try:
+            d = ctx.data_dir
+            if d:
+                return d
+        except Exception:
+            pass
+    return os.path.join(core.DATA_DIR, "plugin_data", "coursetable")
+
+
+def _window_status_path(ctx=None):
+    return os.path.join(_window_data_dir(ctx), WINDOW_STATUS_NAME)
+
+
 def window_command(ctx=None):
-    """拼出拉起悬浮窗的命令行：优先 pythonw（不弹黑框）。"""
+    """拼出拉起悬浮窗的命令行：优先 pythonw（不弹黑框）。
+
+    除课程表/偏好外还传窗口状态文件（父进程据此确认"真的画出来了"）
+    和主程序数据目录里的 config.json（让浮窗跟随主题配色）。
+    注意不要把插件私有目录当作 --data-dir：那会让浮窗找不到主程序配置。
+    """
     exe = sys.executable
     if os.path.basename(exe).lower() == "python.exe":
         cand = os.path.join(os.path.dirname(exe), "pythonw.exe")
         if os.path.isfile(cand):
             exe = cand
-    data_dir = ""
-    if ctx is not None:
-        try:
-            data_dir = ctx.data_dir
-        except Exception:
-            data_dir = ""
-    data_dir = data_dir or core.DATA_DIR
+    data_dir = _window_data_dir(ctx)
+    app_data_dir = os.path.dirname(os.path.dirname(data_dir))
     profile = ""
     if ctx is not None:
         try:
@@ -147,37 +179,212 @@ def window_command(ctx=None):
         "--schedule", schedule_path,
         "--settings", os.path.join(data_dir, "settings.json"),
         "--prefs", os.path.join(data_dir, "window.json"),
+        "--status", os.path.join(data_dir, WINDOW_STATUS_NAME),
+        "--config", os.path.join(app_data_dir, "config.json"),
     ]
 
 
-def launch_window(ctx=None):
-    """用子进程打开桌面悬浮窗。返回 (是否新开, 给用户看的说明)。
-
-    注意：只负责"拉起来"，不等待、不读输出——Flask 的请求线程一秒都不该被
-    tkinter 的 mainloop 占住。窗口自己退出时由 gc 回收 Popen 对象。
-    """
-    proc = WINDOW_PROC.get("proc")
-    if proc is not None and proc.poll() is None:
-        return False, "悬浮窗已经在运行了"
-    cmd = window_command(ctx)
+def _read_window_status(path):
     try:
-        WINDOW_PROC["proc"] = subprocess.Popen(
-            cmd, cwd=PLUGIN_DIR, close_fds=True,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
-    except Exception as exc:
-        WINDOW_PROC["proc"] = None
-        return False, "打开悬浮窗失败：%s" % exc
-    return True, "已打开悬浮窗（如果没看到，检查是不是被最小化到别的桌面）"
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def _log_tail(path, limit=200):
+    """取悬浮窗日志最后一行，作为启动失败时的补充说明。"""
+    try:
+        with open(path, "rb") as f:
+            try:
+                f.seek(-4096, os.SEEK_END)
+            except OSError:
+                f.seek(0)
+            text = f.read().decode("utf-8", "replace")
+    except Exception:
+        return ""
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    if not lines:
+        return ""
+    return lines[-1][:limit]
+
+
+def _open_window_log(path):
+    """以追加方式打开日志；超过 256KB 先轮转成 window.log.old。"""
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if os.path.getsize(path) > 256 * 1024:
+            try:
+                os.replace(path, path + ".old")
+            except OSError:
+                pass
+    except OSError:
+        pass
+    return open(path, "ab", buffering=0)
+
+
+def _format_window_status(status, proc):
+    """把子进程写的状态文件翻译成 (started, message)；不匹配返回 None。"""
+    if not isinstance(status, dict):
+        return None
+    state = status.get("state")
+    if state == "ready":
+        pid = status.get("pid")
+        if pid is not None and pid != proc.pid:
+            return None
+        return True, str(status.get("message") or "已打开悬浮窗")
+    if state == "already_running":
+        try:
+            proc.wait(timeout=1.0)
+        except Exception:
+            pass
+        return False, str(status.get("message") or "悬浮窗已经在运行了")
+    if state == "error":
+        try:
+            proc.wait(timeout=1.0)
+        except Exception:
+            pass
+        return False, "打开悬浮窗失败：%s" % str(status.get("message") or "未知错误")
+    return None
+
+
+def launch_window(ctx=None, timeout=None):
+    """用子进程打开桌面悬浮窗，并等它确认窗口已创建。返回 (是否成功, 给用户看的说明)。
+
+    Flask 线程不跑 tkinter 的 mainloop，但会短暂等待子进程写回状态文件：
+    - ready：窗口真的创建并完成首帧绘制后才算成功；
+    - error：缺 Tk、脚本异常等把中文原因带回页面；
+    - 子进程没写状态就退出：报退出码 + 日志最后一行，不再假装"已打开"。
+    """
+    wait = _window_ready_timeout() if timeout is None else max(0.0, float(timeout))
+    with _WINDOW_LAUNCH_LOCK:
+        proc = WINDOW_PROC.get("proc")
+        if proc is not None and proc.poll() is None:
+            return False, "悬浮窗已经在运行了"
+        cmd = window_command(ctx)
+        try:
+            status_path = cmd[cmd.index("--status") + 1]
+        except ValueError:
+            status_path = _window_status_path(ctx)
+        log_path = os.path.join(os.path.dirname(status_path), WINDOW_LOG_NAME)
+        try:
+            os.remove(status_path)
+        except OSError:
+            pass
+        logf = None
+        try:
+            logf = _open_window_log(log_path)
+            logf.write(("\n--- %s launch: %s ---\n" % (
+                time.strftime("%Y-%m-%d %H:%M:%S"),
+                " ".join(cmd))).encode("utf-8", "replace"))
+            popen_kwargs = dict(
+                cwd=PLUGIN_DIR, close_fds=True, stdin=subprocess.DEVNULL,
+                stdout=logf, stderr=subprocess.STDOUT,
+            )
+            creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            if creationflags:
+                popen_kwargs["creationflags"] = creationflags
+            proc = subprocess.Popen(cmd, **popen_kwargs)
+            WINDOW_PROC["proc"] = proc
+        except Exception as exc:
+            WINDOW_PROC["proc"] = None
+            return False, "打开悬浮窗失败：%s" % exc
+        finally:
+            if logf is not None:
+                try:
+                    logf.close()
+                except Exception:
+                    pass
+        deadline = time.monotonic() + wait
+        while True:
+            result = _format_window_status(_read_window_status(status_path), proc)
+            if result is not None:
+                return result
+            rc = proc.poll()
+            if rc is not None:
+                # 子进程可能刚写完状态就退出，最后再读一次
+                result = _format_window_status(_read_window_status(status_path), proc)
+                if result is not None:
+                    return result
+                detail = _log_tail(log_path)
+                message = "打开悬浮窗失败：悬浮窗进程已退出（退出码 %s）" % rc
+                if detail:
+                    message += "；" + detail
+                return False, message
+            if time.monotonic() >= deadline:
+                return True, "悬浮窗已启动，但还没有收到就绪确认；请稍候查看桌面"
+            time.sleep(0.05)
+
+
+#: 悬浮窗只能在跑本程序的那台机器上开（本机浏览器直连，不走代理/公网隧道）
+_PROXY_HEADER_NAMES = (
+    "Forwarded", "X-Forwarded-For", "X-Real-IP", "X-Forwarded-Host",
+    "X-Forwarded-Proto", "Via",
+)
+
+
+def _login_boundary_module():
+    """取真正的 login 模块（本机 Host 白名单/代理头判定）。
+
+    正常运行时直接 import login；测试或嵌入环境里 sys.modules["login"] 可能是
+    只有 current_user 的替身，这时按路径加载同目录的真 login.py 作边界判定，
+    绝不能用替身绕过 Host 校验。
+    """
+    try:
+        import login as mod
+        if hasattr(mod, "_local_host_header_allowed"):
+            return mod
+    except Exception:
+        pass
+    app_dir = os.path.dirname(os.path.dirname(PLUGIN_DIR))
+    path = os.path.join(app_dir, "login.py")
+    name = "_coursetable_login_boundary"
+    mod = sys.modules.get(name)
+    if mod is not None:
+        return mod
+    try:
+        spec = importlib.util.spec_from_file_location(name, path)
+        if spec is None or spec.loader is None:
+            return None
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[name] = mod
+        spec.loader.exec_module(mod)
+        return mod
+    except Exception:
+        sys.modules.pop(name, None)
+        return None
 
 
 def _is_local():
-    """窗口是"桌面窗口"，只有本机能开；从别的电脑点按钮会得到一句中文提示。"""
+    """窗口是"桌面窗口"，只有本机能开；从别的电脑或经公网隧道打开会被拒绝。
+
+    复用登录模块的本机判定：回环/本机网卡地址 + Host 白名单 + 无代理头 +
+    非公网隧道端口。导入失败时保守拒绝（fail-closed）。
+    """
     try:
         addr = str(request.remote_addr or "")
+        if not addr:
+            return False
+        for name in _PROXY_HEADER_NAMES:
+            if name in request.headers:
+                return False
+        _login = _login_boundary_module()
+        if _login is None or not _login._local_host_header_allowed():
+            return False
+        try:
+            import security as _security
+            public_check = getattr(_security, "is_public_request", None)
+            if callable(public_check) and public_check():
+                return False
+        except Exception:
+            pass
+        if addr in ("127.0.0.1", "::1", "::ffff:127.0.0.1") or addr.startswith("127."):
+            return True
+        _names, ips = _login._machine_host_identities()
+        return addr in (ips or ())
     except Exception:
         return False
-    return addr in _LOCAL_HOSTS or addr.startswith("127.")
 
 
 # ---------------------------------------------------------------------------

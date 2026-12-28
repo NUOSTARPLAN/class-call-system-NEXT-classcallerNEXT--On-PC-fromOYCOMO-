@@ -175,7 +175,7 @@ class DiscoveryTest(Base):
         self.assertEqual(manifest["id"], "coursetable")
         self.assertEqual(manifest["name"], "课程表悬浮窗")
         self.assertEqual(manifest["type"], "feature")
-        self.assertEqual(manifest["version"], "1.2.0")
+        self.assertEqual(manifest["version"], "1.3.0")
         self.assertEqual(manifest["api"], 1)
         self.assertEqual(manifest["entry"], "main.py")
         self.assertEqual(manifest["license"], "MIT")

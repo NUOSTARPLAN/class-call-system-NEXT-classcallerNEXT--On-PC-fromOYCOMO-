@@ -8,6 +8,8 @@ build/out_test/
 build/tools/
 build/zip/
 build/installer_build/
+# 课程表悬浮窗随 OTA 下发的 Tk 运行时（构建时由 prepare_tk_runtime.py 生成，二进制产物不入库）
+2.0.0/coursetable_tk/
 __pycache__/
 *.pyc
 *.zip

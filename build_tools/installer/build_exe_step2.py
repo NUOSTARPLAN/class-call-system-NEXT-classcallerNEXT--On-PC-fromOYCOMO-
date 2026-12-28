@@ -161,6 +161,51 @@ def smoke():
     print("payload 启动自检通过")
 
 
+def ensure_tk_runtime():
+    """确认打包用的便携 Python 真正带 Tk，并生成随插件下发的 Tk 运行时。
+
+    课程表悬浮窗依赖 tkinter：
+      * 完整安装包：payload/python 自带 Tk；
+      * OTA 升级：只替换 2.0.0/，所以 2.0.0/ 下还要有一份自带 Tk（coursetable_tk/）。
+    """
+    import importlib.util
+    helper_path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                               "prepare_tk_runtime.py")
+    spec = importlib.util.spec_from_file_location("prepare_tk_runtime", helper_path)
+    tkrt = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tkrt)
+    target = os.path.join(PAY, "python")
+    ok, msg = tkrt.verify(target)
+    if ok:
+        print("  Tk 自检通过:", msg)
+    else:
+        print("  payload 运行时缺少可用 tkinter，尝试从 CCS_TK_SOURCE 补装…")
+        try:
+            source = tkrt.resolve_source(None)
+            tkrt.prepare(source, target)
+        except SystemExit as exc:
+            raise SystemExit(
+                "payload 运行时 Tk 不可用（%s）。请先运行 "
+                "python build_tools/installer/prepare_tk_runtime.py --source <带 Tk 的完整 Python 3.12 目录>，"
+                "或设置 CCS_TK_SOURCE 后重试。" % str(exc))
+        ok, msg = tkrt.verify(target)
+        if not ok:
+            raise SystemExit("payload 运行时 Tk 自检仍失败：%s" % msg)
+        print("  Tk 自检通过:", msg)
+    vendor = os.path.join(ROOT, "2.0.0", "coursetable_tk")
+    if not tkrt.vendor_ready(vendor):
+        print("  生成随插件下发的 Tk 运行时（OTA 用）…")
+        try:
+            source = tkrt.resolve_source(None)
+            tkrt.prepare_vendor(source, vendor)
+        except SystemExit as exc:
+            raise SystemExit("插件自带 Tk 运行时生成失败：%s" % str(exc))
+    if not tkrt.vendor_ready(vendor):
+        raise SystemExit("插件自带 Tk 运行时不完整：%s" % vendor)
+    print("  插件自带 Tk 运行时就绪:", vendor)
+
+
 if __name__ == "__main__":
+    ensure_tk_runtime()
     copy_app()
     smoke()

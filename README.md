@@ -1,4 +1,4 @@
-# 班级叫号器 · NEXT（v3.0.05）
+# 班级叫号器 · NEXT（v3.0.06）
 
 > **接替维护说明**：上游 [github-xiaoli/class-call-system](https://github.com/github-xiaoli/class-call-system)
 > 已于 2026-12-04 归档并停止维护（最后版本 v3.1.0）。本仓库接替它的后续维护：
@@ -9,25 +9,22 @@
 
 ## 下载与安装
 
-- **安装版（推荐）**：[Releases · v3.0.05](https://github.com/NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-/releases/tag/v3.0.05)
-  里下载 `ClassCaller-Como-Setup-v3.0.05.exe`（约 100 MB；这是 GitHub 附件上的英文文件名，
-  下载到手里显示的中文名是「班级叫号器.como_安装包_v3.0.05.exe」），双击运行。安装向导 5 步：
+- **安装版（推荐）**：[Releases · v3.0.06](https://github.com/NUOSTARPLAN/class-call-system-NEXT-classcallerNEXT--On-PC-fromOYCOMO-/releases/tag/v3.0.06)
+  里下载 `ClassCaller-Como-Setup-v3.0.06.exe`（约 100 MB；这是 GitHub 附件上的英文文件名，
+  下载到手里显示的中文名是「班级叫号器.como_安装包_v3.0.06.exe」），双击运行。安装向导 5 步：
   欢迎 → 许可协议（GNU GPL v3 中文全文）→ 安装位置（默认 `C:\Program Files\班级叫号器`）→ 安装 → 完成。
   装完桌面和开始菜单都有快捷方式，之后可在「控制面板 → 卸载程序」里卸载（卸载时可选保留 `data` 数据）。
 - **校验安装包**：以 Release 附件里的 `0-SHA256.txt` 为准
-  （PowerShell：`Get-FileHash .\ClassCaller-Como-Setup-v3.0.05.exe -Algorithm SHA256`，结果应与它一致）。
-- 【正式版】3.0.05（修订发布：安全与可靠性加固，恢复原主题）
-  - 界面主题：恢复 7 套内置主题原有 backdrop-filter 毛玻璃效果；无模糊试验版仅留存本地备份，不随发布包提供（部分低配设备仍可能感到模糊特效的性能开销）
-  - 备份恢复：改为整体切换并在任一步失败时回滚，保留 pending 标记以便重试，不再半覆盖
-  - 插件热重载：改为双缓冲，新代码注册失败时保留旧 hooks / jobs 与路由继续服务
-  - 主题管理：导入/删除遇 Windows 文件锁时原子回滚，不留半残主题
-  - 文件 API：按真实路径校验，阻止 junction / 短名 / 悬链 / 硬链接绕过并读取 data
-  - 更新与接口安全：更新器恢复 TLS 证书校验与环境包 SHA-256 校验；更新管理接口限管理员；本机免登收紧 Host 边界，防 DNS rebinding 与 CSRF；WebSocket 握手校验同源；未授权敏感接口进一步收紧
-  - 权限边界：设置、重启、更新写入/安装、隧道与凭据等仍仅管理员；教师登录账号可正常使用叫号、消息、名单及增删/CSV；/api/call 叫号接口继续兼容本机直连或已配对设备令牌（X-Auth-Token）；教师保存称呼走 POST /api/profile/teacher（登录即可）
-  - 登录与激活：凭据改为加随机盐慢哈希，激活失败限速；旧数据在首次成功验证后自动迁移
-  - 兼容：更新仓库与 Release 地址不变，继续读取 releases/latest/download/channels.json；v3.0.03 / v3.0.04 可自动检测升级；早期构建的 v3.0.05 用户需手动下载本修订包覆盖安装或导入 OTA（同版本号不会自动更新）
-  - 详细说明见 [`docs/v3.0.05-安全与性能加固说明.md`](docs/v3.0.05-安全与性能加固说明.md)。
-  **Compat:** v3.0.03/v3.0.04 auto-update to this revision; earlier v3.0.05 builds need a manual same-version reinstall/OTA; v3.0.01/v3.0.02 need manual installer/OTA once; UI refactor and 7 original themes retained.
+  （PowerShell：`Get-FileHash .\ClassCaller-Como-Setup-v3.0.06.exe -Algorithm SHA256`，结果应与它一致）。
+- 【正式版】3.0.06（接替 3.0.05：课程表桌面浮窗修复）
+  - 修复安装版点「打开悬浮窗」没反应：完整安装包自带 Tk 运行时（tkinter/Tcl/Tk）；源码目录另带 2.0.0/coursetable_tk/ 随 OTA 下发，v3.0.03/v3.0.04/v3.0.05 升级后也能打开浮窗
+  - 启动握手：等浮窗画出第一帧才提示成功；缺组件/初始化失败/进程提前退出会给出明确中文原因并写入 data/plugin_data/coursetable/window.log
+  - 置顶：首帧后及每次刷新时重申置顶；重复点击会唤醒已有浮窗并置于最前；单实例互斥 + 固定会合文件，主程序重启后也能找到旧窗口
+  - 开机自启保留完整参数（课程表/设置/偏好/状态/主题）；支持多显示器负坐标与工作区四角定位；浮窗跟随主程序主题
+  - 课程表插件升级到 1.3.0；新增 22 项浮窗回归测试，全套 458 项通过（跳过 2 项），13 个插件可信校验通过
+  - 兼容：更新仓库与 Release 地址不变，继续读取 releases/latest/download/channels.json；v3.0.03 及以上可自动检测升级；v3.0.01/v3.0.02 需手动安装包或手动 OTA 一次
+  - 详细说明见 [`docs/v3.0.06-课程表悬浮窗修复说明.md`](docs/v3.0.06-课程表悬浮窗修复说明.md)。
+  **Compat:** v3.0.03/v3.0.04/v3.0.05 auto-update to v3.0.06; v3.0.01/v3.0.02 need manual installer/OTA once; OTA includes vendored Tk runtime so the floating timetable window works after upgrade.
 - **教师图文手册**：仓库内 [`docs/使用说明-教师版.pdf`](docs/使用说明-教师版.pdf)
   （19 页 A4）/ [`docs/教师使用手册.html`](docs/教师使用手册.html)，程序内也有 `/help` 页面。
 
@@ -36,13 +33,13 @@
   —— 把「改程序解决不了的问题」全部写清楚了：安卓/鸿蒙不解析 `.local`、iPhone 白屏（自签证书 /
   第三方浏览器 / 完全信任设置）、校园 AP 屏蔽多播、DHCP 换 IP、防火墙按网络类型生效，等等。
 
-安装包自带 Python 3.13 运行环境，目标机不需要另外装 Python。安装包支持往同一目录重复安装
+安装包自带 Python 3.12 运行环境（含 Tk 图形组件），目标机不需要另外装 Python。安装包支持往同一目录重复安装
 （升级），`data/` 里的名单、叫号记录、配对密码会原样保留。
 
 ## 目录结构（OTA 友好）
 
 - `version.json`：当前版本号与启动信息；OTA 更新时替换新版本目录并更新 version。
-- `<版本号>/`：该版本的代码（不含程序数据）。当前版本：`2.0.0/`（版本号见 `version.json`：`3.0.05`）。
+- `<版本号>/`：该版本的代码（不含程序数据）。当前版本：`2.0.0/`（版本号见 `version.json`：`3.0.06`）。
 - `data/`：程序数据（配置、名条、密码、证书、上传文件等），**OTA 更新时保留不删除**。
 - `start.bat`：启动器，读取 `version.json` 选择版本目录启动。
 - `启动-隐藏窗口.vbs`：隐藏窗口启动（用于开机自启，不弹黑窗）。

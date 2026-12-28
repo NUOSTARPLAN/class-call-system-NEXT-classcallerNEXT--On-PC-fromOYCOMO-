@@ -18,6 +18,8 @@
     python window.py --demo         # 用内置示例课程表预览
     python window.py --settings X   # 指定插件设置 JSON（插件拉起时传）
     python window.py --prefs Y      # 指定窗口位置/透明度 JSON
+    python window.py --status S     # 启动后把就绪/失败状态写回 S（插件据此提示）
+    python window.py --config C     # 指定主程序 config.json（跟随主题配色）
     python window.py --data-dir D   # 换 data 目录（测试用）
 
 窗口交互（和独立版一致）：左键拖动、右键菜单（置顶/锁定/不透明度/紧凑模式/
@@ -26,8 +28,12 @@
 import argparse
 import datetime as dt
 import importlib.util
+import json
 import os
+import subprocess
 import sys
+import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -83,16 +89,211 @@ def _round_window(hwnd, width, height, radius=18):
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_NAME = "ClassCallerTimetable"
+_MUTEX_NAME = r"Local\ClassCallerTimetableWindow"
+_MUTEX_HANDLE = None
+_TK_READY = False
+_TK_DLL_HANDLES = []
 
 
-def autostart_command():
-    """开机自启命令：优先 pythonw（不弹黑窗）。"""
+def _ensure_tkinter():
+    """让 tkinter 可用：优先用运行环境自带的 Tk，缺失时用随 OTA 下发的 `coursetable_tk/`。
+
+    安装版升级（OTA）只替换 `2.0.0/` 源码，不会改 `payload/python`；v3.0.05 及
+    更早版本的运行时没有 tkinter，所以 v3.0.06 在 `2.0.0/coursetable_tk/` 自带一份 Tk 运行时。
+    """
+    global _TK_READY
+    if _TK_READY:
+        return
+    if os.environ.get("CCS_WINDOW_FORCE_VENDOR_TK") != "1":
+        try:
+            import tkinter  # noqa: F401
+            _TK_READY = True
+            return
+        except ImportError:
+            pass
+    vendor = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+        "coursetable_tk")
+    if os.path.isdir(vendor):
+        if sys.platform == "win32":
+            try:
+                _TK_DLL_HANDLES.append(os.add_dll_directory(vendor))
+            except Exception:
+                pass
+        tcl_root = os.path.join(vendor, "tcl")
+        os.environ["TCL_LIBRARY"] = os.path.join(tcl_root, "tcl8.6")
+        os.environ["TK_LIBRARY"] = os.path.join(tcl_root, "tk8.6")
+        if vendor not in sys.path:
+            sys.path.insert(0, vendor)
+    import tkinter  # noqa: F401
+    _TK_READY = True
+
+
+def _now_text():
+    return time.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def read_status_file(path):
+    """读父/子进程之间的状态文件；不存在或坏了返回 None。"""
+    if not path:
+        return None
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def _rendezvous_path():
+    """固定位置的"当前窗口在哪"文件：应用重启后旧窗口还在时，新进程靠它找到旧窗口。"""
+    base = os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()
+    return os.path.join(base, "ClassCaller", "coursetable-window.json")
+
+
+def write_status(path, state, message="", extra=None, mirror=True):
+    """原子写入启动状态（先写临时文件再 os.replace），父进程轮询这个文件。"""
+    if not path:
+        return False
+    payload = {"state": state, "pid": os.getpid(), "message": message,
+               "time": _now_text()}
+    if isinstance(extra, dict):
+        payload.update(extra)
+    def _atomic(target):
+        folder = os.path.dirname(os.path.abspath(target))
+        os.makedirs(folder, exist_ok=True)
+        tmp = "%s.%d.tmp" % (target, os.getpid())
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False)
+        os.replace(tmp, target)
+
+    ok = False
+    try:
+        _atomic(path)
+        ok = True
+    except Exception:
+        pass
+    if mirror:
+        try:
+            rv = _rendezvous_path()
+            if os.path.normcase(os.path.abspath(rv)) != os.path.normcase(os.path.abspath(path)):
+                _atomic(rv)
+        except Exception:
+            pass
+    return ok
+
+
+def _launch_arguments(argv=None):
+    """本次正常启动的参数（开机自启时原样复用）；去掉只用于排查的开关。"""
+    tokens = list(sys.argv[1:] if argv is None else argv)
+    return [t for t in tokens if t not in ("--check", "--demo")]
+
+
+def _wake_existing_window(status_path=None, wait=1.5):
+    """已有实例时，把它重新提到最前（Windows），并返回要写回的状态。"""
+    deadline = time.monotonic() + max(0.0, float(wait))
+    data = None
+    hwnd = 0
+
+    def _valid(data):
+        try:
+            h = int((data or {}).get("hwnd") or 0)
+        except Exception:
+            return 0
+        if not h or sys.platform != "win32":
+            return 0
+        try:
+            import ctypes
+            user32 = ctypes.windll.user32
+            if not user32.IsWindow(h):
+                return 0
+            buf = ctypes.create_unicode_buffer(128)
+            user32.GetWindowTextW(h, buf, 128)
+            return h if buf.value == "课程表" else 0
+        except Exception:
+            return 0
+
+    while True:
+        # 优先本次的状态文件；应用重启后旧状态已被清掉，就查固定的会合文件。
+        for cand_path in (status_path, _rendezvous_path()):
+            cand = read_status_file(cand_path)
+            hwnd = _valid(cand)
+            if hwnd:
+                data = cand
+                break
+        if hwnd:
+            break
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(0.05)
+    pid = (data or {}).get("pid")
+    message = "悬浮窗已经在运行了（若桌面上没看到，请稍候再点一次）"
+    if hwnd and sys.platform == "win32":
+        try:
+            import ctypes
+            user32 = ctypes.windll.user32
+            if user32.IsWindow(hwnd):
+                user32.ShowWindow(hwnd, 4)          # SW_SHOWNOACTIVATE
+                user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x53)  # TOPMOST, 不改位置大小
+                message = "悬浮窗已经在运行了，已为你置于最前"
+        except Exception:
+            pass
+    return {"state": "already_running", "pid": pid, "hwnd": hwnd,
+            "message": message, "time": _now_text()}
+
+
+def _acquire_single_instance(status_path=None):
+    """Windows 命名互斥体保证只有一个悬浮窗；已有实例时唤起它并返回 False。"""
+    global _MUTEX_HANDLE
+    if sys.platform != "win32":
+        return True
+    try:
+        import ctypes
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.CreateMutexW.restype = ctypes.c_void_p
+        k32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p]
+        k32.CloseHandle.argtypes = [ctypes.c_void_p]
+        handle = k32.CreateMutexW(None, False, _MUTEX_NAME)
+        if not handle:
+            return True
+        if ctypes.get_last_error() == 183:          # ERROR_ALREADY_EXISTS
+            try:
+                k32.CloseHandle(handle)
+            except Exception:
+                pass
+            wake = _wake_existing_window(status_path)
+            write_status(status_path, wake["state"], wake["message"],
+                         {"pid": wake.get("pid"), "hwnd": wake.get("hwnd", 0)}, mirror=False)
+            return False
+        _MUTEX_HANDLE = handle
+        return True
+    except Exception:
+        return True                              # 互斥体不可用时不阻止正常打开
+
+
+def _friendly_window_error(exc):
+    """把启动异常翻成用户能看懂的中文提示（尤其缺 Tk 运行时）。"""
+    text = str(exc) or exc.__class__.__name__
+    low = text.lower()
+    if isinstance(exc, ImportError) and ("tkinter" in low or "_tkinter" in low):
+        return ("当前运行环境缺少 Tk 图形组件（tkinter），无法打开悬浮窗。"
+                "请使用 v3.0.06 完整安装包安装或修复安装，不要只复制源码。")
+    if exc.__class__.__name__ == "TclError":
+        return ("Tk 图形组件初始化失败（%s）。"
+                "请使用 v3.0.06 完整安装包修复安装。" % text[:160])
+    return "打不开悬浮窗：%s" % text[:240]
+
+
+def autostart_command(args=None):
+    """开机自启命令：优先 pythonw（不弹黑窗），并带上本次启动的课程表/设置/状态参数。"""
     exe = sys.executable
     if os.path.basename(exe).lower() == "python.exe":
         cand = os.path.join(os.path.dirname(exe), "pythonw.exe")
         if os.path.isfile(cand):
             exe = cand
-    return '"%s" "%s"' % (exe, os.path.abspath(__file__))
+    if args is None:
+        args = _launch_arguments()
+    return subprocess.list2cmdline([exe, os.path.abspath(__file__)] + list(args))
 
 
 def is_autostart():
@@ -105,13 +306,13 @@ def is_autostart():
         return False
 
 
-def set_autostart(enabled):
+def set_autostart(enabled, args=None):
     try:
         import winreg
         with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, 0,
                                 winreg.KEY_SET_VALUE) as k:
             if enabled:
-                winreg.SetValueEx(k, RUN_NAME, 0, winreg.REG_SZ, autostart_command())
+                winreg.SetValueEx(k, RUN_NAME, 0, winreg.REG_SZ, autostart_command(args))
             else:
                 try:
                     winreg.DeleteValue(k, RUN_NAME)
@@ -120,6 +321,38 @@ def set_autostart(enabled):
         return True
     except Exception:
         return False
+
+
+def resolve_window_position(prefs, width, height, corner="右上角",
+                            work_area=None, virtual_screen=None):
+    """算出窗口左上角坐标（纯函数，便于测试）。
+
+    - 首次打开按 corner 放在主屏工作区；
+    - 记住的旧坐标只要求落在"所有显示器拼成的虚拟桌面"内，副屏负坐标也保留；
+    - 显示器被拔掉/分辨率变小时把窗口拉回可见范围。
+    """
+    wx, wy, ww, wh = work_area or (0, 0, 1920, 1040)
+    vx, vy, vw, vh = virtual_screen or (wx, wy, ww, wh)
+    x = prefs.get("x") if isinstance(prefs, dict) else None
+    y = prefs.get("y") if isinstance(prefs, dict) else None
+    if x is None or y is None:
+        if corner == "左上角":
+            x, y = wx + 40, wy + 60
+        elif corner == "左下角":
+            x, y = wx + 40, wy + wh - height - 80
+        elif corner == "右下角":
+            x, y = wx + ww - width - 40, wy + wh - height - 80
+        else:
+            x, y = wx + ww - width - 40, wy + 60
+    try:
+        x, y = int(x), int(y)
+    except Exception:
+        x, y = wx + ww - width - 40, wy + 60
+    max_x = vx + max(0, vw - width)
+    max_y = vy + max(0, vh - height)
+    x = max(vx, min(x, max_x))
+    y = max(vy, min(y, max_y))
+    return x, y
 
 
 # ---------------------------------------------------------------------------
@@ -132,7 +365,8 @@ class FloatingBoard(object):
     PAD = 18
 
     def __init__(self, schedule, palette, prefs, prefs_path=None, lunar=None,
-                 settings=None):
+                 settings=None, status_path=None, launch_args=None):
+        _ensure_tkinter()
         import tkinter as tk
         enable_dpi_awareness()
         self.tk = tk
@@ -142,6 +376,9 @@ class FloatingBoard(object):
         self.prefs_path = prefs_path or core.PREFS_PATH
         self.settings = core.merge_settings(settings)
         self.lunar = lunar if lunar is not None else core._LUNAR
+        self.status_path = status_path
+        self.launch_args = list(launch_args) if launch_args is not None \
+            else _launch_arguments()
         self._drag = None
         self._last_sig = None
         self._path = schedule.source if os.path.isfile(schedule.source) else core.SCHEDULE_PATH
@@ -158,8 +395,9 @@ class FloatingBoard(object):
             pass
         self.root.title("课程表")
         self.root.overrideredirect(True)
-        self.root.attributes("-topmost", bool(self.prefs.get(
-            "topmost", self.settings.get("window_topmost", True))))
+        self._topmost = bool(self.prefs.get(
+            "topmost", self.settings.get("window_topmost", True)))
+        self.root.attributes("-topmost", self._topmost)
         try:
             alpha = self.prefs.get("alpha")
             if alpha is None:
@@ -176,6 +414,14 @@ class FloatingBoard(object):
         self._bind_events()
         self._build_menu()
         self.tick()
+        # 首帧已画完、窗口已映射，才向父进程报"就绪"。
+        try:
+            self.root.update_idletasks()
+            self.root.update()
+        except Exception:
+            pass
+        self._assert_topmost()
+        self._write_status("ready", "已打开悬浮窗")
 
     # -- 窗口 ---------------------------------------------------------
     def _compact(self):
@@ -191,31 +437,79 @@ class FloatingBoard(object):
     def _corner_xy(self, width, height):
         """按「窗口位置」设置算初始坐标（只有没记住旧位置时才用）。"""
         corner = str(self.settings.get("window_corner") or "右上角")
-        sw = self.root.winfo_screenwidth()
-        sh = self.root.winfo_screenheight()
-        if corner == "左上角":
-            return 40, 60
-        if corner == "左下角":
-            return 40, max(0, sh - height - 80)
-        if corner == "右下角":
-            return max(0, sw - width - 40), max(0, sh - height - 80)
-        return max(0, sw - width - 40), 60          # 右上角（含"记住上次位置"的兜底）
+        return resolve_window_position({}, width, height, corner,
+                                       self._work_area(), self._virtual_screen())
+
+    def _work_area(self):
+        """主屏工作区（不含任务栏）；取不到时退回 Tk 的屏幕尺寸。"""
+        if sys.platform == "win32":
+            try:
+                import ctypes
+                from ctypes import wintypes
+                rect = wintypes.RECT()
+                if ctypes.windll.user32.SystemParametersInfoW(
+                        48, 0, ctypes.byref(rect), 0):     # SPI_GETWORKAREA
+                    w, h = rect.right - rect.left, rect.bottom - rect.top
+                    if w > 0 and h > 0:
+                        return (rect.left, rect.top, w, h)
+            except Exception:
+                pass
+        return (0, 0, self.root.winfo_screenwidth(), self.root.winfo_screenheight())
+
+    def _virtual_screen(self):
+        """所有显示器拼成的虚拟桌面 (x, y, 宽, 高)；副屏在主屏左侧时 x 为负。"""
+        if sys.platform == "win32":
+            try:
+                import ctypes
+                user32 = ctypes.windll.user32
+                vx, vy = user32.GetSystemMetrics(76), user32.GetSystemMetrics(77)
+                vw, vh = user32.GetSystemMetrics(78), user32.GetSystemMetrics(79)
+                if vw > 0 and vh > 0:
+                    return (vx, vy, vw, vh)
+            except Exception:
+                pass
+        return self._work_area()
 
     def _apply_geometry(self, prefs):
-        x, y = prefs.get("x"), prefs.get("y")
         w, h = self.WIDTH, self._measure_height()
-        if x is None or y is None:
-            x, y = self._corner_xy(w, h)
-        # 防止上次记的坐标跑到屏幕外
-        sw = self.root.winfo_screenwidth()
-        sh = self.root.winfo_screenheight()
-        x = max(0, min(int(x), max(0, sw - w)))
-        y = max(0, min(int(y), max(0, sh - h)))
+        corner = str(self.settings.get("window_corner") or "右上角")
+        x, y = resolve_window_position(prefs, w, h, corner,
+                                       self._work_area(), self._virtual_screen())
         self.root.geometry("%dx%d+%d+%d" % (w, h, x, y))
         self.root.update_idletasks()
         hwnd = self._hwnd()
         if hwnd:
             _round_window(hwnd, w, h, 18)
+            self._assert_topmost()
+
+    def _assert_topmost(self):
+        """把窗口重新提到置顶带最上层。
+
+        仅靠 Tk 的 `-topmost` 在启动时可能被后创建的全屏置顶窗口（壁纸/工具）盖住；
+        Windows 下显式 SetWindowPos(HWND_TOPMOST) 并在 tick 中定期重申。
+        用户关闭"窗口置顶"后不再调用。
+        """
+        if not getattr(self, "_topmost", False):
+            return
+        try:
+            self.root.lift()
+        except Exception:
+            pass
+        if sys.platform == "win32":
+            try:
+                import ctypes
+                hwnd = self._hwnd()
+                if hwnd:
+                    # HWND_TOPMOST=-1, SWP_NOSIZE|SWP_NOMOVE|SWP_NOACTIVATE|SWP_SHOWWINDOW=0x53
+                    ctypes.windll.user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x53)
+            except Exception:
+                pass
+
+    def _write_status(self, state, message, extra=None):
+        payload = {"hwnd": self._hwnd()}
+        if isinstance(extra, dict):
+            payload.update(extra)
+        return write_status(self.status_path, state, message, payload)
 
     def _hwnd(self):
         try:
@@ -297,8 +591,11 @@ class FloatingBoard(object):
 
     # -- 菜单动作 -----------------------------------------------------
     def _toggle_topmost(self):
-        self.prefs["topmost"] = bool(self._topmost_var.get())
-        self.root.attributes("-topmost", self.prefs["topmost"])
+        self._topmost = bool(self._topmost_var.get())
+        self.prefs["topmost"] = self._topmost
+        self.root.attributes("-topmost", self._topmost)
+        if self._topmost:
+            self._assert_topmost()
         self._save_prefs()
 
     def _toggle_compact(self):
@@ -310,7 +607,7 @@ class FloatingBoard(object):
 
     def _toggle_autostart(self):
         want = bool(self._auto_var.get())
-        if not set_autostart(want):
+        if not set_autostart(want, self.launch_args):
             self._auto_var.set(is_autostart())
             try:
                 from tkinter import messagebox
@@ -377,6 +674,7 @@ class FloatingBoard(object):
         return seconds * 1000
 
     def tick(self):
+        self._assert_topmost()
         try:
             sig = self._sig()
             if sig != self._last_sig:
@@ -404,6 +702,8 @@ class FloatingBoard(object):
         h = self._measure_height()
         if int(self.canvas["height"]) != h:
             x, y = self.root.winfo_x(), self.root.winfo_y()
+            x, y = resolve_window_position({"x": x, "y": y}, self.WIDTH, h, "",
+                                           self._work_area(), self._virtual_screen())
             self.canvas.configure(height=h)
             self.root.geometry("%dx%d+%d+%d" % (self.WIDTH, h, x, y))
             self.root.update_idletasks()
@@ -547,6 +847,7 @@ class FloatingBoard(object):
     # -- 生命周期 -----------------------------------------------------
     def quit(self):
         self._save_prefs()
+        self._write_status("closed", "悬浮窗已退出")
         try:
             self.root.destroy()
         except Exception:
@@ -603,15 +904,21 @@ def main(argv=None):
     parser.add_argument("--schedule", default=None, help="课程表 JSON 路径")
     parser.add_argument("--settings", default=None, help="插件设置 JSON 路径")
     parser.add_argument("--prefs", default=None, help="窗口位置/透明度偏好 JSON 路径")
+    parser.add_argument("--status", default=None, help="启动状态文件（插件据此确认就绪）")
+    parser.add_argument("--config", default=None, help="主程序 config.json（跟随主题配色）")
     parser.add_argument("--data-dir", default=None, help="覆盖默认的 data 目录")
     args = parser.parse_args(argv)
 
     if args.data_dir:
         core.configure(data_dir=args.data_dir)
+    if args.config:
+        core.configure(config_path=args.config)
     schedule_path = args.schedule or core.SCHEDULE_PATH
     prefs_path = args.prefs or core.PREFS_PATH
     settings = core.load_settings(args.settings) if args.settings \
         else dict(core.DEFAULT_SETTINGS)
+    status_path = args.status
+    launch_args = _launch_arguments(sys.argv[1:] if argv is None else argv)
 
     if args.demo:
         schedule = core.Schedule.from_dict(core.demo_schedule(), source="(demo)")
@@ -629,13 +936,22 @@ def main(argv=None):
         print_check(schedule, settings)
         return 0
 
+    # 单实例：已有悬浮窗时把它唤到最前，自己不再开第二个。
+    if not _acquire_single_instance(status_path):
+        return 0
+    # 已开启开机自启时，用本次启动的参数刷新注册表（修复旧版不带参数的自启项）。
+    if is_autostart():
+        set_autostart(True, launch_args)
+
     try:
         board = FloatingBoard(schedule, core.current_palette(settings),
                               core.load_prefs(prefs_path), prefs_path=prefs_path,
-                              settings=settings)
+                              settings=settings, status_path=status_path,
+                              launch_args=launch_args)
     except Exception as exc:
-        print("[错误] 打不开悬浮窗：%s" % exc, file=sys.stderr)
-        print("需要可用的 tkinter（Python 安装时勾选 tcl/tk）。", file=sys.stderr)
+        message = _friendly_window_error(exc)
+        print("[错误] %s" % message, file=sys.stderr)
+        write_status(status_path, "error", message)
         return 1
     board.run()
     return 0
